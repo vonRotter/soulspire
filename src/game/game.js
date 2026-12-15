@@ -239,7 +239,6 @@ export class Game {
 
   makePlayer() {
     const model = new Wizard(this.color);
-    model.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return { model, x: 0, z: 0, y: 0, face: Math.PI, vx: 0, vz: 0, hp: PLAYER.hp, maxHp: PLAYER.hp, mana: 100, stam: 100, stamWait: 0, flasks: PLAYER.flasks,
       roll: 0, rollDir: { x: 0, z: 1 }, inv: 0, stun: 0, cd: [0, 0], wind: null, drink: 0, lock: null, speed: 0, manaToast: 0 };
   }
@@ -267,8 +266,7 @@ export class Game {
   }
 
   makeBoss() {
-    const m = new Wizard(0xb8a9d9, { hat: 0x2b2340, band: 0xd9d4ee, cape: 0x4a2c6b, orb: 0x9cffb0, scale: 1.35 });
-    m.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const m = new Wizard(0xb8a9d9, { hat: 0x2b2340, band: 0xd9d4ee, cape: 0x4a2c6b, orb: 0x9cffb0, scale: 1.3, rival: true });
     this.scene.add(m.group);
     this.boss = { model: m, obj: m.group, x: ARENA.x, z: ARENA.z - 6, face: 0, hp: BOSS.hp, max: BOSS.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true, def: { r: BOSS.r }, dodge: 0, dodgeV: { x: 0, z: 0 } };
     this.bossGlow = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0x9cffb0, transparent: true, opacity: 0, depthWrite: false }));
@@ -414,6 +412,7 @@ export class Game {
     const M = P.model;
     M.group.position.set(P.x, P.y, P.z);
     M.group.rotation.y = P.face;
+    M.drinkT = P.drink; // the flask goes to the face (and away again if a hit stops the drink)
     M.update(dt, P.speed);
     if (P.hp < 60 && P.flasks > 0) this.tipOnce('flask', t('tip.flask'));
   }
@@ -544,7 +543,7 @@ export class Game {
       if (e.hp <= 0) this.bossYields();
       return;
     }
-    if (big && e.def.shield) { e.guardOff = 3; e.obj.userData.shield.rotation.z = 1.2; } // the burst knocks the shield aside
+    if (big && e.def.shield) e.guardOff = 3; // the burst knocks the shield aside (the warden's pose shows it)
     if (big && e.state === 'wind' && !e.def.shield) { e.state = 'rest'; e.t = 0.6; setGlow(e.obj, 0); }
     if (e.state === 'idle' || e.state === 'home') e.state = 'chase';
     if (e.hp <= 0) this.foeDown(e);
@@ -715,10 +714,7 @@ export class Game {
         if (distP < D.aggro * 0.6) e.state = 'chase';
       } else if (e.state === 'wind') {
         const k = 1 - e.t / D.wind;
-        setGlow(e.obj, k);
-        if (e.kind === 'moss') e.obj.userData.arms.position.y = 0.55 + k * 0.5;
-        else if (e.kind === 'warden') e.obj.userData.arm.rotation.x = -k * 2.4; // the maul goes up
-        else e.obj.userData.head.scale.setScalar(1 + k * 0.35);
+        setGlow(e.obj, k); // (the club or maul goes up, the bulb pulls back: the model's pose, below)
         e.face = turnTo(e.face, Math.atan2(tg.x - e.x, tg.z - e.z), dt * (e.kind === 'moss' ? 2.5 : 5));
         if (e.t <= 0) this.foeAttack(e, tg);
       } else if (e.state === 'rest') {
@@ -726,7 +722,6 @@ export class Game {
       }
       if (e.def.shield) {
         e.guardOff = Math.max(0, (e.guardOff || 0) - dt);
-        e.obj.userData.shield.rotation.z = e.guardOff > 0 ? 1.2 : 0;
         if (e.state === 'chase' && distP < 15) this.tipOnce('warden', t('tip.warden'));
       }
       // shoves (spells) and keeping apart
@@ -738,7 +733,11 @@ export class Game {
       if (e.state !== 'wind') setGlow(e.obj, e.flash > 0 ? 0.9 : 0, e.flash > 0 ? 0xffffff : 0xfff0a0);
       e.obj.position.set(e.x, heightAt(e.x, e.z), e.z);
       e.obj.rotation.y = e.face;
-      if (e.kind === 'moss') e.obj.position.y += Math.abs(Math.sin(this.time * 6 + e.hx)) * (e.state === 'chase' ? 0.1 : 0.02);
+      // the pose: walking, the wind-up, the blow just struck, the warden's guard
+      e.strike = Math.max(0, (e.strike || 0) - dt * 2.2);
+      const moving = D.speed > 0 && (e.state === 'chase' || e.state === 'home') ? 1 : 0;
+      e.move = (e.move || 0) + (moving - (e.move || 0)) * Math.min(1, dt * 8);
+      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind: e.state === 'wind' ? 1 - e.t / D.wind : -1, strike: e.strike, guardOff: e.guardOff });
     }
   }
 
@@ -746,7 +745,7 @@ export class Game {
     const D = e.def;
     setGlow(e.obj, 0);
     if (e.kind === 'moss' || e.kind === 'warden') {
-      if (e.kind === 'moss') e.obj.userData.arms.position.y = 0.3; else e.obj.userData.arm.rotation.x = 0.3;
+      e.strike = 1;
       // a lunge and a blow in front: whoever is in the arc gets hit
       const fx = Math.sin(e.face), fz = Math.cos(e.face);
       const lunge = e.kind === 'moss' ? 0.9 : 0.5;
@@ -761,7 +760,7 @@ export class Game {
       if (e.kind === 'moss' && !e.combo && Math.random() < 0.45) { e.combo = true; e.state = 'wind'; e.t = 0.4; e.aimAt = tg; sfx('warn'); return; }
       e.combo = false;
     } else {
-      e.obj.userData.head.scale.setScalar(1);
+      e.strike = 1;
       // a little ahead of a walking target
       const lead = (Math.hypot(tg.x - e.x, tg.z - e.z) / 13) * 0.5, mv = tg.who === this.player ? this.player : { vx: 0, vz: 0 };
       const dx = tg.x + mv.vx * lead - e.x, dz = tg.z + mv.vz * lead - e.z, d = Math.hypot(dx, dz) || 1, y = heightAt(e.x, e.z) + 1.0;
@@ -936,7 +935,7 @@ export class Game {
       const dx = gx - f.x, dz = gz - f.z, d = Math.hypot(dx, dz);
       if (d > near) { const sp = D.speed * (tg ? 1 : Math.min(1, d / 2)); f.x += (dx / d) * sp * dt; f.z += (dz / d) * sp * dt; f.face = turnTo(f.face, Math.atan2(dx, dz), dt * 8); }
       else if (tg && f.cool <= 0) {
-        f.cool = D.rate;
+        f.cool = D.rate; f.strike = 1;
         this.hurt(tg, D.dmg, { x: (dx / (d || 1)) * 1.5, z: (dz / (d || 1)) * 1.5 });
         this.fx.poof(tg.x, heightAt(tg.x, tg.z) + 0.6, tg.z, D.color, 5, 0.08, 1.5);
       }
@@ -944,7 +943,10 @@ export class Game {
       this.world.collide(f, f.def.r);
       f.obj.position.set(f.x, heightAt(f.x, f.z) + (D.id === 'pup' ? Math.abs(Math.sin(f.t * 10)) * 0.12 : 0), f.z);
       f.obj.rotation.y = f.face;
-      if (f.obj.userData.tail) f.obj.userData.tail.rotation.y += dt * 8;
+      f.strike = Math.max(0, (f.strike || 0) - dt * 3);
+      const fm = Math.min(1, Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / (dt * D.speed || 1));
+      f.move = (f.move || 0) + (fm - (f.move || 0)) * Math.min(1, dt * 8); f.px = f.x; f.pz = f.z;
+      f.obj.userData.anim?.({ t: f.t, move: f.move, wind: -1, strike: f.strike });
     }
   }
 

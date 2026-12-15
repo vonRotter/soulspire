@@ -35,7 +35,8 @@ check(keys.includes('soulspire.v1') || keys.some((k) => /^p\..+\.soulspire\.v1$/
 const until = (fn) => page.waitForFunction(fn, null, { timeout: 5000 }).then(() => true, () => false);
 await page.keyboard.press('Escape');
 check(await until(() => game.state === 'pause'), 'Esc pauses');
-await page.waitForTimeout(500); // two taps inside one (slow, software-drawn) frame would count as one
+// two taps inside one (slow, software-drawn) frame would count as one: wait for two frames to be drawn first
+await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 await page.keyboard.press('Escape');
 check(await until(() => game.state === 'play'), 'Esc again resumes');
 

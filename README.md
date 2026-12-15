@@ -36,6 +36,12 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   you: roll through them), slams warning circles on the ground (step out before they fill), and
   charges along a red strip (step sideways). Morrow also sidesteps some of your bolts. At half health
   two Mosslings join and Morrow gets faster.
+- **Characters**: the wizards keep the Couch bean as torso and face (the profile's colour shows there) with
+  jointed arms and legs, a robe, a mantle, a belt with pouches, a cape, and a staff in the hand; Morrow has
+  a tall collar, a spiked mantle, and a crescent staff. The foes have skeletons too: the Mossling swings its
+  club overhead, the Thornbulb pulls back on its jointed stem and opens its sepals, the Stonewarden raises
+  its maul and holds its shield across its body (knocked aside when its guard breaks). Every wind-up shows
+  in the limbs as well as the glow.
 - **No invisible walls**: the vale's edges are slopes and rocks you can see.
 
 ## Controls
@@ -79,5 +85,6 @@ post-processing, grass, or light shafts, fewer embers, a pixel ratio of 1, and a
 The game steps down to low by itself if the first seconds of play run slower than about 22 frames a
 second; the pause menu switches by hand (remembered), and `?gfx=low` or `?gfx=high` forces it.
 
-On both: no point lights (glows are emissive materials, bloom, and see-through light pools), one
+On both: the characters' parts are merged per joint (one mesh per joint and material; colours that differ
+only in hue are stored in the vertices), and only their bigger parts cast shadows. No point lights (glows are emissive materials, bloom, and see-through light pools), one
 1024 shadow map that follows the wizard, and the scenery merged into a few meshes.

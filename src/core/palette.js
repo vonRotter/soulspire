@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // One palette for every scene keeps the games looking like one world.
 export const PLAYER_COLORS = [
@@ -132,4 +133,58 @@ export function sharedGeo(key, make) {
     geoCache.set(key, g);
   }
   return g;
+}
+
+/**
+ * Fewer draws for a jointed model: under each joint, the plain meshes (no children of their own) are merged. Meshes
+ * whose materials differ only in colour become one mesh with the colours in its vertices; a material listed in
+ * `protect` (one that glows or changes colour later) is merged only with itself. Joints still move and turn; a mesh
+ * marked userData.keep (one that changes its own material, size or visibility) stays apart. Returns the root.
+ */
+const vcMats = new Map();
+function vcMaterial(m) {
+  const key = `${m.roughness}|${m.metalness}|${m.flatShading}|${m.side}|${m.emissive.getHex()}|${m.emissiveIntensity}|${m.fog}`;
+  let v = vcMats.get(key);
+  if (!v) {
+    v = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: m.roughness, metalness: m.metalness, flatShading: m.flatShading, side: m.side, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity, fog: m.fog });
+    v.userData.shared = true;
+    vcMats.set(key, v);
+  }
+  return [key, v];
+}
+export function compact(root, { protect = [] } = {}) {
+  const keepMats = new Set(protect);
+  root.traverse((o) => { if (o.isMesh && o.userData.keep) keepMats.add(o.material); });
+  const groups = [];
+  root.traverse((o) => { if (!o.isMesh) groups.push(o); });
+  for (const g of groups) {
+    const by = new Map();
+    for (const c of g.children) {
+      const m = c.material;
+      if (!c.isMesh || c.children.length || c.userData.keep || Array.isArray(m) || m.transparent || !m.isMeshStandardMaterial || m.map) continue;
+      const [k, target] = keepMats.has(m) ? [m.uuid, m] : vcMaterial(m);
+      if (!by.has(k)) by.set(k, { target, list: [] });
+      by.get(k).list.push(c);
+    }
+    for (const { target, list } of by.values()) {
+      if (list.length < 2 && target === list[0]?.material) continue;
+      const geos = list.map((m) => {
+        m.updateMatrix();
+        const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+        for (const n of Object.keys(geo.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'uv') geo.deleteAttribute(n);
+        if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+        if (target.vertexColors) {
+          const n = geo.attributes.position.count, col = new Float32Array(n * 3), c = m.material.color;
+          for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+          geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        }
+        return geo;
+      });
+      const merged = new THREE.Mesh(mergeGeometries(geos, false), target);
+      merged.castShadow = list.some((m) => m.castShadow);
+      for (const m of list) g.remove(m);
+      g.add(merged);
+    }
+  }
+  return root;
 }
