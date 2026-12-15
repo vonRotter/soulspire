@@ -1,0 +1,130 @@
+import { t } from '../core/i18n.js';
+
+// The screen around the game: bars, souls, flasks, the two spells and the friend, prompts, tips, the boss bar, a
+// lock-on marker, the dialog box, and the menus (title, god choice, pause, controls, fade, win). Menus are lists of
+// buttons steered by the stick or keys (menu()), or clicked.
+
+const el = (tag, cls, parent, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  parent?.appendChild(e);
+  return e;
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+export class Hud {
+  constructor(root) {
+    this.root = el('div', 'hud', root);
+    const tl = el('div', 'bars', this.root);
+    this.hp = this.bar(tl, 'hp');
+    this.mp = this.bar(tl, 'mp');
+    this.st = this.bar(tl, 'st');
+    this.info = el('div', 'info', tl);
+    this.slots = el('div', 'slots', this.root);
+    this.prompt = el('div', 'prompt', this.root);
+    this.toastEl = el('div', 'toast', this.root);
+    this.tipEl = el('div', 'tip', this.root);
+    this.boss = el('div', 'bossbar', this.root);
+    this.bossName = el('div', 'name', this.boss);
+    this.bossFill = el('i', '', el('div', 'track', this.boss));
+    this.lock = el('div', 'lockmark', this.root);
+    this.dialog = el('div', 'dialog', this.root);
+    this.overlay = el('div', 'overlay', root);
+    this.toastT = 0; this.tipT = 0;
+    this.menuState = null;
+  }
+
+  bar(parent, cls) { const b = el('div', `bar ${cls}`, parent); const f = el('i', '', b); return f; }
+
+  show(on) { this.root.style.display = on ? '' : 'none'; }
+
+  update(dt, g) {
+    const P = g.player;
+    this.hp.style.width = `${(100 * P.hp) / P.maxHp}%`;
+    this.mp.style.width = `${P.mana}%`;
+    this.st.style.width = `${P.stam}%`;
+    const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(3 - P.flasks);
+    const info = `<span class="souls">◈ ${g.save.souls}</span> <span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span>`;
+    if (this.infoHtml !== info) { this.info.innerHTML = info; this.infoHtml = info; }
+    const god = g.god;
+    if (god) {
+      const html = god.spells.map((s, i) => {
+        const cd = g.player.cd[i] > 0 ? g.player.cd[i] / s.cd : 0;
+        const low = P.mana < s.mana ? ' low' : '';
+        return `<div class="slot${low}"><b>${['X', 'Y'][i]}</b><span>${esc(t(s.name))}</span><i style="height:${Math.round(cd * 100)}%"></i></div>`;
+      }).join('') + `<div class="slot friend${g.save.souls < 3 ? ' low' : ''}"><b>B</b><span>${esc(t(god.friend.name))} ◈3</span></div>`;
+      if (this.slotsHtml !== html) { this.slots.innerHTML = html; this.slotsHtml = html; }
+    }
+    this.toastT -= dt;
+    this.toastEl.classList.toggle('on', this.toastT > 0);
+    this.tipT -= dt;
+    this.tipEl.classList.toggle('on', this.tipT > 0);
+  }
+
+  toast(text, s = 2.6) { this.toastEl.textContent = text; this.toastT = s; }
+  tip(text, s = 7) { this.tipEl.textContent = text; this.tipT = s; }
+  setPrompt(text) { if (this.promptText !== text) { this.prompt.innerHTML = text ? `<b>E / X</b> ${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = text; } }
+
+  setBoss(name, k) {
+    this.boss.classList.toggle('on', name !== null);
+    if (name !== null) { this.bossName.textContent = name; this.bossFill.style.width = `${Math.max(0, k) * 100}%`; }
+  }
+
+  setLock(pos) {
+    this.lock.classList.toggle('on', !!pos);
+    if (pos) { this.lock.style.left = `${pos.x}px`; this.lock.style.top = `${pos.y}px`; }
+  }
+
+  say(who, text) {
+    this.dialog.innerHTML = text ? `<div class="who">${esc(who || '')}</div><p>${esc(text)}</p><div class="more">A / Enter ▸</div>` : '';
+    this.dialog.classList.toggle('on', !!text);
+  }
+
+  /**
+   * A menu: { title, text, items: [{ label, act, cls }], back } shown on the overlay. The stick / arrows move, A /
+   * Enter picks, B / Esc goes back (if back is given). Clicks work too.
+   */
+  menu(m) {
+    this.menuState = m;
+    if (!m) { this.overlay.className = 'overlay'; this.overlay.innerHTML = ''; return; }
+    m.index = m.index ?? 0;
+    this.overlay.className = `overlay on ${m.cls || ''}`;
+    const items = m.items.map((it, i) => `<button class="${it.cls || ''}" data-i="${i}">${it.html || esc(it.label)}</button>`).join('');
+    this.overlay.innerHTML = `<div class="panel">${m.head || ''}${m.title ? `<h2>${esc(m.title)}</h2>` : ''}${m.text ? `<p>${m.text}</p>` : ''}<div class="items ${m.row ? 'row' : ''}">${items}</div>${m.foot || ''}</div>`;
+    this.overlay.querySelectorAll('button').forEach((b) => {
+      b.addEventListener('click', () => { m.index = +b.dataset.i; this.pick(); });
+      b.addEventListener('mouseenter', () => { m.index = +b.dataset.i; this.mark(); });
+    });
+    this.mark();
+  }
+
+  mark() {
+    const m = this.menuState;
+    this.overlay.querySelectorAll('button').forEach((b, i) => b.classList.toggle('sel', i === m.index));
+  }
+
+  pick() { const m = this.menuState; m?.items[m.index]?.act?.(); }
+
+  /** Steer the open menu (called every frame while one is open). */
+  steer(input, sfx) {
+    const m = this.menuState;
+    if (!m) return;
+    const n = m.items.length;
+    const prev = m.row ? 'left' : 'up', next = m.row ? 'right' : 'down';
+    const stick = m.row ? input.move.x : -input.move.y;
+    this.stickT = (this.stickT || 0) - 1;
+    let d = 0;
+    if (input.pressed(prev)) d = -1; else if (input.pressed(next)) d = 1;
+    else if (Math.abs(stick) > 0.6 && this.stickT <= 0) { d = Math.sign(stick); this.stickT = 14; }
+    if (Math.abs(stick) < 0.3) this.stickT = 0;
+    if (d) { m.index = (m.index + d + n) % n; this.mark(); sfx('select'); }
+    if (input.pressed('confirm') || (input.pressed('cast1') && input.usedPad) || input.pressed('use')) { sfx('select'); this.pick(); }
+    else if (m.back && (input.pressed('back') || input.pressed('pause'))) { sfx('select'); m.back(); }
+  }
+}
+
+export function controlsHtml() {
+  const rows = ['move', 'look', 'cast1', 'cast2', 'dodge', 'lock', 'summon', 'flask', 'use', 'pause'];
+  return `<table class="controls"><tr><th></th><th>⌨ 🖱</th><th>🎮</th></tr>${rows.map((r) => `<tr><td>${esc(t('c.' + r))}</td><td>${esc(t('k.' + r))}</td><td>${esc(t('g.' + r))}</td></tr>`).join('')}</table>`;
+}

@@ -1,0 +1,83 @@
+// Small synthesized sounds (WebAudio): no files to load. sfx('cast') etc.; a soft drone for the vale and the duel.
+
+let ctx = null, master = null, droneNodes = null;
+export let muted = false;
+
+function ensure() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = 0.5;
+  master.connect(ctx.destination);
+  return ctx;
+}
+addEventListener('pointerdown', () => ensure()?.resume?.(), { once: false });
+addEventListener('keydown', () => ensure()?.resume?.(), { once: false });
+
+function tone({ f = 440, f2 = null, d = 0.15, type = 'sine', v = 0.2, at = 0, noise = false }) {
+  const c = ensure();
+  if (!c || muted || c.state !== 'running') return;
+  const t0 = c.currentTime + at;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(v, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+  let src;
+  if (noise) {
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * d), c.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    src = c.createBufferSource(); src.buffer = buf;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.2;
+    src.connect(bp); bp.connect(g);
+  } else {
+    src = c.createOscillator(); src.type = type;
+    src.frequency.setValueAtTime(f, t0);
+    if (f2) src.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+    src.connect(g);
+  }
+  g.connect(master);
+  src.start(t0); src.stop(t0 + d + 0.02);
+}
+
+const SFX = {
+  ember: () => { tone({ f: 600, f2: 900, d: 0.12, type: 'triangle', v: 0.15 }); tone({ f: 1800, d: 0.1, noise: true, v: 0.08 }); },
+  bubble: () => { tone({ f: 380, f2: 760, d: 0.14, type: 'sine', v: 0.2 }); },
+  ring: () => { tone({ f: 220, f2: 90, d: 0.45, type: 'sawtooth', v: 0.12 }); tone({ f: 900, d: 0.4, noise: true, v: 0.12 }); },
+  wave: () => { tone({ f: 500, d: 0.5, noise: true, v: 0.16 }); tone({ f: 180, f2: 120, d: 0.4, type: 'sine', v: 0.15 }); },
+  hit: () => { tone({ f: 160, f2: 70, d: 0.12, type: 'square', v: 0.12 }); },
+  hurt: () => { tone({ f: 300, f2: 120, d: 0.25, type: 'sawtooth', v: 0.14 }); },
+  dodge: () => { tone({ f: 1200, d: 0.16, noise: true, v: 0.08 }); },
+  soul: () => { tone({ f: 880, d: 0.12, type: 'sine', v: 0.12 }); tone({ f: 1320, d: 0.18, type: 'sine', v: 0.1, at: 0.07 }); },
+  summon: () => { [523, 659, 784, 1046].forEach((f, i) => tone({ f, d: 0.22, type: 'triangle', v: 0.12, at: i * 0.07 })); },
+  poof: () => { tone({ f: 1400, d: 0.25, noise: true, v: 0.1 }); tone({ f: 660, f2: 990, d: 0.2, type: 'sine', v: 0.08 }); },
+  warn: () => { tone({ f: 440, f2: 470, d: 0.3, type: 'triangle', v: 0.1 }); },
+  shrine: () => { [392, 523, 659, 784].forEach((f, i) => tone({ f, d: 0.6, type: 'sine', v: 0.1, at: i * 0.12 })); },
+  fade: () => { [392, 330, 262, 196].forEach((f, i) => tone({ f, d: 0.5, type: 'triangle', v: 0.1, at: i * 0.18 })); },
+  select: () => { tone({ f: 660, d: 0.08, type: 'triangle', v: 0.1 }); },
+  boom: () => { tone({ f: 120, f2: 50, d: 0.5, type: 'sawtooth', v: 0.16 }); tone({ f: 400, d: 0.4, noise: true, v: 0.12 }); },
+  win: () => { [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ f, d: 0.5, type: 'triangle', v: 0.12, at: i * 0.12 })); },
+  gate: () => { tone({ f: 200, f2: 400, d: 0.8, type: 'sine', v: 0.12 }); tone({ f: 600, d: 0.8, noise: true, v: 0.05 }); },
+};
+
+export function sfx(name) { SFX[name]?.(); }
+
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; }
+
+/** A soft two-note drone: 'vale' or 'duel' (a little lower and quicker), or null for silence. */
+export function drone(kind) {
+  const c = ensure();
+  if (droneNodes) { for (const n of droneNodes) { try { n.stop(); } catch { /* done */ } } droneNodes = null; }
+  if (!c || !kind) return;
+  const g = c.createGain(); g.gain.value = 0.035; g.connect(master);
+  const fs = kind === 'duel' ? [98, 146.8] : [130.8, 196];
+  droneNodes = fs.map((f) => {
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+    const lfo = c.createOscillator(); lfo.frequency.value = kind === 'duel' ? 0.5 : 0.15;
+    const lg = c.createGain(); lg.gain.value = 3; lfo.connect(lg); lg.connect(o.frequency); lfo.start();
+    o.connect(g); o.start();
+    return o;
+  });
+}
