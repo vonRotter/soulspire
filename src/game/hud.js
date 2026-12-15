@@ -27,25 +27,43 @@ export class Hud {
     this.tipEl = el('div', 'tip', this.root);
     this.boss = el('div', 'bossbar', this.root);
     this.bossName = el('div', 'name', this.boss);
-    this.bossFill = el('i', '', el('div', 'track', this.boss));
+    const track = el('div', 'track', this.boss);
+    this.bossLag = el('b', '', track); // the part just lost, shrinking a moment later
+    this.bossFill = el('i', '', track);
+    this.bossK = 1; this.bossLagK = 1;
     this.lock = el('div', 'lockmark', this.root);
     this.dialog = el('div', 'dialog', this.root);
     this.overlay = el('div', 'overlay', root);
+    this.bannerEl = el('div', 'banner', root); // the big words: YOU FADED, SHRINE KINDLED, RIVAL HUMBLED
+    this.bannerT = 0;
+    this.hpLagK = 1;
     this.toastT = 0; this.tipT = 0;
     this.menuState = null;
   }
 
-  bar(parent, cls) { const b = el('div', `bar ${cls}`, parent); const f = el('i', '', b); return f; }
+  bar(parent, cls) { const b = el('div', `bar ${cls}`, parent); if (cls === 'hp') this.hpLag = el('b', '', b); const f = el('i', '', b); return f; }
+
+  /** A banner across the screen for a moment. */
+  banner(text, cls = '', s = 3) {
+    this.bannerEl.innerHTML = `<span>${esc(text)}</span>`;
+    this.bannerEl.className = `banner on ${cls}`;
+    this.bannerT = s;
+  }
 
   show(on) { this.root.style.display = on ? '' : 'none'; }
 
   update(dt, g) {
     const P = g.player;
-    this.hp.style.width = `${(100 * P.hp) / P.maxHp}%`;
+    const hk = Math.max(0, P.hp / P.maxHp);
+    this.hp.style.width = `${100 * hk}%`;
+    this.hpLagK = hk >= this.hpLagK ? hk : Math.max(hk, this.hpLagK - dt * 0.35);
+    this.hpLag.style.width = `${100 * this.hpLagK}%`;
+    this.bossLagK = this.bossK >= this.bossLagK ? this.bossK : Math.max(this.bossK, this.bossLagK - dt * 0.25);
+    this.bossLag.style.width = `${100 * this.bossLagK}%`;
     this.mp.style.width = `${P.mana}%`;
     this.st.style.width = `${P.stam}%`;
     const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(3 - P.flasks);
-    const info = `<span class="souls">◈ ${g.save.souls}</span> <span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span>`;
+    const info = `<span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span><span class="souls"><em>◈</em> ${g.save.souls}</span>`;
     if (this.infoHtml !== info) { this.info.innerHTML = info; this.infoHtml = info; }
     const god = g.god;
     if (god) {
@@ -62,13 +80,18 @@ export class Hud {
     this.tipEl.classList.toggle('on', this.tipT > 0);
   }
 
+  /** Runs every frame, whatever the state (the banner outlives menus and the fade). */
+  tick(dt) {
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.bannerEl.classList.remove('on'); }
+  }
+
   toast(text, s = 2.6) { this.toastEl.textContent = text; this.toastT = s; }
   tip(text, s = 7) { this.tipEl.textContent = text; this.tipT = s; }
   setPrompt(text) { if (this.promptText !== text) { this.prompt.innerHTML = text ? `<b>E / X</b> ${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = text; } }
 
   setBoss(name, k) {
     this.boss.classList.toggle('on', name !== null);
-    if (name !== null) { this.bossName.textContent = name; this.bossFill.style.width = `${Math.max(0, k) * 100}%`; }
+    if (name !== null) { this.bossName.textContent = name; this.bossK = Math.max(0, k); this.bossFill.style.width = `${this.bossK * 100}%`; }
   }
 
   setLock(pos) {

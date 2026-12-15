@@ -5,11 +5,12 @@ import { sfx, drone, setMuted } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
-import { World, heightAt, pathX, inArena, SHRINES, ARENA, STREAM } from './world.js';
+import { World, heightAt, pathX, inArena, outside, SHRINES, ARENA, STREAM } from './world.js';
 import { GODS, SUMMON_COST, MAX_FRIENDS } from './strings.js';
-import { makeMossling, makeSpitter, makePup, makeShell, makeSoul, makeSoulPile, setGlow } from './models.js';
+import { makeMossling, makeSpitter, makeWarden, makePup, makeShell, makeSoul, makeSoulPile, setGlow } from './models.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
+import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 
 // Soulspire, milestone 1: the Hollow Vale. A bean wizard walks the vale with the spells of the god they chose,
 // turns foes into souls (no gore: they poof into sparkles), calls a friend for 3 souls, rests at shrines and duels
@@ -24,36 +25,56 @@ const FOES = [
   { kind: 'moss', dx: -1.5, z: -54 }, { kind: 'spit', dx: -5, z: -58 },
   { kind: 'spit', dx: 5.2, z: -68 }, { kind: 'moss', dx: 1.5, z: -66 },
   { kind: 'moss', dx: -2.5, z: -78 }, { kind: 'moss', dx: 1.5, z: -80.5 },
+  { kind: 'warden', dx: 1, z: -84.5 }, // the Stonewarden in the chapel's broken arch, before the ruins shrine
 ];
 const FOE = {
-  moss: { hp: 40, speed: 3.6, aggro: 11, leash: 20, wind: 0.65, reach: 1.75, dmg: 10, rest: 0.8, r: 0.55, make: makeMossling },
-  spit: { hp: 30, speed: 0, aggro: 16, leash: 24, wind: 0.9, reach: 16, dmg: 8, rest: 2.0, r: 0.5, make: makeSpitter },
+  moss: { hp: 40, speed: 3.6, aggro: 11, leash: 20, wind: 0.65, reach: 1.75, dmg: 14, rest: 0.8, r: 0.55, make: makeMossling },
+  spit: { hp: 30, speed: 0, aggro: 16, leash: 24, wind: 0.9, reach: 16, dmg: 11, rest: 1.8, r: 0.5, make: makeSpitter },
+  // the Stonewarden: slow, a long wind-up, a heavy blow; its shield stops bolts from the front
+  warden: { hp: 110, speed: 2.5, aggro: 12, leash: 14, wind: 1.05, reach: 2.5, dmg: 26, rest: 1.3, r: 0.75, make: makeWarden, shield: true },
 };
-const BOSS = { hp: 650, speed: 3.6, r: 0.6 };
-const PLAYER = { hp: 100, speed: 5.4, r: 0.4, roll: 0.42, rollSpeed: 10, rollCost: 22, flasks: 3, heal: 45 };
+const BOSS = { hp: 760, speed: 3.8, r: 0.6 };
+const PLAYER = { hp: 100, speed: 5.4, r: 0.4, roll: 0.42, rollSpeed: 10, rollCost: 25, flasks: 3, heal: 38 };
 
 const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true });
 
 export class Game {
   constructor(root) {
     this.root = root;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    // graphics: 'high' (glow, grass, more embers) or 'low' (slow computers); ?gfx= or the saved choice, else high,
+    // stepping down by itself if the first seconds draw slowly
+    const q = new URLSearchParams(location.search).get('gfx');
+    let saved = null; try { saved = localStorage.getItem('soulspire.gfx'); } catch { /* none */ }
+    this.gfxPinned = q === 'high' || q === 'low' || saved === 'high' || saved === 'low';
+    this.gfx = q === 'low' || (!q && saved === 'low') ? 'low' : 'high';
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.gfx === 'low' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.gfx === 'low' ? 1 : 1.5));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     root.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xb7a7e0);
-    this.scene.fog = new THREE.Fog(0xb7a7e0, 35, 120);
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
-    const hemi = new THREE.HemisphereLight(0xd9ccff, 0x5a6a4a, 1.5);
-    this.sun = new THREE.DirectionalLight(0xffdcae, 1.8);
+    this.scene.background = new THREE.Color(FOG);
+    this.scene.fog = new THREE.FogExp2(FOG, 0.0135);
+    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
+    this.sky = makeSky();
+    this.scene.add(this.sky);
+    // dusk: a low warm sun behind the spire, cool light from the sky, a little warmth bounced from the ground
+    const hemi = this.hemi = new THREE.HemisphereLight(0x8a96c0, 0x3a2e28, 1.25);
+    this.sun = new THREE.DirectionalLight(0xffb070, 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 90 });
-    this.sun.shadow.bias = -0.0006;
-    this.scene.add(hemi, this.sun, this.sun.target);
+    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 120 });
+    this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.03;
+    const fill = new THREE.DirectionalLight(0x6a78b0, 0.55); // a cool fill from behind the camera's usual side
+    fill.position.set(20, 15, 40);
+    this.scene.add(hemi, this.sun, this.sun.target, fill);
     this.world = new World(this.scene);
+    this.motes = new Motes(this.scene, this.gfx === 'low' ? 110 : 300);
+    this.composer = makeComposer(this.renderer, this.scene, this.camera);
+    this.setGfx(this.gfx);
+    this.shake = 0; this.hitStop = 0; this.frameTimes = [];
     this.fx = new Fx(this.scene);
     this.input = new Input(this.renderer.domElement);
     this.hud = new Hud(root);
@@ -66,7 +87,7 @@ export class Game {
     this.player = this.makePlayer();
     this.scene.add(this.player.model.group);
     this.foes = []; this.friends = []; this.shots = []; this.souls = []; this.pileObj = null;
-    this.camYaw = 0; this.camPitch = 0.42; this.camDist = 7.5;
+    this.camYaw = 0; this.camPitch = 0.32; this.camDist = 6.4;
     this.camPos = new THREE.Vector3(0, 6, 10); this.camLook = new THREE.Vector3();
     this.time = 0;
     this.makeBoss();
@@ -77,8 +98,10 @@ export class Game {
     this.showTitle();
     this.last = performance.now();
     this.loop = () => {
-      const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
+      const now = performance.now(), raw = (now - this.last) / 1000, dt = Math.min(0.05, raw);
       this.last = now;
+      this.lastDt = dt;
+      this.watchSpeed(raw);
       this.step(dt);
       this.render();
       requestAnimationFrame(() => this.loop());
@@ -148,6 +171,7 @@ export class Game {
       { label: t('pause.controls'), act: () => this.showControls(() => this.pause()) },
       { label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.pause(); } },
       { label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.hud.slotsHtml = null; this.pause(); } },
+      { label: t(this.gfx === 'high' ? 'gfx.high' : 'gfx.low'), cls: 'small', act: () => { this.setGfx(this.gfx === 'high' ? 'low' : 'high', true); this.pause(); } },
     ];
     if (couch?.back) items.push({ label: t('pause.back'), act: () => this.backToIsland() });
     items.push({ label: t('pause.title2'), act: () => { this.store(); this.showTitle(); } });
@@ -246,7 +270,7 @@ export class Game {
     const m = new Wizard(0xb8a9d9, { hat: 0x2b2340, band: 0xd9d4ee, cape: 0x4a2c6b, orb: 0x9cffb0, scale: 1.35 });
     m.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.scene.add(m.group);
-    this.boss = { model: m, obj: m.group, x: ARENA.x, z: ARENA.z - 6, face: 0, hp: BOSS.hp, max: BOSS.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true, def: { r: BOSS.r } };
+    this.boss = { model: m, obj: m.group, x: ARENA.x, z: ARENA.z - 6, face: 0, hp: BOSS.hp, max: BOSS.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true, def: { r: BOSS.r }, dodge: 0, dodgeV: { x: 0, z: 0 } };
     this.bossGlow = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0x9cffb0, transparent: true, opacity: 0, depthWrite: false }));
     this.scene.add(this.bossGlow);
   }
@@ -260,9 +284,11 @@ export class Game {
     this.shots = [];
     this.fx.clear();
     const B = this.boss;
-    B.hp = B.max; B.phase = 1; B.state = this.save.beaten ? 'yielded' : 'wait'; B.x = ARENA.x; B.z = ARENA.z - 6; B.face = 0; B.cool = 2; B.minions = false;
+    B.hp = B.max; B.phase = 1; B.state = this.save.beaten ? 'yielded' : 'wait'; B.x = ARENA.x; B.z = ARENA.z - 6; B.face = 0; B.cool = 2; B.minions = false; B.dodge = 0; B.mode = null;
     B.model.kneel = this.save.beaten;
     this.world.setGate(false);
+    this.world.setDuel(false);
+    this.world.setFogWall(!this.save.beaten);
     this.hud.setBoss(null);
     this.player.lock = null;
     this.drawPile();
@@ -280,8 +306,12 @@ export class Game {
   // ---------- each frame ----------
 
   step(dt) {
+    this.player.model.group.visible = this.state !== 'title' && this.state !== 'god'; // the title shows the vale alone
     this.input.update(dt);
     this.time += dt;
+    this.hud.tick(dt);
+    // hit-stop: the world holds still for a blink when a blow lands (weight); the camera still eases
+    if (this.hitStop > 0 && this.state === 'play') { this.hitStop -= dt; this.updateCamera(dt); return; }
     const I = this.input;
     // the fade screen has no buttons: it ends by itself (before the menu check, which would hold it)
     if (this.state === 'fade') { this.fadeT -= dt; this.idleWorld(dt); if (this.fadeT <= 0) this.afterFade(); return; }
@@ -491,7 +521,7 @@ export class Game {
     const P = this.player;
     if (P.flasks <= 0) { this.hud.toast(t('toast.noFlask')); return; }
     if (P.hp >= P.maxHp) return;
-    P.flasks--; P.drink = 0.8;
+    P.flasks--; P.drink = 1.05;
   }
 
   shoot(s) {
@@ -508,12 +538,14 @@ export class Game {
     e.flash = 0.12;
     if (push) { e.push.x += push.x; e.push.z += push.z; }
     sfx('hit');
+    if (big || e.boss) { this.hitStop = Math.max(this.hitStop, big ? 0.07 : 0.035); this.shake = Math.max(this.shake, big ? 0.18 : 0.08); }
     if (e.boss) {
       e.recent += dmg;
       if (e.hp <= 0) this.bossYields();
       return;
     }
-    if (big && e.state === 'wind') { e.state = 'rest'; e.t = 0.6; setGlow(e.obj, 0); }
+    if (big && e.def.shield) { e.guardOff = 3; e.obj.userData.shield.rotation.z = 1.2; } // the burst knocks the shield aside
+    if (big && e.state === 'wind' && !e.def.shield) { e.state = 'rest'; e.t = 0.6; setGlow(e.obj, 0); }
     if (e.state === 'idle' || e.state === 'home') e.state = 'chase';
     if (e.hp <= 0) this.foeDown(e);
   }
@@ -576,13 +608,23 @@ export class Game {
       // the player's bolts curve gently towards their target
       if (s.home?.alive && s.from === 'player') {
         const dx = s.home.x - s.x, dz = s.home.z - s.z, d = Math.hypot(dx, dz) || 1, sp = Math.hypot(s.vx, s.vz);
-        s.vx += ((dx / d) * sp - s.vx) * Math.min(1, dt * 4); s.vz += ((dz / d) * sp - s.vz) * Math.min(1, dt * 4);
+        s.vx += ((dx / d) * sp - s.vx) * Math.min(1, dt * 1.6); s.vz += ((dz / d) * sp - s.vz) * Math.min(1, dt * 1.6);
       }
       s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt;
       s.obj.position.set(s.x, s.y, s.z);
       let hit = false;
       if (s.from === 'player') {
+        // the rival sometimes sidesteps a bolt he sees coming (shoot when he is busy casting)
+        const B = this.boss;
+        if (B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
+          s.seen = true;
+          if (Math.random() < 0.3 && B.dodge <= 0) { const k = Math.random() < 0.5 ? 1 : -1, l = Math.hypot(s.vx, s.vz) || 1; B.dodge = 0.28; B.dodgeV = { x: (-s.vz / l) * k * 10, z: (s.vx / l) * k * 10 }; }
+        }
         for (const e of this.targets()) if (Math.hypot(e.x - s.x, e.z - s.z) < e.def.r + s.r + 0.2) {
+          if (e.def.shield && !(e.guardOff > 0) && this.facesShot(e, s)) {
+            // the shield: a spark and a clang, no harm
+            this.fx.poof(s.x, s.y, s.z, 0xfff0c0, 8, 0.06, 3); sfx('block'); hit = true; break;
+          }
           this.hurt(e, s.dmg, { x: s.vx * 0.05, z: s.vz * 0.05 });
           if (s.slow) e.slow = s.slow;
           hit = true; break;
@@ -601,11 +643,20 @@ export class Game {
     }
   }
 
+  /** Is the shot coming at the foe's front (where its shield is)? */
+  facesShot(e, s) {
+    const fx = Math.sin(e.face), fz = Math.cos(e.face), dx = s.x - s.vx * 0.05 - e.x, dz = s.z - s.vz * 0.05 - e.z, d = Math.hypot(dx, dz) || 1;
+    return (dx * fx + dz * fz) / d > 0.35;
+  }
+
   hurtPlayer(dmg, push) {
     const P = this.player;
     if (P.inv > 0 || this.state !== 'play') return;
     P.hp -= dmg;
     this.hits = (this.hits || 0) + 1; // tests: how often the wizard was hit
+    this.composer.grade.uniforms.hurt.value = 1;
+    this.shake = Math.max(this.shake, 0.22 + dmg / 80);
+    this.hitStop = 0.06;
     P.inv = 0.55; P.stun = 0.22; P.wind = null; P.drink = 0;
     if (push) { P.x += push.x; P.z += push.z; }
     P.model.hurt();
@@ -666,11 +717,17 @@ export class Game {
         const k = 1 - e.t / D.wind;
         setGlow(e.obj, k);
         if (e.kind === 'moss') e.obj.userData.arms.position.y = 0.55 + k * 0.5;
+        else if (e.kind === 'warden') e.obj.userData.arm.rotation.x = -k * 2.4; // the maul goes up
         else e.obj.userData.head.scale.setScalar(1 + k * 0.35);
         e.face = turnTo(e.face, Math.atan2(tg.x - e.x, tg.z - e.z), dt * (e.kind === 'moss' ? 2.5 : 5));
         if (e.t <= 0) this.foeAttack(e, tg);
       } else if (e.state === 'rest') {
         if (e.t <= 0) e.state = 'chase';
+      }
+      if (e.def.shield) {
+        e.guardOff = Math.max(0, (e.guardOff || 0) - dt);
+        e.obj.userData.shield.rotation.z = e.guardOff > 0 ? 1.2 : 0;
+        if (e.state === 'chase' && distP < 15) this.tipOnce('warden', t('tip.warden'));
       }
       // shoves (spells) and keeping apart
       e.x += e.push.x * dt; e.z += e.push.z * dt;
@@ -688,21 +745,27 @@ export class Game {
   foeAttack(e, tg) {
     const D = e.def;
     setGlow(e.obj, 0);
-    if (e.kind === 'moss') {
-      e.obj.userData.arms.position.y = 0.3;
-      // a shove in front: whoever is in the arc gets hit
+    if (e.kind === 'moss' || e.kind === 'warden') {
+      if (e.kind === 'moss') e.obj.userData.arms.position.y = 0.3; else e.obj.userData.arm.rotation.x = 0.3;
+      // a lunge and a blow in front: whoever is in the arc gets hit
       const fx = Math.sin(e.face), fz = Math.cos(e.face);
+      const lunge = e.kind === 'moss' ? 0.9 : 0.5;
+      e.x += fx * lunge; e.z += fz * lunge;
+      if (e.kind === 'warden') { this.shake = Math.max(this.shake, 0.25); sfx('boom'); this.fx.ring(e.x + fx * 1.6, heightAt(e.x, e.z), e.z + fz * 1.6, 2.2, 0xd8c8a8, 0.35); }
       this.fx.ring(e.x + fx * 0.9, heightAt(e.x, e.z), e.z + fz * 0.9, 1.1, 0xfff0a0, 0.25);
       const P = this.player;
       const hit = (x, z) => { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz); return d < D.reach + 0.3 && (dx * fx + dz * fz) / (d || 1) > 0.3; };
       if (hit(P.x, P.z)) this.hurtPlayer(D.dmg, { x: fx * 0.8, z: fz * 0.8 });
       for (const f of [...this.friends]) if (hit(f.x, f.z)) this.hurtFriend(f, D.dmg);
+      // a Mossling sometimes swings again straight away (it glows again first)
+      if (e.kind === 'moss' && !e.combo && Math.random() < 0.45) { e.combo = true; e.state = 'wind'; e.t = 0.4; e.aimAt = tg; sfx('warn'); return; }
+      e.combo = false;
     } else {
       e.obj.userData.head.scale.setScalar(1);
       // a little ahead of a walking target
-      const lead = (Math.hypot(tg.x - e.x, tg.z - e.z) / 10) * 0.5, mv = tg.who === this.player ? this.player : { vx: 0, vz: 0 };
+      const lead = (Math.hypot(tg.x - e.x, tg.z - e.z) / 13) * 0.5, mv = tg.who === this.player ? this.player : { vx: 0, vz: 0 };
       const dx = tg.x + mv.vx * lead - e.x, dz = tg.z + mv.vz * lead - e.z, d = Math.hypot(dx, dz) || 1, y = heightAt(e.x, e.z) + 1.0;
-      this.shoot({ from: 'foe', x: e.x + (dx / d) * 0.5, z: e.z + (dz / d) * 0.5, y, vx: (dx / d) * 10, vz: (dz / d) * 10, dmg: D.dmg, r: 0.2, color: 0xffe08a, life: 2.2 });
+      this.shoot({ from: 'foe', x: e.x + (dx / d) * 0.5, z: e.z + (dz / d) * 0.5, y, vx: (dx / d) * 13, vz: (dz / d) * 13, dmg: D.dmg, r: 0.2, color: 0xffb050, life: 1.8 });
       sfx('bubble');
     }
     e.state = 'rest'; e.t = D.rest;
@@ -717,6 +780,7 @@ export class Game {
     if (B.state === 'wait' && inArena(P.x, P.z) && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < ARENA.r - 2) {
       B.state = 'intro';
       this.world.setGate(true);
+      this.world.setDuel(true);
       sfx('gate');
       drone('duel');
       this.dialog(t('boss.name'), [t('boss.intro1'), t('boss.intro2')], () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.2; P.lock = B; });
@@ -738,25 +802,38 @@ export class Game {
         const sp = BOSS.speed * (B.slow > 0 ? 0.55 : 1) * (B.phase === 2 ? 1.2 : 1);
         B.x += ((dx / d) * want + (-dz / d) * side * 0.7) * sp * dt;
         B.z += ((dz / d) * want + (dx / d) * side * 0.7) * sp * dt;
+        if (B.dodge > 0) { B.dodge -= dt; B.x += B.dodgeV.x * dt; B.z += B.dodgeV.z * dt; }
         if (B.recent > 55) { B.recent = 0; this.blink(); }
         else if (B.cool <= 0) {
-          const pick = Math.random() < (B.phase === 2 ? 0.5 : 0.6) ? 'volley' : 'slam';
-          B.mode = pick; B.t = pick === 'volley' ? 0.9 : 0.35;
+          const r = Math.random(), p2 = B.phase === 2;
+          const pick = r < (p2 ? 0.4 : 0.45) ? 'volley' : r < (p2 ? 0.7 : 0.75) ? 'slam' : 'charge';
+          B.mode = pick; B.t = pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : 0.85;
           sfx('warn');
+          if (pick === 'charge') {
+            // a strip on the ground shows where he will rush: step out of it (or roll through as he comes)
+            const yaw = Math.atan2(dx, dz), len = Math.min(16, d + 4);
+            B.chargeYaw = yaw;
+            this.bossGlow.material.color.setHex(0xff8070);
+            this.fx.warnLine(B.x, heightAt(B.x, B.z), B.z, yaw, len, 2.2, 0.85, () => {
+              if (this.state !== 'play' || B.state !== 'duel') return;
+              B.mode = 'dash'; B.t = len / 24; sfx('charge');
+            });
+          }
         }
       } else if (B.mode === 'volley') {
         this.bossGlow.material.opacity = 0.7 * (1 - B.t / 0.9);
         if (B.t <= 0) {
           // aimed part way to where the wizard is heading, so walking sideways is not enough: roll through it
           const n = B.phase === 2 ? 5 : 3, lead = (d / 12) * 0.7, yaw = Math.atan2(dx + P.vx * lead, dz + P.vz * lead);
+          const v = B.phase === 2 ? 13.5 : 12;
           for (let i = 0; i < n; i++) {
             const a = yaw + (i - (n - 1) / 2) * 0.22;
-            this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 0.9, z: B.z + Math.cos(a) * 0.9, y: heightAt(B.x, B.z) + 1.5, vx: Math.sin(a) * 12, vz: Math.cos(a) * 12, dmg: 10, r: 0.3, color: 0x9cffb0, life: 2.4 });
+            this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 0.9, z: B.z + Math.cos(a) * 0.9, y: heightAt(B.x, B.z) + 1.5, vx: Math.sin(a) * v, vz: Math.cos(a) * v, dmg: 13, r: 0.3, color: 0x9cffb0, life: 2.4 });
           }
           sfx('ember');
           B.model.cast();
           this.bossGlow.material.opacity = 0;
-          B.mode = 'duel'; B.cool = B.phase === 2 ? 1.6 : 2.4;
+          B.mode = 'duel'; B.cool = B.phase === 2 ? 1.4 : 2.2;
         }
       } else if (B.mode === 'slam') {
         if (B.t <= 0) {
@@ -768,12 +845,22 @@ export class Game {
               if (this.state !== 'play' || B.state !== 'duel') return;
               this.fx.ring(x, heightAt(x, z), z, 2.6, 0x9cffb0, 0.35);
               sfx('boom');
-              if (Math.hypot(this.player.x - x, this.player.z - z) < 2.4 + PLAYER.r) this.hurtPlayer(18, null);
-              for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < 2.6) this.hurtFriend(f, 18);
+              this.shake = Math.max(this.shake, 0.15);
+              if (Math.hypot(this.player.x - x, this.player.z - z) < 2.4 + PLAYER.r) this.hurtPlayer(22, null);
+              for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < 2.6) this.hurtFriend(f, 22);
             });
           }
-          B.mode = 'duel'; B.cool = B.phase === 2 ? 2.0 : 3.0;
+          B.mode = 'duel'; B.cool = B.phase === 2 ? 1.8 : 2.8;
         }
+      } else if (B.mode === 'charge') {
+        this.bossGlow.material.opacity = 0.8 * Math.min(1, 1 - B.t / 0.85);
+      } else if (B.mode === 'dash') {
+        // the rush: fast along the strip; touching him hurts
+        const vx = Math.sin(B.chargeYaw) * 24, vz = Math.cos(B.chargeYaw) * 24;
+        B.x += vx * dt; B.z += vz * dt;
+        if (Math.hypot(P.x - B.x, P.z - B.z) < 1.3) this.hurtPlayer(22, { x: Math.sin(B.chargeYaw) * 1.5, z: Math.cos(B.chargeYaw) * 1.5 });
+        for (const f of [...this.friends]) if (Math.hypot(f.x - B.x, f.z - B.z) < 1.4) this.hurtFriend(f, 22);
+        if (B.t <= 0) { B.mode = 'duel'; B.cool = B.phase === 2 ? 1.4 : 1.9; this.bossGlow.material.opacity = 0; this.bossGlow.material.color.setHex(0x9cffb0); this.shake = Math.max(this.shake, 0.12); }
       }
       B.x += B.push.x * dt * 0.3; B.z += B.push.z * dt * 0.3;
       const k = Math.max(0, 1 - dt * 6); B.push.x *= k; B.push.z *= k;
@@ -794,6 +881,7 @@ export class Game {
 
   blink() {
     const B = this.boss, P = this.player;
+    this.bossGlow.material.color.setHex(0x9cffb0);
     this.fx.poof(B.x, heightAt(B.x, B.z) + 1, B.z, 0x9cffb0, 16, 0.14, 3);
     sfx('poof');
     for (let k = 0; k < 20; k++) {
@@ -814,12 +902,15 @@ export class Game {
     for (const f of this.foes) if (f.minion && f.alive) this.foeDown(f);
     B.model.kneel = true; // a bow: kneeling
     this.player.lock = null;
+    this.hud.banner(t('banner.humbled'), 'kindled', 3.4);
     this.hud.setBoss(null);
     sfx('win');
     this.releaseSoul(B.x, B.z, 10);
     this.dialog(t('boss.name'), [t('boss.end1'), t('boss.end2'), t('boss.end3')], () => {
       this.save.beaten = true;
       this.world.setGate(false);
+      this.world.setDuel(false);
+      this.world.setFogWall(false);
       drone('vale');
       this.store();
       this.state = 'win';
@@ -886,7 +977,11 @@ export class Game {
 
   rest(s) {
     const P = this.player;
-    if (!s.lit) { this.world.setShrineLit(s.id, true); this.save.lit[s.id] = true; this.hud.toast(t('toast.lit'), 3.5); this.say(t('toast.lit')); }
+    if (!s.lit) {
+      this.world.setShrineLit(s.id, true); this.save.lit[s.id] = true;
+      this.hud.banner(t('banner.kindled'), 'kindled', 2.8);
+      this.hud.toast(t('toast.lit'), 4.5); this.say(t('toast.lit'));
+    }
     else { this.hud.toast(t('toast.rested'), 3); }
     this.save.respawn = s.id;
     P.hp = P.maxHp; P.flasks = PLAYER.flasks; P.mana = 100;
@@ -906,7 +1001,8 @@ export class Game {
     this.save.souls = 0;
     sfx('fade');
     this.input.setMouseLook(false);
-    this.hud.menu({ cls: 'fade', title: t('fade.title'), text: t('fade.text'), items: [] });
+    this.hud.menu({ cls: 'fade', text: t('fade.text'), items: [] });
+    this.hud.banner(t('banner.faded'), 'faded', 2.6);
     this.say(`${t('fade.title')}. ${t('fade.text')}`);
     this.store();
   }
@@ -934,36 +1030,83 @@ export class Game {
     if (this.state === 'title' || this.state === 'god') {
       // the title: a slow look up the vale towards the spire
       this.camYaw = 0.15 * Math.sin(this.time * 0.1);
-      this.camPos.set(Math.sin(this.time * 0.1) * 2, 4.5, 8);
-      this.camLook.set(0, 6, -60);
+      this.camPos.set(Math.sin(this.time * 0.1) * 1.5, 3.6, -9); // past the landing shrine, so nothing stands in front
+      this.camLook.set(0, 15, -60);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
+      this.sun.position.set(SUN_DIR.x * 60, SUN_DIR.y * 60, -20 + SUN_DIR.z * 60);
+      this.sun.target.position.set(0, 0, -20);
       return;
     }
     const { f } = this.camBasis();
-    // look a little ahead of the wizard, so the wizard sits low in the picture and the way ahead shows
-    const head = new THREE.Vector3(P.x + f.x * 2.5, P.y + 1.5, P.z + f.z * 2.5);
+    // look a little ahead of and above the wizard (over the shoulder), so the way ahead shows
+    const head = new THREE.Vector3(P.x + f.x * 1.6, P.y + 1.55, P.z + f.z * 1.6);
     const dist = this.camDist, up = Math.sin(this.camPitch) * dist, back = Math.cos(this.camPitch) * dist;
     const want = new THREE.Vector3(P.x - f.x * back, P.y + 1.3 + up, P.z - f.z * back);
+    // keep the camera inside the walkable space: the columns, walls and cliffs stand at its edge, and the camera
+    // behind one of them would hide the fight
+    let reach = 1;
+    for (let i = 1; i <= 12; i++) {
+      const s = i / 12, x = P.x + (want.x - P.x) * s, z = P.z + (want.z - P.z) * s;
+      if (this.world.camBlocked(x, z)) { reach = Math.max(0.45, (i - 1) / 12); break; }
+    }
+    // pulled in at the edge: rise instead, so the view stays wide and looks down over the wizard's shoulder
+    if (reach < 1) { want.x = P.x + (want.x - P.x) * reach; want.z = P.z + (want.z - P.z) * reach; want.y += (1 - reach) * 2.6; }
     want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.8);
     const k = Math.min(1, dt * 10);
     this.camPos.lerp(want, k);
     this.camLook.lerp(head, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    // a shake when a heavy blow lands
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      const k = this.shake * 0.5;
+      this.camera.position.x += (Math.random() - 0.5) * k; this.camera.position.y += (Math.random() - 0.5) * k;
+    }
     // the sun's shadow follows the player
-    this.sun.position.set(P.x - 25, P.y + 35, P.z + 15);
-    this.sun.target.position.set(P.x, P.y, P.z);
+    this.sun.position.set(P.x + SUN_DIR.x * 60, P.y + SUN_DIR.y * 60, P.z + SUN_DIR.z * 60);
+    this.sun.target.position.set(P.x + f.x * 6, P.y, P.z + f.z * 6);
   }
 
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h);
+    this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
 
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() {
+    this.sky.position.copy(this.camera.position);
+    this.motes.update(this.lastDt || 0.016, this.camLook);
+    const g = this.composer.grade.uniforms;
+    g.hurt.value = Math.max(0, g.hurt.value - (this.lastDt || 0.016) * 1.8);
+    if (this.gfx === 'high') this.composer.render(); else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Graphics: 'high' or 'low' (saved when chosen in a menu; auto otherwise). */
+  setGfx(q, remember = false) {
+    this.gfx = q;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'low' ? 1 : 1.5));
+    this.resize();
+    this.world.setQuality(q);
+    // no bloom and no shadow lift on low: a brighter exposure keeps the vale readable
+    this.renderer.toneMappingExposure = q === 'low' ? 1.3 : 1.15;
+    if (this.hemi) this.hemi.intensity = q === 'low' ? 2.3 : 1.25;
+    this.motes.points.geometry.setDrawRange(0, q === 'low' ? 110 : this.motes.n);
+    if (remember) { this.gfxPinned = true; try { localStorage.setItem('soulspire.gfx', q); } catch { /* none */ } }
+  }
+
+  /** The first seconds of play: if frames are slow on high, step down once (unless a setting was chosen). */
+  watchSpeed(dt) {
+    if (this.gfxPinned || this.gfx === 'low' || this.state !== 'play' || this.frameTimes === null) return;
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length < 120) return;
+    const sorted = [...this.frameTimes].sort((a, b) => a - b), med = sorted[60];
+    this.frameTimes = null;
+    if (med > 0.045) { this.setGfx('low'); this.hud.toast(t('toast.gfxLow'), 4); }
+  }
 }
 
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }

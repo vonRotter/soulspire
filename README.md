@@ -1,10 +1,11 @@
 # Soulspire
 
 A small wizard adventure for children, inspired by souls-like action games and by wizard games where
-you serve a god. You walk up the Hollow Vale as a bean wizard, fight Mosslings and Thornbulbs with two
-spells, call a creature friend to fight beside you, light shrines, and duel a rival wizard, Morrow, in
+you serve a god. You walk up the Hollow Vale, a misty valley of mossy ruins under a looming spire, as a bean wizard,
+fight Mosslings, Thornbulbs, and a Stonewarden with two spells, call a creature friend to fight beside you, light shrines, and duel a rival wizard, Morrow, in
 the stone ring at the end. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
-kneels and gives up. Little reading, English and Norwegian (bokmål), optional read-aloud.
+kneels and gives up. The look is dusk and fog, bonfire shrines, and old stone: moody, without skulls,
+bodies, or gore. Little reading, English and Norwegian (bokmål), optional read-aloud.
 
 It belongs to [Couch Party Island](https://vonrotter.github.io/couch/): it reads the island's bean
 profiles (name, colour, read-aloud), saves per profile, and has a way back to the island.
@@ -23,12 +24,18 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 - **Souls**: each foe you beat gives a soul. A friend costs 3 souls (two friends at most). If you
   fade, your souls stay where you fell as a glowing pile: walk back to it to get them back. Fade
   again first, and that pile is gone.
-- **Shrines**: the landing shrine and the ruins shrine. Resting fills health, magic and flasks and
+- **Foes**: Mosslings lunge and sometimes strike twice; Thornbulbs spit seeds aimed ahead of you; the
+  **Stonewarden** in the chapel blocks spells from the front with its shield. Hit it from the side,
+  or break its guard with a big spell, and back away from its heavy swing.
+- **Shrines**: the landing shrine and the ruins shrine (bonfires). Resting fills health, magic and flasks and
   wakes the vale again (the foes come back). You come back at the last shrine you rested at.
 - **Combat**: lock-on, a roll that dodges through attacks and costs stamina, magic that fills by
-  itself, and three healing flasks. Every attack glows before it lands.
-- **The duel**: Morrow throws volleys of bolts (aimed a little ahead of you: roll through them) and
-  slams warning circles on the ground (step out before they fill). At half health two Mosslings join.
+  itself, and three healing flasks (drinking takes a moment: not in the middle of a fight). Every attack glows or
+  marks the ground before it lands. Hits are hard: expect to fade a few times while learning.
+- **The duel**: a fog wall seals the ring. Morrow throws volleys of bolts (aimed a little ahead of
+  you: roll through them), slams warning circles on the ground (step out before they fill), and
+  charges along a red strip (step sideways). Morrow also sidesteps some of your bolts. At half health
+  two Mosslings join and Morrow gets faster.
 - **No invisible walls**: the vale's edges are slopes and rocks you can see.
 
 ## Controls
@@ -43,7 +50,7 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 | Call a friend | R | B |
 | Flask | H or C | LB |
 | Rest at a shrine | E | X |
-| Pause | Esc or P | Start |
+| Pause (graphics: high / low) | Esc or P | Start |
 
 ## Develop
 
@@ -64,7 +71,13 @@ SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input from the landing
 stone to the rival's surrender and prints how long it took and how often it was hit.
 
-## Speed
+## Graphics and speed
 
-Made for slow computers too: no point lights (glows are see-through spheres), one 1024 shadow map
-that follows the wizard, a pixel ratio of at most 1.5, and the scenery merged into a few meshes.
+**High** (the default): physically based materials, ACES tone mapping, fog, a sky dome, bloom at half
+resolution, a vignette that flashes red when you are hit, light shafts, and grass. **Low**: no
+post-processing, grass, or light shafts, fewer embers, a pixel ratio of 1, and a brighter exposure.
+The game steps down to low by itself if the first seconds of play run slower than about 22 frames a
+second; the pause menu switches by hand (remembered), and `?gfx=low` or `?gfx=high` forces it.
+
+On both: no point lights (glows are emissive materials, bloom, and see-through light pools), one
+1024 shadow map that follows the wizard, and the scenery merged into a few meshes.

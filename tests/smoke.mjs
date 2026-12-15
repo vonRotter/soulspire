@@ -7,12 +7,13 @@ await page.waitForTimeout(600);
 check(await page.evaluate(() => game.state === 'title' && !!document.querySelector('.overlay.on h1')), 'the title shows');
 
 // a new game: the god choice, then the vale
-const until0 = (fn) => page.waitForFunction(fn, null, { timeout: 5000 }).then(() => true, () => false);
+const until0 = (fn) => page.waitForFunction(fn, null, { timeout: 20000 }).then(() => true, () => false);
 await page.keyboard.press('Enter');
 await until0(() => game.state === 'god');
 check(await page.evaluate(() => game.state === 'god' && document.querySelectorAll('.overlay.on .god').length === 2), 'two gods to choose from');
 await page.keyboard.press('ArrowRight');
-await page.waitForTimeout(400);
+// the first frames are slow under software drawing (shaders compiling): wait for the second card to be chosen
+await until0(() => document.querySelectorAll('.overlay.on button')[1]?.classList.contains('sel'));
 await page.keyboard.press('Enter');
 await until0(() => game.state === 'play');
 const tide = await page.evaluate(() => ({ state: game.state, god: game.save.god, slots: document.querySelector('.slots').textContent }));

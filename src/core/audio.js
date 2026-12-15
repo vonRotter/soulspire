@@ -59,6 +59,9 @@ const SFX = {
   select: () => { tone({ f: 660, d: 0.08, type: 'triangle', v: 0.1 }); },
   boom: () => { tone({ f: 120, f2: 50, d: 0.5, type: 'sawtooth', v: 0.16 }); tone({ f: 400, d: 0.4, noise: true, v: 0.12 }); },
   win: () => { [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ f, d: 0.5, type: 'triangle', v: 0.12, at: i * 0.12 })); },
+  block: () => { tone({ f: 1250, f2: 1100, d: 0.25, type: 'square', v: 0.07 }); tone({ f: 2600, d: 0.12, noise: true, v: 0.1 }); },
+  charge: () => { tone({ f: 300, f2: 900, d: 0.5, noise: true, v: 0.14 }); tone({ f: 110, f2: 70, d: 0.5, type: 'sawtooth', v: 0.1 }); },
+  bell: () => { [196, 294, 392].forEach((f, i) => tone({ f, d: 1.6, type: 'sine', v: 0.09, at: i * 0.02 })); },
   gate: () => { tone({ f: 200, f2: 400, d: 0.8, type: 'sine', v: 0.12 }); tone({ f: 600, d: 0.8, noise: true, v: 0.05 }); },
 };
 
@@ -66,18 +69,30 @@ export function sfx(name) { SFX[name]?.(); }
 
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.5; }
 
-/** A soft two-note drone: 'vale' or 'duel' (a little lower and quicker), or null for silence. */
+/** A low, slow drone: 'vale' (wind and a dark chord) or 'duel' (lower, with a pulse), or null for silence. */
 export function drone(kind) {
   const c = ensure();
   if (droneNodes) { for (const n of droneNodes) { try { n.stop(); } catch { /* done */ } } droneNodes = null; }
   if (!c || !kind) return;
-  const g = c.createGain(); g.gain.value = 0.035; g.connect(master);
-  const fs = kind === 'duel' ? [98, 146.8] : [130.8, 196];
-  droneNodes = fs.map((f) => {
-    const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f;
-    const lfo = c.createOscillator(); lfo.frequency.value = kind === 'duel' ? 0.5 : 0.15;
-    const lg = c.createGain(); lg.gain.value = 3; lfo.connect(lg); lg.connect(o.frequency); lfo.start();
-    o.connect(g); o.start();
+  const g = c.createGain(); g.gain.value = kind === 'duel' ? 0.05 : 0.04;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'duel' ? 700 : 480;
+  lp.connect(g); g.connect(master);
+  const fs = kind === 'duel' ? [73.4, 110, 138.6] : [110, 130.8, 164.8];
+  droneNodes = fs.map((f, i) => {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (i - 1) * 6;
+    const lfo = c.createOscillator(); lfo.frequency.value = kind === 'duel' ? 1.2 : 0.08 + i * 0.03;
+    const lg = c.createGain(); lg.gain.value = kind === 'duel' ? 0.012 : 2; lfo.connect(lg);
+    if (kind === 'duel') { const amp = c.createGain(); amp.gain.value = 0.8; lg.connect(amp.gain); o.connect(amp); amp.connect(lp); } else { lg.connect(o.frequency); o.connect(lp); }
+    lfo.start(); o.start();
     return o;
   });
+  // the wind: filtered noise that rises and falls
+  const len = c.sampleRate * 3, buf = c.createBuffer(1, len, c.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+  const n = c.createBufferSource(); n.buffer = buf; n.loop = true;
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.8;
+  const wg = c.createGain(); wg.gain.value = 0.05;
+  const wl = c.createOscillator(); wl.frequency.value = 0.07; const wlg = c.createGain(); wlg.gain.value = 0.035; wl.connect(wlg); wlg.connect(wg.gain);
+  n.connect(bp); bp.connect(wg); wg.connect(master); n.start(); wl.start();
+  droneNodes.push(n, wl);
 }

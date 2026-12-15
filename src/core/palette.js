@@ -67,7 +67,7 @@ export const COLORS = {
 };
 
 let gradientMap = null;
-function getGradientMap() {
+export function getGradientMap() {
   if (!gradientMap) {
     // Three soft bands: shadow, mid, lit.
     const data = new Uint8Array([150, 150, 150, 255, 205, 205, 205, 255, 255, 255, 255, 255]);
@@ -85,22 +85,23 @@ const cache = new Map();
  * Shared toon material. Materials are cached and never disposed.
  * `flat` is kept as a cache key only: toon materials can't flat-shade, so use faceted() geometry for that look.
  */
-export function toon(color, { flat = false, transparent = false, opacity = 1, emissive = 0x000000 } = {}) {
-  const key = `${color}|${flat}|${transparent}|${opacity}|${emissive}`;
+/**
+ * Shared lit material (Soulspire's look: physically lit, tone-mapped, with bloom on what glows). The name is kept from
+ * Couch, where these were toon materials. flat: faceted shading (rocks, stone); rough: 0..1; metal: 0..1;
+ * glow: how strongly the emissive colour shines (above 1 it blooms). Materials are cached and never disposed.
+ */
+export function toon(color, { flat = false, transparent = false, opacity = 1, emissive = 0x000000, rough = 0.82, metal = 0, glow = 1, side = THREE.FrontSide, fog = true } = {}) {
+  const key = `${color}|${flat}|${transparent}|${opacity}|${emissive}|${rough}|${metal}|${glow}|${side}|${fog}`;
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshToonMaterial({
-      color,
-      gradientMap: getGradientMap(),
-      transparent,
-      opacity,
-      emissive,
-    });
+    m = new THREE.MeshStandardMaterial({ color, flatShading: flat, transparent, opacity, emissive, emissiveIntensity: glow, roughness: rough, metalness: metal, side, fog });
+    if (transparent) m.depthWrite = opacity > 0.9;
     m.userData.shared = true;
     cache.set(key, m);
   }
   return m;
 }
+export const mat = toon;
 
 export function basic(color, opts = {}) {
   const key = `basic|${color}|${opts.transparent}|${opts.opacity}`;

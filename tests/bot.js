@@ -31,11 +31,32 @@ export function installBot(game, W) {
       if (w && Math.hypot(P.x - w.x, P.z - w.z) < w.r + 0.8) {
         go(P.x - w.x || 1, P.z - w.z); if (P.stam > 30 && Math.hypot(P.x - w.x, P.z - w.z) < w.r) F.held.add('dodge'); return;
       }
+      // the rival's charge strip: step sideways out of it
+      const L = q.line;
+      if (L) {
+        const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw), rx = P.x - L.x, rz = P.z - L.z;
+        const along = rx * fx + rz * fz, side = rx * fz - rz * fx;
+        if (along > -1 && along < L.len + 1 && Math.abs(side) < L.w / 2 + 1) {
+          const s = side >= 0 ? 1 : -1;
+          go(fz * s, -fx * s);
+          if (q.t > q.life * 0.6 && P.stam > 30) F.held.add('dodge');
+          return;
+        }
+      }
     }
     if (foe && fd < 15) {
       if (!P.lock || P.lock !== foe) { if (P.lock) { press('lock'); return; } press('lock'); return; }
       const dx = foe.x - P.x, dz = foe.z - P.z;
+      // the Stonewarden's shield faces you: go round it, or burst its guard at close range
+      if (foe.def.shield && !(foe.guardOff > 0)) {
+        const sp = game.god.spells[1], reach = sp.kind === 'ring' ? sp.radius : sp.radius - 1;
+        if (fd < reach && P.mana >= sp.mana) { F.held.add('cast2'); return; }
+        if (foe.state === 'wind' && fd < 4) { go(-dx, -dz); if (P.stam > 30) F.held.add('dodge'); return; }
+        go(fd > reach - 0.5 ? dx : -dz, fd > reach - 0.5 ? dz : dx);
+        return;
+      }
       // keep a little distance, sideways in the duel
+      if (foe.state === 'wind' && fd < 3.2) { go(-dx, -dz); if (P.stam > 30 && fd < 2.6) F.held.add('dodge'); return; }
       if (fd < 5) go(-dx, -dz); else if (foe.boss) go(-dz, dx); else if (fd > 10) go(dx, dz);
       if (fd < 4.5 && P.mana >= game.god.spells[1].mana) F.held.add('cast2'); else F.held.add('cast1');
       return;

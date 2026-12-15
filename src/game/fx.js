@@ -75,6 +75,23 @@ export class Fx {
     return e;
   }
 
+  /** A warning strip on the ground (the rival's charge): from (x,z) along yaw for len, w wide; fills, then onBurst(). */
+  warnLine(x, y, z, yaw, len, w, dur, onBurst, color = 0xff5d73) {
+    const g = new THREE.Group();
+    const geo = new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2).translate(0, 0, len / 2);
+    const edge = new THREE.Mesh(geo, fade(color, 0.22));
+    const fillGeo = new THREE.PlaneGeometry(w * 0.9, 1).rotateX(-Math.PI / 2).translate(0, 0.01, 0.5);
+    const fill = new THREE.Mesh(fillGeo, fade(color, 0.45));
+    g.add(edge, fill);
+    g.position.set(x, y + 0.08, z);
+    g.rotation.y = yaw;
+    const e = this.add(g, dur, (q) => { const k = q.t / q.life; fill.scale.z = Math.max(0.01, len * k); edge.material.opacity = 0.18 + 0.15 * Math.abs(Math.sin(q.t * 10)); });
+    e.done = onBurst;
+    e.line = { x, z, yaw, len, w }; // (the tests' autopilot steps aside)
+    e.geo = geo;
+    return e;
+  }
+
   update(dt) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
