@@ -67,6 +67,32 @@ check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0, 'fading leav
 check(fade.after === 'play' && fade.hp === 100 && Math.abs(fade.at[1]) < 10 && fade.friends === 0, 'back at the shrine, whole, friends gone');
 check(fade.back === 5 && !fade.pileLeft, 'walking into the pile gets the souls back');
 
+// Gentle mode: off by default; on, blows are softer, wind-ups slower, one more flask, and souls stay on fading
+const gentle = await page.evaluate(() => {
+  const P = game.player, s = { def: game.gentle, flasks0: P.flasks };
+  game.pause();
+  const item = [...document.querySelectorAll('.overlay.on button')].find((b) => /Gentle/.test(b.textContent));
+  s.item = !!item; item?.click();
+  s.on = game.gentle; s.flasks1 = P.flasks;
+  game.resume();
+  P.inv = 0; P.hp = 100; game.hurtPlayer(20); s.hp = P.hp;
+  const e = game.foes.find((f) => f.alive && f.kind === 'moss');
+  game.hitStop = 0; P.x = e.x; P.z = e.z + 1; P.inv = 5; e.state = 'chase'; e.t = 0; game.simulate(0.1); // (no hit-stop: it pauses the foes)
+  s.wind = e.wind ? +e.wind.toFixed(2) : null;
+  P.x = 0; P.z = -30; P.inv = 0; game.save.souls = 4; game.save.pile = null;
+  game.hurtPlayer(500);
+  s.fadeSouls = game.save.souls; s.pile = game.save.pile;
+  game.simulate(3.2);
+  s.after = game.state; s.flasks2 = P.flasks;
+  game.setGentle(false); s.flasks3 = P.flasks; s.saved = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /soulspire\.v1$/.test(k)))).gentle;
+  return s;
+});
+check(gentle.def === false && gentle.item && gentle.on, `the pause menu turns Gentle on (${JSON.stringify(gentle)})`);
+check(gentle.flasks1 === gentle.flasks0 + 1 && gentle.flasks2 === 4 && gentle.flasks3 === 3, 'Gentle gives one more flask, and takes it back when off');
+check(gentle.hp === 88 && gentle.wind > 0.9, 'Gentle: softer blows and slower wind-ups');
+check(gentle.fadeSouls === 4 && !gentle.pile && gentle.after === 'play', 'Gentle: the souls stay with you when you fade');
+check(gentle.saved === false, 'the choice is kept in the save');
+
 // the ruins shrine: light it, and it is where you come back
 const shrine = await page.evaluate(() => {
   const s = game.world.shrines.find((q) => q.id === 'ruins');

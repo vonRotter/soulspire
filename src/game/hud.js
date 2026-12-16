@@ -62,7 +62,7 @@ export class Hud {
     this.bossLag.style.width = `${100 * this.bossLagK}%`;
     this.mp.style.width = `${P.mana}%`;
     this.st.style.width = `${P.stam}%`;
-    const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(3 - P.flasks);
+    const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(Math.max(0, g.maxFlasks - P.flasks));
     const info = `<span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span><span class="souls"><em>◈</em> ${g.save.souls}</span>`;
     if (this.infoHtml !== info) { this.info.innerHTML = info; this.infoHtml = info; }
     const god = g.god;

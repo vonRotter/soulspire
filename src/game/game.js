@@ -36,7 +36,9 @@ const FOE = {
 const BOSS = { hp: 760, speed: 3.8, r: 0.6 };
 const PLAYER = { hp: 100, speed: 5.4, r: 0.4, roll: 0.42, rollSpeed: 10, rollCost: 25, flasks: 3, heal: 38 };
 
-const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true });
+const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false });
+/** Gentle mode (pause menu or title): softer blows, slower wind-ups, one more flask, and no souls lost on fading. */
+const GENTLE = { dmg: 0.6, wind: 1.5, flasks: 1 };
 
 export class Game {
   constructor(root) {
@@ -132,6 +134,7 @@ export class Game {
     items.push({ label: t('title.controls'), act: () => this.showControls(() => this.showTitle()) });
     items.push({ label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.showTitle(); } });
     items.push({ label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.showTitle(); } });
+    items.push(this.gentleItem(() => this.showTitle()));
     if (couch?.back) items.push({ label: t('back.island'), cls: 'small', act: () => this.backToIsland() });
     this.hud.menu({ cls: 'title', head: `<h1>SOUL<span>SPIRE</span></h1>`, text: t('title.tag'), items });
   }
@@ -139,7 +142,7 @@ export class Game {
   confirmNew() {
     this.hud.menu({ text: t('title.sure'), row: true, items: [
       { label: t('title.no'), cls: 'primary', act: () => this.showTitle() },
-      { label: t('title.yes'), act: () => { this.save = { ...freshSave(), voice: this.voice }; this.store(); this.chooseGod(); } },
+      { label: t('title.yes'), act: () => { this.save = { ...freshSave(), voice: this.voice, gentle: !!this.save.gentle }; this.store(); this.chooseGod(); } },
     ], back: () => this.showTitle() });
   }
 
@@ -163,6 +166,24 @@ export class Game {
     this.hud.menu({ title: t('controls.title'), text: controlsHtml(), items: [{ label: t('controls.close'), cls: 'primary', act: back }], back });
   }
 
+  /** The Gentle toggle (title and pause): remembered in the profile's save. */
+  gentleItem(back) {
+    return { label: t(this.gentle ? 'gentle.on' : 'gentle.off'), cls: 'small', act: () => { this.setGentle(!this.gentle); this.hud.toast(t(this.gentle ? 'toast.gentleOn' : 'toast.gentleOff'), 5); back(); } };
+  }
+
+  get gentle() { return !!this.save.gentle; }
+
+  /** How many flasks a rest fills. */
+  get maxFlasks() { return PLAYER.flasks + (this.gentle ? GENTLE.flasks : 0); }
+
+  setGentle(on) {
+    const P = this.player, before = this.maxFlasks;
+    this.save.gentle = !!on;
+    // the extra flask comes (or goes) at once, so the change shows in the bar
+    if (P) P.flasks = Math.max(0, Math.min(this.maxFlasks, P.flasks + this.maxFlasks - before));
+    this.store();
+  }
+
   pause() {
     this.state = 'pause';
     this.input.setMouseLook(false);
@@ -172,6 +193,7 @@ export class Game {
       { label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.pause(); } },
       { label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.hud.slotsHtml = null; this.pause(); } },
       { label: t(this.gfx === 'high' ? 'gfx.high' : 'gfx.low'), cls: 'small', act: () => { this.setGfx(this.gfx === 'high' ? 'low' : 'high', true); this.pause(); } },
+      this.gentleItem(() => this.pause()),
     ];
     if (couch?.back) items.push({ label: t('pause.back'), act: () => this.backToIsland() });
     items.push({ label: t('pause.title2'), act: () => { this.store(); this.showTitle(); } });
@@ -239,7 +261,7 @@ export class Game {
 
   makePlayer() {
     const model = new Wizard(this.color);
-    return { model, x: 0, z: 0, y: 0, face: Math.PI, vx: 0, vz: 0, hp: PLAYER.hp, maxHp: PLAYER.hp, mana: 100, stam: 100, stamWait: 0, flasks: PLAYER.flasks,
+    return { model, x: 0, z: 0, y: 0, face: Math.PI, vx: 0, vz: 0, hp: PLAYER.hp, maxHp: PLAYER.hp, mana: 100, stam: 100, stamWait: 0, flasks: this.maxFlasks,
       roll: 0, rollDir: { x: 0, z: 1 }, inv: 0, stun: 0, cd: [0, 0], wind: null, drink: 0, lock: null, speed: 0, manaToast: 0 };
   }
 
@@ -651,6 +673,7 @@ export class Game {
   hurtPlayer(dmg, push) {
     const P = this.player;
     if (P.inv > 0 || this.state !== 'play') return;
+    if (this.gentle) dmg = Math.round(dmg * GENTLE.dmg);
     P.hp -= dmg;
     this.hits = (this.hits || 0) + 1; // tests: how often the wizard was hit
     this.composer.grade.uniforms.hurt.value = 1;
@@ -662,6 +685,9 @@ export class Game {
     sfx('hurt');
     if (P.hp <= 0) this.fadeOut();
   }
+
+  /** Wind-ups (foes' and the rival's) last this much longer in Gentle mode. */
+  get windK() { return this.gentle ? GENTLE.wind : 1; }
 
   hurtFriend(f, dmg) {
     f.hp -= dmg;
@@ -701,7 +727,7 @@ export class Game {
       } else if (e.state === 'chase') {
         if (fromHome > D.leash && distP > 8) e.state = 'home';
         else if (tg.d < D.reach + (e.kind === 'moss' ? 0.2 : 0) && e.t <= 0) {
-          e.state = 'wind'; e.t = D.wind; e.aimAt = tg; sfx('warn');
+          e.state = 'wind'; e.wind = e.t = D.wind * this.windK; e.aimAt = tg; sfx('warn');
           if (!this.save.tips.dodge) { this.tipOnce('dodge', `${t('tip.watch')} ${t('tip.dodge')}`); }
         } else if (D.speed > 0) {
           const dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1;
@@ -713,7 +739,7 @@ export class Game {
         if (d < 0.5) { e.state = 'idle'; e.hp = e.max; } else { e.x += (dx / d) * D.speed * dt; e.z += (dz / d) * D.speed * dt; e.face = Math.atan2(dx, dz); }
         if (distP < D.aggro * 0.6) e.state = 'chase';
       } else if (e.state === 'wind') {
-        const k = 1 - e.t / D.wind;
+        const k = 1 - e.t / e.wind;
         setGlow(e.obj, k); // (the club or maul goes up, the bulb pulls back: the model's pose, below)
         e.face = turnTo(e.face, Math.atan2(tg.x - e.x, tg.z - e.z), dt * (e.kind === 'moss' ? 2.5 : 5));
         if (e.t <= 0) this.foeAttack(e, tg);
@@ -737,7 +763,7 @@ export class Game {
       e.strike = Math.max(0, (e.strike || 0) - dt * 2.2);
       const moving = D.speed > 0 && (e.state === 'chase' || e.state === 'home') ? 1 : 0;
       e.move = (e.move || 0) + (moving - (e.move || 0)) * Math.min(1, dt * 8);
-      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind: e.state === 'wind' ? 1 - e.t / D.wind : -1, strike: e.strike, guardOff: e.guardOff });
+      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind: e.state === 'wind' ? 1 - e.t / e.wind : -1, strike: e.strike, guardOff: e.guardOff });
     }
   }
 
@@ -757,7 +783,7 @@ export class Game {
       if (hit(P.x, P.z)) this.hurtPlayer(D.dmg, { x: fx * 0.8, z: fz * 0.8 });
       for (const f of [...this.friends]) if (hit(f.x, f.z)) this.hurtFriend(f, D.dmg);
       // a Mossling sometimes swings again straight away (it glows again first)
-      if (e.kind === 'moss' && !e.combo && Math.random() < 0.45) { e.combo = true; e.state = 'wind'; e.t = 0.4; e.aimAt = tg; sfx('warn'); return; }
+      if (e.kind === 'moss' && !e.combo && Math.random() < 0.45) { e.combo = true; e.state = 'wind'; e.wind = e.t = 0.4 * this.windK; e.aimAt = tg; sfx('warn'); return; }
       e.combo = false;
     } else {
       e.strike = 1;
@@ -806,21 +832,21 @@ export class Game {
         else if (B.cool <= 0) {
           const r = Math.random(), p2 = B.phase === 2;
           const pick = r < (p2 ? 0.4 : 0.45) ? 'volley' : r < (p2 ? 0.7 : 0.75) ? 'slam' : 'charge';
-          B.mode = pick; B.t = pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : 0.85;
+          B.mode = pick; B.wind = B.t = (pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : 0.85) * this.windK;
           sfx('warn');
           if (pick === 'charge') {
             // a strip on the ground shows where he will rush: step out of it (or roll through as he comes)
             const yaw = Math.atan2(dx, dz), len = Math.min(16, d + 4);
             B.chargeYaw = yaw;
             this.bossGlow.material.color.setHex(0xff8070);
-            this.fx.warnLine(B.x, heightAt(B.x, B.z), B.z, yaw, len, 2.2, 0.85, () => {
+            this.fx.warnLine(B.x, heightAt(B.x, B.z), B.z, yaw, len, 2.2, B.wind, () => {
               if (this.state !== 'play' || B.state !== 'duel') return;
               B.mode = 'dash'; B.t = len / 24; sfx('charge');
             });
           }
         }
       } else if (B.mode === 'volley') {
-        this.bossGlow.material.opacity = 0.7 * (1 - B.t / 0.9);
+        this.bossGlow.material.opacity = 0.7 * (1 - B.t / B.wind);
         if (B.t <= 0) {
           // aimed part way to where the wizard is heading, so walking sideways is not enough: roll through it
           const n = B.phase === 2 ? 5 : 3, lead = (d / 12) * 0.7, yaw = Math.atan2(dx + P.vx * lead, dz + P.vz * lead);
@@ -840,7 +866,7 @@ export class Game {
           const spots = [[P.x, P.z]];
           if (B.phase === 2) for (const a of [0, 2.1, 4.2]) spots.push([P.x + Math.cos(a + this.time) * 3.2, P.z + Math.sin(a + this.time) * 3.2]);
           for (const [x, z] of spots) {
-            this.fx.warn(x, heightAt(x, z), z, 2.4, 1.25, () => {
+            this.fx.warn(x, heightAt(x, z), z, 2.4, 1.25 * this.windK, () => {
               if (this.state !== 'play' || B.state !== 'duel') return;
               this.fx.ring(x, heightAt(x, z), z, 2.6, 0x9cffb0, 0.35);
               sfx('boom');
@@ -852,7 +878,7 @@ export class Game {
           B.mode = 'duel'; B.cool = B.phase === 2 ? 1.8 : 2.8;
         }
       } else if (B.mode === 'charge') {
-        this.bossGlow.material.opacity = 0.8 * Math.min(1, 1 - B.t / 0.85);
+        this.bossGlow.material.opacity = 0.8 * Math.min(1, 1 - B.t / B.wind);
       } else if (B.mode === 'dash') {
         // the rush: fast along the strip; touching him hurts
         const vx = Math.sin(B.chargeYaw) * 24, vz = Math.cos(B.chargeYaw) * 24;
@@ -986,7 +1012,7 @@ export class Game {
     }
     else { this.hud.toast(t('toast.rested'), 3); }
     this.save.respawn = s.id;
-    P.hp = P.maxHp; P.flasks = PLAYER.flasks; P.mana = 100;
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = 100;
     sfx('shrine');
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.9, s.z, 0xffd27a, 18, 0.1, 2.5);
     this.resetVale();
@@ -998,21 +1024,23 @@ export class Game {
     this.state = 'fade';
     this.fadeT = 2.6;
     this.save.faded++;
-    if (this.save.pile) this.hud.toast(t('toast.lostSouls'), 3);
-    this.save.pile = this.save.souls > 0 ? { x: P.x, z: P.z, n: this.save.souls } : null;
-    this.save.souls = 0;
+    if (!this.gentle) {
+      if (this.save.pile) this.hud.toast(t('toast.lostSouls'), 3);
+      this.save.pile = this.save.souls > 0 ? { x: P.x, z: P.z, n: this.save.souls } : null;
+      this.save.souls = 0;
+    }
     sfx('fade');
     this.input.setMouseLook(false);
-    this.hud.menu({ cls: 'fade', text: t('fade.text'), items: [] });
+    this.hud.menu({ cls: 'fade', text: t(this.gentle ? 'fade.gentle' : 'fade.text'), items: [] });
     this.hud.banner(t('banner.faded'), 'faded', 2.6);
-    this.say(`${t('fade.title')}. ${t('fade.text')}`);
+    this.say(`${t('fade.title')}. ${t(this.gentle ? 'fade.gentle' : 'fade.text')}`);
     this.store();
   }
 
   afterFade() {
     const P = this.player;
     this.hud.menu(null);
-    P.hp = P.maxHp; P.flasks = PLAYER.flasks; P.mana = 100; P.stam = 100; P.roll = 0; P.wind = null; P.drink = 0; P.inv = 1.5;
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = 100; P.stam = 100; P.roll = 0; P.wind = null; P.drink = 0; P.inv = 1.5;
     this.resetVale();
     this.placeAtShrine();
     drone('vale');

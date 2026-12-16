@@ -43,6 +43,9 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   its maul and holds its shield across its body (knocked aside when its guard breaks). Every wind-up shows
   in the limbs as well as the glow.
 - **No invisible walls**: the vale's edges are slopes and rocks you can see.
+- **Gentle mode** (title screen or Pause, off by default, kept in the profile's save): foes hit 40% softer,
+  every wind-up (the foes' and Morrow's) lasts 1.5 times as long, a rest fills one more flask (four), and
+  fading keeps your souls with you instead of leaving them where you fell. The normal game is unchanged.
 
 ## Controls
 
@@ -56,7 +59,7 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 | Call a friend | R | B |
 | Flask | H or C | LB |
 | Rest at a shrine | E | X |
-| Pause (graphics: high / low) | Esc or P | Start |
+| Pause (graphics, Gentle mode) | Esc or P | Start |
 
 ## Develop
 
