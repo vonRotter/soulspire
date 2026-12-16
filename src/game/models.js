@@ -338,6 +338,65 @@ export function makeShell() {
   return g;
 }
 
+/** Inkwisp: a floating drop of living ink from the Drowned Library, in a paper ruff and a pointed hood with a quill in
+ * it, small arms with glowing fingertips and a tail that curls like a pen stroke. It hops: it shrinks into a blot and
+ * pops up somewhere else (s.fade 0..1), then winds up an ink bolt. About 1.7 tall, floating. */
+export function makeInkwisp() {
+  const g = new THREE.Group(), inkM = own(0x2c2654), ink2 = own(0x3c3470);
+  const float = joint(g, 0, 0.75, 0);
+  const body = mesh(sph(0.38, 14, 10), inkM, 0, 0.1, 0); body.scale.set(1, 1.15, 0.95);
+  float.add(body);
+  // the tail: three joints, each a smaller drop
+  const tail = [joint(float, 0, -0.25, 0)];
+  for (let i = 0; i < 3; i++) {
+    const seg = mesh(sharedGeo(`wTail${i}`, () => new THREE.ConeGeometry(0.26 - i * 0.07, 0.4, 8).rotateX(Math.PI).translate(0, -0.18, 0)), i ? ink2 : inkM);
+    tail[i].add(seg);
+    tail.push(joint(tail[i], 0, -0.32, 0));
+  }
+  // a paper ruff (a fan of pages), the hood and its quill
+  const ruff = joint(float, 0, 0.38, 0);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, pg = mesh(box(0.2, 0.02, 0.26), toon(0xeee2c4, { rough: 1 }), Math.sin(a) * 0.28, 0, Math.cos(a) * 0.28);
+    pg.rotation.set(0.35, a, 0, 'YXZ'); ruff.add(pg);
+  }
+  const head = joint(float, 0, 0.45, 0);
+  const hood = mesh(sharedGeo('wHood', () => new THREE.ConeGeometry(0.3, 0.7, 10).translate(0, 0.32, 0)), ink2, 0, 0, -0.04);
+  hood.rotation.x = -0.25;
+  const face = mesh(sph(0.22, 12, 9), toon(0x15122a), 0, 0.12, 0.12); face.scale.set(1, 0.9, 0.6);
+  head.add(hood, face);
+  const quill = joint(head, 0.12, 0.35, -0.12);
+  quill.rotation.set(-0.4, 0, -0.5);
+  quill.add(mesh(cyl(0.012, 0.012, 0.5, 4), toon(0xd8c8a0), 0, 0.25, 0));
+  const vane = mesh(sph(0.1, 8, 6), toon(0xf4ecd8, { rough: 1 }), 0, 0.38, 0); vane.scale.set(0.5, 2.2, 0.15);
+  quill.add(vane);
+  glowEyes(head, 0.15, 0.24, 0.85, 0xc8b8ff);
+  // arms: small, with glowing ink fingertips
+  const arms = [-1, 1].map((k) => {
+    const sh = joint(float, k * 0.34, 0.2, 0.05);
+    sh.rotation.z = k * 0.5;
+    sh.add(mesh(hangCap(0.06, 0.24), ink2));
+    sh.add(mesh(sph(0.07, 8, 6), toon(0x9a8aff, { emissive: 0x7a6aff, glow: 2.5 }), 0, -0.4, 0));
+    return sh;
+  });
+  g.userData = {
+    glow: [inkM],
+    anim(s) {
+      float.position.y = 0.75 + Math.sin(s.t * 2.2) * 0.12;
+      for (let i = 0; i < 3; i++) { tail[i].rotation.x = Math.sin(s.t * 3 - i * 0.9) * 0.25; tail[i].rotation.z = Math.sin(s.t * 2.2 - i * 0.7) * 0.22; }
+      let aS = Math.sin(s.t * 2.2) * 0.15, back = 0;
+      if (s.wind >= 0) { aS = -1.5 - s.wind * 0.9; back = s.wind * 0.3; }
+      else if (s.strike > 0) { aS = -1.6 * s.strike; back = -0.3 * s.strike; }
+      for (const a of arms) a.rotation.x = aS;
+      head.rotation.x = -back; float.rotation.x = -back * 0.5;
+      ruff.rotation.y = s.t * 0.4;
+      const f = s.fade || 0;
+      float.scale.set(1 + f * 0.4, 1 - f * 0.85, 1 + f * 0.4); // squashes into a blot
+    },
+  };
+  shadows(g, 0.15);
+  return g;
+}
+
 /** A soul: a small glowing wisp with a soft halo. */
 export function makeSoul() {
   const g = new THREE.Group();

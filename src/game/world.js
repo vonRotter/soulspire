@@ -1,20 +1,29 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon, sharedGeo } from '../core/palette.js';
-import { column, archway, ruinWall, rubble, cliffRock, pine, oldTree, brazier, banner, tower, soulspire, mesh, AG, STONE, STONE_D, IRON } from './arch.js';
+import { column, archway, ruinWall, rubble, cliffRock, pine, oldTree, brazier, banner, tower, soulspire, bookshelf, lectern, paperLantern, mesh, AG, STONE, STONE_D, IRON } from './arch.js';
 import { lightPool, lightShaft, makeFogWall, flagstoneTex, runeTex, softDot } from './look.js';
 
 // The Hollow Vale: one valley path from the landing shrine (z 0) north through an old aqueduct, over a stream, through
 // a ruined chapel to the duel ring (z -112), with the Soulspire on its crag far beyond. The path winds; the valley is
 // walkable within its width, and past that the ground rises into cliffs you can see (no invisible walls). Static
 // things are merged into one mesh per material; fires, the fog wall and the runes are live.
+// Past the ring's north gate (it opens when Morrow yields): the Drowned Library, a sunken hall of shelves half under
+// water (wading is slow; the stone aisles are dry), and the round reading hall where Quill waits behind a fog wall.
 
 export const SHRINES = [
   { id: 'landing', x: 0, z: -5 },
   { id: 'ruins', x: -2.5, z: -89 },
+  { id: 'library', x: -4.2, z: -133.6 },
 ];
 export const ARENA = { x: 0, z: -112, r: 13, gateZ: -98.5 };
-export const SPIRE = { x: 0, z: -178 };
+/** The ring's sealed north gate (open once Morrow has yielded). */
+export const NGATE = { z: ARENA.z - ARENA.r - 0.9 };
+/** The library hall: x within ±hw, z from z0 (the way in) to z1 (the north wall). */
+export const LIB = { z0: -131, z1: -157, hw: 10, water: -0.22 };
+/** The reading hall (Quill's duel ring), its fog wall at gateZ. */
+export const READ = { x: 0, z: -170, r: 9.5, gateZ: -158.6 };
+export const SPIRE = { x: 0, z: -218 };
 export const STREAM = { z: -48, w: 2.6 };
 
 /** The path's middle at z (a gentle S). */
@@ -26,16 +35,38 @@ export function halfWidth(z) {
   return 9 + 2 * Math.sin(z / 9);
 }
 export function inArena(x, z) { return Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r; }
+export function inRead(x, z) { return Math.hypot(x - READ.x, z - READ.z) < READ.r; }
+/** How far into the dry stone of the library hall (negative: out in the water). The way in, the middle aisle, one
+ * cross aisle and the north landing are dry; between them the floor sank and the water stands knee deep. */
+function dryness(x, z) { return Math.max(z + 136.5, 1.9 - Math.abs(x), 1.7 - Math.abs(z + 146.5), -153.5 - z); }
+/** In the library's water (wading: slower). */
+export function inWater(x, z) { return Math.abs(x) < LIB.hw + 0.5 && z < LIB.z0 && z > LIB.z1 && dryness(x, z) < -0.45; }
+/** The library's floor height, or null outside it. */
+function libFloor(x, z) {
+  if (z > -124) return null;
+  if (Math.hypot(x - READ.x, z - READ.z) < READ.r + 0.4 || (Math.abs(x) < 2.4 && z <= LIB.z1 + 0.5 && z >= READ.z)) return 0.15;
+  if (Math.abs(x) < 2.2 && z > LIB.z0) return 0.15; // the passage from the ring
+  if (Math.abs(x) < LIB.hw + 0.4 && z <= LIB.z0 + 0.3 && z >= LIB.z1 - 0.4) {
+    const d = dryness(x, z);
+    return d >= 0 ? 0.08 : 0.08 - 0.58 * smooth(0, 0.7, -d);
+  }
+  return null;
+}
 /** How far outside the walkable valley (0 or less: inside). */
 export function outside(x, z) {
   const a = Math.hypot(x - ARENA.x, z - ARENA.z) - ARENA.r;
   const v = z <= 4 + 6 && z >= -100 ? Math.abs(x - pathX(z)) - halfWidth(z) : 99;
   const back = z > 10 ? z - 10 : -99;
-  return Math.min(Math.max(v, back), a, z < -96 && z > -101 ? Math.abs(x) - 4.5 : 99);
+  const lib = Math.min(
+    z < -122 && z > -132 ? Math.abs(x) - 1.6 : 99, // the passage through the north gate
+    Math.max(Math.abs(x) - LIB.hw, z - LIB.z0, LIB.z1 - z), // the hall
+    Math.max(Math.abs(x) - 2.0, z - LIB.z1 - 1, READ.z + READ.r - 0.6 - z), // the doorway to the reading hall
+    Math.hypot(x - READ.x, z - READ.z) - READ.r);
+  return Math.min(Math.max(v, back), a, z < -96 && z > -101 ? Math.abs(x) - 4.5 : 99, lib);
 }
 
 function noise(x, z) { return Math.sin(x * 0.31 + z * 0.17) * 0.5 + Math.sin(x * 0.13 - z * 0.29) * 0.6 + Math.sin(x * 0.7 + z * 0.5) * 0.12; }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 /** Ground height: gentle inside the valley, rising steeply outside it (the cliffs are the walls), lower beyond the ring. */
 export function heightAt(x, z) {
@@ -44,8 +75,11 @@ export function heightAt(x, z) {
   if (z > -8) h += Math.max(0, (z + 8) * 0.06); // the landing hill
   if (Math.abs(z - STREAM.z) < STREAM.w + 1) h -= Math.max(0, 1 - Math.abs(z - STREAM.z) / (STREAM.w + 1)) * 0.5; // the stream bed
   if (inArena(x, z)) h = 0.15; // the flagstone floor is flat
+  const lf = libFloor(x, z);
+  if (lf !== null) h = lf;
   if (o > 0) {
-    const cap = 10 - 5 * smooth(-124, -142, z); // high cliffs along the vale, a lower rim past the ring (the spire shows)
+    // high cliffs along the vale, a lower rim round the ring's north side (the spire shows), high again round the library
+    const cap = 10 - 5 * smooth(-124, -142, z) + 3 * smooth(-130, -142, z);
     const oc = Math.min(o, cap);
     h += oc * oc * 0.35 + oc * 0.9 + noise(x * 2, z * 2) * Math.min(1, o) * 0.8 + (o > cap ? noise(x * 0.5, z * 0.5) * 3 : 0);
   }
@@ -57,6 +91,10 @@ function colorAt(x, z, h, out) {
   const o = outside(x, z);
   const dp = Math.abs(x - pathX(z)), n = noise(x * 3, z * 3), n2 = noise(x * 0.9 + 4, z * 0.9);
   if (inArena(x, z)) out.setHex(0x3c3a42);
+  else if (z < -122 && o <= 0.4) {
+    // the library: worn dark stone on the dry aisles, silt under the water
+    out.setHex(h < -0.25 ? 0x2a3332 : n > 0.3 ? 0x5c5866 : 0x55515f);
+  }
   else if (o > 0.4) out.setHex(n > 0.45 && o < 6 ? 0x3f4c38 : o > 5 ? 0x45414c : 0x504b56);
   else if (Math.abs(z - STREAM.z) < STREAM.w + 0.6) out.setHex(0x4f574a);
   else if (dp < 1.7 && z < 6 && z > -100) out.setHex(z < -55 ? (n > 0.2 ? 0x6a6570 : 0x5e5a64) : n > 0.1 ? 0x6b5d4d : 0x625646); // dirt, then old paving
@@ -93,9 +131,8 @@ function bake(root) {
 function seeded(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
 /** A fire: a few glowing tongues of flame that flicker (shrines, braziers). */
-function makeFire(s = 1) {
+function makeFire(s = 1, cols = [[0xff7a2a, 3.2], [0xffb04a, 3.6], [0xffe0a0, 4]]) {
   const g = new THREE.Group();
-  const cols = [[0xff7a2a, 3.2], [0xffb04a, 3.6], [0xffe0a0, 4]];
   g.userData.tongues = [];
   for (let i = 0; i < 5; i++) {
     const [c, glow] = cols[i % 3];
@@ -124,12 +161,18 @@ export class World {
     this.camBlocks = []; // circles the camera keeps out of (outside the walkable space, e.g. the colonnade)
     this.rand = seeded(7);
     this.statics = new THREE.Group();
+    // the library's things go in a group of their own, drawn only near it (fewer draws in the vale)
+    this.lib = new THREE.Group();
+    this.scene.add(this.lib);
     this.buildGround();
     this.buildScenery();
     this.scene.add(bake(this.statics));
     this.statics = null;
     this.buildLive();
   }
+
+  /** Draw the library (its shelves, lanterns and the reading hall) or not. */
+  showLibrary(on) { this.lib.visible = on; }
 
   put(obj, x, z, rot = 0, y = null) { obj.position.set(x, y ?? heightAt(x, z), z); obj.rotation.y = rot; this.statics.add(obj); return obj; }
   block(x, z, r) { this.obstacles.push({ x, z, r }); }
@@ -175,6 +218,15 @@ export class World {
     flags.position.set(ARENA.x, 0.155, ARENA.z);
     flags.receiveShadow = true;
     this.scene.add(flags);
+    // the library's standing water (knee deep between the dry aisles), and the reading hall's floor
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(LIB.hw * 2 + 1, LIB.z0 - LIB.z1 + 1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x4a7a84, emissive: 0x0c2428, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.72 }));
+    lw.rotation.x = -Math.PI / 2;
+    lw.position.set(0, LIB.water, (LIB.z0 + LIB.z1) / 2);
+    this.scene.add(lw);
+    const rf = new THREE.Mesh(new THREE.CircleGeometry(READ.r + 0.4, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: flagstoneTex(), color: 0xb8c0d8, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    rf.position.set(READ.x, 0.155, READ.z);
+    rf.receiveShadow = true;
+    this.scene.add(rf);
   }
 
   buildScenery() {
@@ -201,7 +253,7 @@ export class World {
     // ---- the bowl round the duel ring, and its rim ----
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2 + r() * 0.1;
-      if (Math.sin(a) > 0.82) continue; // the gate side (south)
+      if (Math.sin(a) > 0.82 || Math.sin(a) < -0.94) continue; // the gate side (south), the north gate's passage
       const north = Math.sin(a) < -0.6; // lower rocks where the spire is seen
       const rr = ARENA.r + 4 + r() * 3, x = ARENA.x + Math.cos(a) * rr, z = ARENA.z + Math.sin(a) * rr;
       this.put(cliffRock(3.5 + r() * 2.5, north ? 4 + r() * 4 : 8 + r() * 8, r), x, z, 0, heightAt(x, z) - 2);
@@ -344,7 +396,14 @@ export class World {
     {
       const z = ARENA.z - colR;
       this.put(archway(3.6, 4.2, 1.2, { pier: 1.1, rand: r }), 0, z, 0, 0.1);
-      for (let i = -3; i <= 3; i++) this.put(mesh(AG.cyl(0.06, 0.06, 4.6, 5), toon(IRON, { metal: 0.7, rough: 0.45 })), i * 0.5, z, 0, 2.4);
+      // (the bars are live: they rise when Morrow yields, buildLive)
+    }
+    {
+      const vale = this.statics;
+      this.statics = new THREE.Group();
+      this.buildLibrary(r);
+      this.lib.add(bake(this.statics));
+      this.statics = vale;
     }
 
     // ---- the Soulspire (not baked: its crown turns), and two lesser towers ----
@@ -352,12 +411,90 @@ export class World {
     this.spire.scale.setScalar(1.35);
     this.spire.position.set(SPIRE.x, heightAt(SPIRE.x, SPIRE.z) - 2, SPIRE.z);
     this.scene.add(this.spire);
-    for (const [x, z, h] of [[-26, -168, 0.55], [24, -172, 0.45]]) {
+    for (const [x, z, h] of [[-36, -206, 0.55], [32, -212, 0.45]]) {
       const t = soulspire(seeded(Math.round(h * 100)));
       t.scale.setScalar(h);
       t.position.set(x, heightAt(x, z) - 4, z);
       t.userData.ring.visible = false; t.userData.orb.visible = false;
       this.scene.add(t);
+    }
+  }
+
+  /** The Drowned Library: shelves for walls (backed by the rising rock), shelf rows standing in the water, two great
+   * broken arches over the hall, and the round reading hall with its desks. */
+  buildLibrary(r) {
+    const W = LIB.hw, wet = -0.5;
+    // the walls: shelves along both sides and the north wall (a doorway in its middle), backs to the rock
+    for (let z = LIB.z0 - 1.6; z > LIB.z1 + 1; z -= 3.2) {
+      for (const sx of [-1, 1]) {
+        const x = sx * (W + 0.2);
+        this.put(bookshelf(3.1, 5.2 + r() * 0.8, { rand: r, broken: r() < 0.2 }), x, z, -sx * Math.PI / 2, heightAt(x - sx * 0.6, z) - 0.05);
+      }
+    }
+    for (let x = -W + 1.6; x < W - 1; x += 3.2) {
+      if (Math.abs(x) < 3.2) continue;
+      this.put(bookshelf(3.1, 5.4 + r() * 0.6, { rand: r, broken: r() < 0.2 }), x, LIB.z1 - 0.2, 0, heightAt(x, LIB.z1 + 0.6) - 0.05);
+    }
+    // the way in: a heavy arch where the passage meets the hall; the doorway north to the reading hall
+    this.put(archway(3.8, 3.8, 1.4, { pier: 1.2, rand: r }), 0, LIB.z0 + 0.4, 0, 0.1);
+    for (const sx of [-1, 1]) { this.block(sx * 2.5, LIB.z0 + 0.4, 0.75); }
+    {
+      const doorZ = READ.gateZ + 0.2, arch = archway(4.4, 4.4, 1.6, { pier: 1.3, rand: r });
+      this.put(arch, 0, doorZ, 0, 0.1);
+      this.readApex = arch.userData.apex;
+      for (const sx of [-1, 1]) this.block(sx * 2.85, doorZ, 0.8);
+    }
+    // shelf rows standing out into the water from the side walls (the aisles between them are wet)
+    for (const [z, len] of [[-139.6, 5.4], [-143.4, 4.6], [-150.2, 5.0], [-153.4, 3.6]]) {
+      for (const sx of [-1, 1]) {
+        if (sx > 0 && z === -143.4) continue; // a gap: one side open
+        const x0 = sx * (W - 0.4), x1 = sx * (W - 0.4 - len), xm = (x0 + x1) / 2, broken = r() < 0.35;
+        this.put(bookshelf(len, broken ? 3.4 : 3.8, { rand: r, broken, d: 0.8 }), xm, z, 0, wet);
+        const back = bookshelf(len, 3.6, { rand: r, d: 0.6 });
+        this.put(back, xm, z - 0.68, Math.PI, wet); // two cases back to back: books on both faces
+        this.blockLine(x0, z - 0.34, x1 + sx * 0.4, z - 0.34, 0.62);
+      }
+    }
+    // drifts of fallen books and broken shelving on the dry stone, a few in the shallows
+    for (const [x, z] of [[3.2, -134.5], [-2.6, -148.8], [6.2, -146.2], [-7.4, -136.2], [3.4, -155.4]]) this.put(rubble(3, r, 0.8), x, z, r() * 3);
+    for (const [x, z] of [[-5.8, -145.6], [5.5, -137.8], [-3.2, -141.5], [7.8, -152.2]]) {
+      const g = new THREE.Group();
+      for (let i = 0; i < 6; i++) {
+        const b = mesh(AG.box(0.42, 0.1, 0.3), toon([0x7a2e2e, 0x2e4a6a, 0x6a5a2e][i % 3], { flat: true }), (r() - 0.5) * 1.2, 0.05 + (i % 3) * 0.09, (r() - 0.5) * 1.2, false);
+        b.rotation.y = r() * 3; g.add(b);
+      }
+      this.put(g, x, z);
+    }
+    // two great arches over the hall (one broken): the roof is gone, the sky shows through
+    for (const [z, broken] of [[-140.4, false], [-151.8, true]]) {
+      const a = archway(2 * W + 0.6, 8, 1.4, { pier: 1.6, rand: r, broken, color: 0x77717f });
+      a.scale.y = 0.55; // a wide pointed arch would stand far too tall: a lower, flattened one
+      this.put(a, 0, z, 0, -0.3);
+      for (const sx of [-1, 1]) this.block(sx * (W + 1.1), z, 1.0);
+    }
+    // the reading hall: shelves in a ring (a gap for the door), desks, a raised dais in the middle
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.PI / n;
+      if (Math.sin(a) > 0.9) continue; // the doorway (south)
+      const rr = READ.r + 0.55, x = READ.x + Math.cos(a) * rr, z = READ.z + Math.sin(a) * rr;
+      this.put(bookshelf(3.6, 6 + (i % 3) * 0.6, { rand: r }), x, z, -Math.PI / 2 - a, 0.1);
+      this.camBlocks.push({ x, z, r: 0.9 });
+    }
+    for (const a of [0.5, 2.6, 3.7, 5.7]) {
+      const x = READ.x + Math.cos(a) * (READ.r - 1.6), z = READ.z + Math.sin(a) * (READ.r - 1.6);
+      this.put(lectern(), x, z, -a - Math.PI / 2, 0.15);
+      this.block(x, z, 0.5);
+    }
+    // the rock behind the library, high and dark
+    for (let i = 0; i < 14; i++) {
+      const z = LIB.z0 - 2 - i * 3.4 - r(), sx = i % 2 ? 1 : -1, x = sx * (W + 5 + r() * 3);
+      this.put(cliffRock(4 + r() * 2.5, 9 + r() * 6, r, 0x433f4c), x, z, 0, heightAt(x, z) - 2);
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = Math.PI + (i / 11) * Math.PI, rr = READ.r + 5 + r() * 2;
+      const x = READ.x + Math.cos(a) * rr, z = READ.z + Math.sin(a) * rr;
+      this.put(cliffRock(4 + r() * 3, 7 + r() * 6, r, 0x433f4c), x, z, 0, heightAt(x, z) - 2);
     }
   }
 
@@ -391,7 +528,7 @@ export class World {
       const pool = lightPool(5.5, 0xff8a3a, 0.55); pool.position.y = 0.06; pool.visible = false;
       g.add(pool);
       g.position.set(s.x, heightAt(s.x, s.z) + 0.1, s.z);
-      this.scene.add(g);
+      (s.id === 'library' ? this.lib : this.scene).add(g);
       this.block(s.x, s.z, 0.95);
       this.fires.push(fire);
       return { ...s, g, fire, embers, pool, glowBed, lit: false };
@@ -421,16 +558,53 @@ export class World {
     this.fogWall.position.set(0, heightAt(0, ARENA.gateZ) + fh / 2, ARENA.gateZ);
     this.scene.add(this.fogWall);
     this.gateClosed = false;
+    // the north gate's bars (they rise into the arch when Morrow yields)
+    this.bars = new THREE.Group();
+    for (let i = -3; i <= 3; i++) this.bars.add(mesh(AG.cyl(0.06, 0.06, 4.6, 5), toon(IRON, { metal: 0.7, rough: 0.45 }), i * 0.5, 2.4, 0));
+    this.bars.position.set(0, 0, NGATE.z);
+    this.scene.add(this.bars);
+    this.northOpen = false; this.barsK = 0;
+    // the reading hall: its fog wall, pale moon braziers round the ring, faint moon runes on the floor
+    const rh = (this.readApex || 7) + 0.2;
+    this.readWall = makeFogWall(4.4, rh);
+    this.readWall.position.set(0, 0.1 + rh / 2, READ.gateZ);
+    this.lib.add(this.readWall);
+    this.readClosed = false;
+    this.moonFires = [];
+    for (const a of [-0.4, Math.PI + 0.4, -Math.PI / 2 - 0.9, -Math.PI / 2 + 0.9]) {
+      const x = READ.x + Math.cos(a) * (READ.r - 0.9), z = READ.z + Math.sin(a) * (READ.r - 0.9);
+      const g = brazier();
+      const fire = makeFire(0.75, [[0x7ab0ff, 3], [0xa8d0ff, 3.4], [0xe0f0ff, 3.8]]); fire.position.y = 1.15; g.add(fire);
+      const pool = lightPool(3, 0x8ab8ff, 0.4); pool.position.y = 0.03; g.add(pool);
+      g.position.set(x, 0.15, z);
+      this.lib.add(g);
+      this.block(x, z, 0.55);
+      this.fires.push(fire);
+      this.moonFires.push({ fire, pool });
+    }
+    this.runes2 = new THREE.Mesh(new THREE.CircleGeometry(2.8, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: runeTex(), color: new THREE.Color(0.05, 0.07, 0.12), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6 }));
+    this.runes2.position.set(READ.x, 0.17, READ.z);
+    this.lib.add(this.runes2);
+    this.readK = 0.2; this.readOn = false;
+    this.setReadDuel(false);
+    // paper lanterns drifting over the water, each with a soft glow on the water below it
+    this.lanterns = [];
+    for (const [x, z, y] of [[-6.5, -138, 3.8], [6.8, -141.5, 4.2], [-6, -150.5, 3.6], [5.6, -148.8, 4.0], [-4.4, -144.2, 4.6], [7.2, -155, 3.8], [-7.8, -155.6, 4.4], [4.6, -136.8, 4.8]]) {
+      const l = paperLantern(); l.position.set(x, y, z);
+      const pool = lightPool(1.6, 0xffb060, 0.16); pool.position.set(x, LIB.water + 0.02, z);
+      this.lib.add(l, pool);
+      this.lanterns.push({ l, x, y, z, ph: x * 1.7 + z });
+    }
     // grass tufts on the valley floor (off the road)
     this.grass = this.makeGrass(2000);
     this.scene.add(this.grass);
     // light shafts slanting through the ruins and the aqueduct
     this.shafts = [];
-    for (const [dx, z, w, h] of [[-2, -66, 3, 16], [3, -77, 2.4, 14], [-4, -38, 3.5, 18]]) {
+    for (const [dx, z, w, h] of [[-2, -66, 3, 16], [3, -77, 2.4, 14], [-4, -38, 3.5, 18], [-3, -142, 3, 15], [4, -152, 2.6, 14]]) {
       const s = lightShaft(w, h, 0.05);
-      s.position.set(pathX(z) + dx, h * 0.42, z);
+      s.position.set((z < -100 ? 0 : pathX(z)) + dx, h * 0.42, z);
       s.rotation.set(0, -0.5, 0.42);
-      this.scene.add(s);
+      (z < -100 ? this.lib : this.scene).add(s);
       this.shafts.push(s);
     }
   }
@@ -484,6 +658,12 @@ export class World {
   /** The fog wall: there while the rival waits (gone once he has yielded). */
   setFogWall(on) { this.fogWall.visible = on; }
   setGate(closed) { this.gateClosed = closed; }
+  /** The north gate: open (the bars rise) once Morrow has yielded; instant when loading a game. */
+  setNorthGate(open, instant = false) { this.northOpen = open; if (instant) { this.barsK = open ? 1 : 0; this.bars.position.y = this.barsK * 4.3; } }
+  /** The reading hall: its fog wall (gone once Quill has yielded), the wall holding during the duel, the duel's light. */
+  setReadWall(on) { this.readWall.visible = on; }
+  setReadGate(closed) { this.readClosed = closed; }
+  setReadDuel(on) { this.readOn = on; for (const m of this.moonFires) { m.fire.visible = on; m.pool.visible = on; } }
   setQuality(q) { this.grass.visible = q !== 'low'; for (const s of this.shafts) s.visible = q !== 'low'; }
 
   update(dt) {
@@ -518,6 +698,15 @@ export class World {
       this.fogWall.material.uniforms.t.value = t;
       this.fogWall.material.uniforms.strength.value = this.gateClosed ? 1.5 : 1;
     }
+    // the north gate's bars rise slowly into the arch
+    const bk = this.northOpen ? 1 : 0;
+    if (this.barsK !== bk) { this.barsK += Math.sign(bk - this.barsK) * Math.min(Math.abs(bk - this.barsK), dt * 0.4); this.bars.position.y = this.barsK * 4.3; }
+    this.readK += ((this.readOn ? 1 : 0.2) - this.readK) * Math.min(1, dt * 2);
+    const rp = this.readOn ? 1.5 + Math.sin(t * 2.4) * 0.25 : 1;
+    this.runes2.material.color.setRGB(0.4 * this.readK * rp, 0.55 * this.readK * rp, 0.9 * this.readK * rp);
+    this.runes2.rotation.y -= dt * 0.04;
+    if (this.readWall.visible) { this.readWall.material.uniforms.t.value = t + 7; this.readWall.material.uniforms.strength.value = this.readClosed ? 1.5 : 1; }
+    for (const L of this.lanterns) { L.l.position.y = L.y + Math.sin(t * 0.8 + L.ph) * 0.18; L.l.rotation.y = t * 0.2 + L.ph; L.l.position.x = L.x + Math.sin(t * 0.3 + L.ph) * 0.3; }
     const sp = this.spire.userData;
     sp.ring.rotation.z += dt * 0.15;
     sp.orb.position.y = sp.top + Math.sin(t * 0.6) * 0.8;
@@ -539,6 +728,9 @@ export class World {
     }
     // the fog wall holds during the duel (anyone at the gate is pushed back inside)
     if (this.gateClosed && p.z < ARENA.gateZ + 0.6 && p.z > ARENA.gateZ - r - 0.2) p.z = ARENA.gateZ - r - 0.2;
+    // the north gate's bars (until they have risen) and the reading hall's fog wall during Quill's duel
+    if (this.barsK < 0.6 && Math.abs(p.x) < 2.6 && p.z < NGATE.z + r + 0.1 && p.z > NGATE.z - 2) p.z = NGATE.z + r + 0.1;
+    if (this.readClosed && Math.abs(p.x) < 3 && p.z < READ.gateZ + 0.6 && p.z > READ.gateZ - r - 0.2) p.z = READ.gateZ - r - 0.2;
   }
 }
 

@@ -119,6 +119,53 @@ const spells = await page.evaluate(async () => {
 });
 for (const s of spells) check(s.hurt > 0, `${s.g}: both spells hurt a foe (${s.hurt})`);
 
+// milestone 2: the north gate holds until Morrow yields; past it, wading is slow, Inkwisps hop, and Quill reads the
+// last spell you cast and sends it back
+const lib = await page.evaluate(async () => {
+  const W = await import('/src/game/world.js');
+  const P = game.player, I = game.input, out = {};
+  game.save.god = 'hearth'; game.save.beaten = false; game.begin();
+  P.x = 0; P.z = -127; game.world.collide(P, 0.4); out.held = P.z > W.NGATE.z;
+  game.save.beaten = true; game.resetVale();
+  P.x = 0; P.z = -127; game.world.collide(P, 0.4); out.open = P.z < -126.5;
+  out.foes = game.foes.filter((f) => f.kind === 'wisp').length;
+  // the same walk on stone and in the water
+  const walk = (x, z) => { P.x = x; P.z = z; P.face = Math.PI; game.camYaw = 0; P.inv = 9; P.stun = 0; game.hitStop = 0; I.fake = { held: new Set(), move: { x: 0, y: 1 } }; for (let i = 0; i < 15; i++) game.step(1 / 30); I.fake = null; return z - P.z; };
+  for (const f of game.foes) f.alive = false;
+  out.dry = walk(0, -137.5); out.wet = walk(-7.2, -140.8); // (between two rows of shelves)
+  out.inWater = W.inWater(-7, -141.5) && !W.inWater(0, -140);
+  // an Inkwisp hops (it comes up somewhere else)
+  game.resetVale();
+  const w = game.foes.find((f) => f.kind === 'wisp'); P.x = w.x + 4; P.z = w.z + 3;
+  const x0 = w.x, z0 = w.z;
+  for (let i = 0; i < 90; i++) { P.inv = 9; game.step(1 / 30); }
+  out.hop = Math.hypot(w.x - x0, w.z - z0) > 2;
+  // Quill: the duel starts in the reading hall; she copies the last spell
+  P.x = W.READ.x; P.z = W.READ.z + 4; game.step(1 / 30);
+  out.intro = game.quill.state === 'intro';
+  for (let i = 0; i < 4 && game.state === 'dialog'; i++) game.dialogNext?.();
+  out.duel = game.quill.state === 'duel' && game.targets().includes(game.quill);
+  game.lastSpell = game.god.spells[0]; game.quill.cool = 0; game.quill.mode = 'duel';
+  const rnd = Math.random; Math.random = () => 0.1; // (picks the mirror)
+  P.inv = 9; game.step(1 / 30);
+  Math.random = rnd;
+  out.mirror = game.quill.mode === 'mirror' && game.quill.spell.id === 'ember';
+  out.bolts = 0;
+  for (let i = 0; i < 60; i++) { P.inv = 9; game.step(1 / 30); out.bolts = Math.max(out.bolts, game.shots.filter((s) => s.from === 'boss' && s.color === game.god.spells[0].color).length); }
+  game.quill.hp = 1; game.hurt(game.quill, 5);
+  for (let i = 0; i < 4 && game.state === 'dialog'; i++) game.dialogNext?.();
+  out.won = game.save.quill && game.state === 'win';
+  game.resume();
+  return out;
+});
+check(lib.held && lib.open, `the north gate holds until Morrow yields, then opens (${JSON.stringify(lib)})`);
+check(lib.foes === 3, 'three Inkwisps in the library');
+check(lib.inWater && lib.wet < lib.dry * 0.75, 'wading through the water is slower');
+check(lib.hop, 'an Inkwisp hops');
+check(lib.intro && lib.duel, 'the duel with Quill starts in the reading hall');
+check(lib.mirror && lib.bolts >= 1, 'Quill copies the last spell (Ember Bolts come back)');
+check(lib.won, 'Quill yields, and the win is saved');
+
 // Norwegian
 await page.evaluate(() => game.showTitle());
 const no = await page.evaluate(async () => {

@@ -1,5 +1,5 @@
 // A simple autopilot for the tests, run inside the page: walks up the vale, fights what it meets, lights the
-// ruins shrine, and duels the rival. It plays through the real input (input.fake), like a child with a pad.
+// ruins shrine, duels the rival, then goes on through the north gate, lights the library shrine and duels Quill. It plays through the real input (input.fake), like a child with a pad.
 export function installBot(game, W) {
   const I = game.input;
   I.fake = { held: new Set(), move: { x: 0, y: 0 } };
@@ -8,6 +8,7 @@ export function installBot(game, W) {
   const press = (n) => { tap = n; };
   bot.tick = () => {
     const P = game.player, F = I.fake;
+    bot.t = (bot.t || 0) + 1 / 30;
     F.held.clear(); F.move = { x: 0, y: 0 };
     if (tap) { F.held.add(tap); tap = null; return; }
     if (game.state !== bot.lastState) { bot.log.push(game.state); bot.lastState = game.state; }
@@ -17,8 +18,9 @@ export function installBot(game, W) {
     const { f, r } = game.camBasis();
     const go = (dx, dz) => { const l = Math.hypot(dx, dz) || 1; F.move = { x: (dx * r.x + dz * r.z) / l, y: (dx * f.x + dz * f.z) / l }; };
     // light the ruins shrine on the way
-    const ruins = game.world.shrines.find((s) => s.id === 'ruins');
+    const ruins = game.world.shrines.find((s) => s.id === 'ruins'), lib = game.world.shrines.find((s) => s.id === 'library');
     if (!ruins.lit && Math.hypot(P.x - ruins.x, P.z - ruins.z) < 2) { press('use'); return; }
+    if (!lib.lit && Math.hypot(P.x - lib.x, P.z - lib.z) < 2) { press('use'); return; }
     if (P.hp < 45 && P.flasks > 0 && !P.drink) { press('flask'); return; }
     // the nearest foe close enough to matter
     let foe = null, fd = Infinity;
@@ -45,7 +47,14 @@ export function installBot(game, W) {
       }
     }
     if (foe && fd < 15) {
-      if (!P.lock || P.lock !== foe) { if (P.lock) { press('lock'); return; } press('lock'); return; }
+      // lock on (every other step, so a lock that finds nothing does not stall), then fight what is locked
+      if (!P.lock && (bot.lockTry = (bot.lockTry || 0) + 1) % 2) { press('lock'); return; }
+      if (P.lock) {
+        // locked on to one much farther than the nearest: let go and lock again (at most every 1.5 s)
+        const ld = Math.hypot(P.lock.x - P.x, P.lock.z - P.z);
+        if (ld > fd + 4 && bot.t - (bot.relock ?? -9) > 1.5) { bot.relock = bot.t; press('lock'); return; }
+        foe = P.lock; fd = ld;
+      }
       const dx = foe.x - P.x, dz = foe.z - P.z;
       // the Stonewarden's shield faces you: go round it, or burst its guard at close range
       if (foe.def.shield && !(foe.guardOff > 0)) {
@@ -62,8 +71,9 @@ export function installBot(game, W) {
       return;
     }
     if (P.lock) { press('lock'); return; }
-    // walk up the path (to the ruins shrine first, then the ring)
-    const target = !ruins.lit ? { x: ruins.x, z: ruins.z } : { x: W.ARENA.x, z: W.ARENA.z };
+    // walk up the path (to the ruins shrine first, then the ring; then the library shrine and the reading hall)
+    const target = !ruins.lit ? { x: ruins.x, z: ruins.z } : !game.save.beaten ? { x: W.ARENA.x, z: W.ARENA.z }
+      : !lib.lit ? { x: lib.x, z: lib.z } : { x: W.READ.x, z: W.READ.z };
     const ahead = Math.max(target.z, P.z - 6);
     const tx = Math.abs(ahead - target.z) < 0.1 ? target.x : W.pathX(ahead);
     go(tx - P.x, ahead - P.z);

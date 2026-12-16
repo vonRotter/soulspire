@@ -34,8 +34,9 @@ const LEATHER = 0x4a3426, LEATHER_D = 0x33241b, WOOD = 0x6e4a2c;
 
 export class Wizard {
   /** color: the bean (the profile); hat / band / cape / orb: the outfit (a god's colours). rival: Morrow's tall
-   * collar, spiked mantle and crescent staff. */
-  constructor(color, { hat = 0x5b3fa8, band = 0xffc93c, cape = 0x3b2a6b, orb = 0xffc93c, scale = 1, rival = false } = {}) {
+   * collar, spiked mantle and crescent staff. owl: Quill's feathered mantle, round spectacles, feather tufts on the
+   * hat and a moon on the staff. */
+  constructor(color, { hat = 0x5b3fa8, band = 0xffc93c, cape = 0x3b2a6b, orb = 0xffc93c, scale = 1, rival = false, owl = false } = {}) {
     this.group = new THREE.Group();
     this.pivot = new THREE.Group(); // rolls, leans and kneels
     this.group.add(this.pivot);
@@ -52,8 +53,13 @@ export class Wizard {
       this.eyes.add(white, mesh(sphere(0.07), toon(COLORS.ink), s * 0.15, -0.01, 0.07), mesh(sphere(0.025, 8, 6), toon(COLORS.white), s * 0.15 + 0.025, 0.03, 0.12));
       // a determined brow
       const brow = mesh(sharedGeo('wzBrow', () => new THREE.BoxGeometry(0.15, 0.03, 0.04)), toon(COLORS.ink), s * 0.15, 0.15, 0.05);
-      brow.rotation.z = s * (rival ? 0.32 : -0.12);
+      brow.rotation.z = s * (rival ? 0.32 : owl ? 0.18 : -0.12);
       this.eyes.add(brow);
+    }
+    if (owl) {
+      // round reading spectacles and a bridge
+      for (const s of [-1, 1]) this.eyes.add(mesh(sharedGeo('wzSpec', () => new THREE.TorusGeometry(0.15, 0.018, 5, 16)), toon(0xd8d0b0, { metal: 0.6, rough: 0.35 }), s * 0.15, 0, 0.09));
+      this.eyes.add(mesh(sharedGeo('wzBridge', () => new THREE.BoxGeometry(0.06, 0.02, 0.02)), toon(0xd8d0b0, { metal: 0.6, rough: 0.35 }), 0, 0.02, 0.1));
     }
     this.eyes.position.set(0, LEG + 0.83, 0.33);
     this.pivot.add(this.eyes);
@@ -93,6 +99,15 @@ export class Wizard {
     const mantleHem = mesh(sharedGeo('wzMHem', () => new THREE.TorusGeometry(0.5, 0.028, 6, 22)), M.trim, 0, LEG + 0.45, 0);
     mantleHem.rotation.x = Math.PI / 2;
     this.pivot.add(mantle, mantleHem);
+    if (owl) {
+      // a mantle of feathers: two layers of soft flat feathers, pale tips over dark
+      for (let row = 0; row < 2; row++) for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + row * 0.26, rr = 0.47 + row * 0.05;
+        const f = mesh(sharedGeo('wzFeather', () => new THREE.SphereGeometry(0.11, 6, 5).translate(0, -0.1, 0)), row ? M.trim : M.dark, Math.sin(a) * rr, LEG + 0.5 - row * 0.08, Math.cos(a) * rr);
+        f.scale.set(1, 1.5, 0.3); f.rotation.set(0.25, a, 0, 'YXZ');
+        this.pivot.add(f);
+      }
+    }
     if (rival) {
       for (let i = 0; i < 9; i++) {
         const a = Math.PI * 0.2 + (i / 8) * Math.PI * 1.6; // round the back and sides
@@ -120,6 +135,12 @@ export class Wizard {
     const tip = mesh(sharedGeo('wzTip', () => new THREE.IcosahedronGeometry(0.07, 0)), toon(band, { emissive: darken(band, 0.4) }), 0, 0.5, 0);
     tipJ.add(tip);
     this.hat.add(brim, cone, bandM);
+    if (owl) for (const s of [-1, 1]) {
+      // feather tufts like an owl's ears
+      const tuft = mesh(sharedGeo('wzTuft', () => new THREE.ConeGeometry(0.09, 0.42, 5).translate(0, 0.21, 0)), M.trim, s * 0.33, 0.05, 0.05);
+      tuft.rotation.set(0.1, 0, -s * 0.6);
+      this.hat.add(tuft);
+    }
     this.parts = { brim, cone, cone2, band: bandM, tip };
     this.pivot.add(this.hat);
     // ---- arms: shoulder, sleeve, elbow, cuffed forearm, a glove ----
@@ -148,7 +169,13 @@ export class Wizard {
     this.orbMat = toon(orb, { emissive: darken(orb, 0.55) });
     this.orb = mesh(sphere(0.12, 14, 10), this.orbMat, 0, 1.12, 0);
     this.staff.add(this.orb);
-    if (rival) {
+    if (owl) {
+      // the moon: a pale halo round the orb, and a small crescent above
+      const halo = mesh(sharedGeo('wzHalo', () => new THREE.TorusGeometry(0.2, 0.02, 5, 20)), toon(0xd8e0f0, { metal: 0.5, rough: 0.35 }), 0, 1.12, 0);
+      const cres = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xd8e0f0, { metal: 0.5, rough: 0.4 }), 0, 1.42, 0);
+      cres.scale.setScalar(0.5); cres.rotation.z = Math.PI * 0.35;
+      this.staff.add(halo, cres);
+    } else if (rival) {
       const moon = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xb8b0c8, { metal: 0.5, rough: 0.4 }), 0, 1.12, 0);
       moon.rotation.z = -Math.PI * 0.15 - Math.PI / 2 + Math.PI;
       this.staff.add(moon);

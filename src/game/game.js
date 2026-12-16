@@ -5,7 +5,8 @@ import { sfx, drone, setMuted } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
-import { World, heightAt, pathX, inArena, outside, SHRINES, ARENA, STREAM } from './world.js';
+import { World, heightAt, pathX, inArena, inWater, outside, SHRINES, ARENA, STREAM, LIB } from './world.js';
+import { LibraryMixin, WISP, LIB_FOES } from './library.js';
 import { GODS, SUMMON_COST, MAX_FRIENDS } from './strings.js';
 import { makeMossling, makeSpitter, makeWarden, makePup, makeShell, makeSoul, makeSoulPile, setGlow } from './models.js';
 import { Fx } from './fx.js';
@@ -15,7 +16,7 @@ import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 // Soulspire, milestone 1: the Hollow Vale. A bean wizard walks the vale with the spells of the god they chose,
 // turns foes into souls (no gore: they poof into sparkles), calls a friend for 3 souls, rests at shrines and duels
 // the rival wizard Morrow in the ring at the end. Fade (lose all health) and you come back at the last shrine; your
-// souls wait where you fell.
+// souls wait where you fell. Milestone 2 (library.js): past the ring, the Drowned Library and the rival Quill.
 
 const SAVE_KEY = 'soulspire.v1';
 // one Mossling alone to learn on, then pairs, and Thornbulbs with a Mossling in front of them
@@ -32,11 +33,12 @@ const FOE = {
   spit: { hp: 30, speed: 0, aggro: 16, leash: 24, wind: 0.9, reach: 16, dmg: 11, rest: 1.8, r: 0.5, make: makeSpitter },
   // the Stonewarden: slow, a long wind-up, a heavy blow; its shield stops bolts from the front
   warden: { hp: 110, speed: 2.5, aggro: 12, leash: 14, wind: 1.05, reach: 2.5, dmg: 26, rest: 1.3, r: 0.75, make: makeWarden, shield: true },
+  wisp: WISP, // the Inkwisp (the Drowned Library): it hops
 };
 const BOSS = { hp: 760, speed: 3.8, r: 0.6 };
 const PLAYER = { hp: 100, speed: 5.4, r: 0.4, roll: 0.42, rollSpeed: 10, rollCost: 25, flasks: 3, heal: 38 };
 
-const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false });
+const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false });
 /** Gentle mode (pause menu or title): softer blows, slower wind-ups, one more flask, and no souls lost on fading. */
 const GENTLE = { dmg: 0.6, wind: 1.5, flasks: 1 };
 
@@ -93,6 +95,7 @@ export class Game {
     this.camPos = new THREE.Vector3(0, 6, 10); this.camLook = new THREE.Vector3();
     this.time = 0;
     this.makeBoss();
+    this.makeQuill();
     this.spawnFoes();
     this.placeAtShrine();
     addEventListener('resize', () => this.resize());
@@ -276,6 +279,9 @@ export class Game {
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
     this.foes = FOES.map((d) => this.makeFoe(d.kind, pathX(d.z) + d.dx, d.z));
+    // the library's foes wake once the north gate is open
+    if (this.save.beaten) for (const d of LIB_FOES) this.foes.push(this.makeFoe(d.kind, d.x, d.z));
+    this.libNear = null; // (re-applied next step)
   }
 
   makeFoe(kind, x, z, extra = {}) {
@@ -309,6 +315,8 @@ export class Game {
     this.world.setGate(false);
     this.world.setDuel(false);
     this.world.setFogWall(!this.save.beaten);
+    this.world.setNorthGate(this.save.beaten, true);
+    this.resetQuill();
     this.hud.setBoss(null);
     this.player.lock = null;
     this.drawPile();
@@ -327,6 +335,7 @@ export class Game {
 
   step(dt) {
     this.player.model.group.visible = this.state !== 'title' && this.state !== 'god'; // the title shows the vale alone
+    this.cullLibrary();
     this.input.update(dt);
     this.time += dt;
     this.hud.tick(dt);
@@ -346,6 +355,7 @@ export class Game {
     this.updatePlayer(dt);
     this.updateFoes(dt);
     this.updateBoss(dt);
+    this.updateQuill(dt);
     this.updateFriends(dt);
     this.updateShots(dt);
     this.updateSouls(dt);
@@ -354,6 +364,7 @@ export class Game {
     this.updateCamera(dt);
     this.hud.update(dt, this);
     this.checkPlaces();
+    this.libraryNotes();
   }
 
   /** The world keeps breathing behind menus and dialogs (no fighting). */
@@ -362,6 +373,7 @@ export class Game {
     this.fx.update(dt);
     this.player.model.update(dt, 0);
     this.boss.model.update(dt, 0);
+    this.quill.model.update(dt, 0);
     this.updateCamera(dt);
     if (this.state !== 'title' && this.state !== 'god') this.hud.update(dt, this);
   }
@@ -395,8 +407,9 @@ export class Game {
     if (P.roll > 0) {
       P.roll -= dt;
       const k = P.roll / PLAYER.roll;
-      P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * dt;
-      P.z += P.rollDir.z * PLAYER.rollSpeed * (0.4 + k) * dt;
+      const wade = inWater(P.x, P.z) ? 0.8 : 1;
+      P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
+      P.z += P.rollDir.z * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
     } else if (P.stun <= 0) {
       if (I.pressed('dodge') && !P.wind && !P.drink) {
         if (P.stam >= 8) {
@@ -408,7 +421,7 @@ export class Game {
           sfx('dodge');
         }
       }
-      const slowK = P.wind ? 0.25 : P.drink ? 0.45 : 1;
+      const slowK = (P.wind ? 0.25 : P.drink ? 0.45 : 1) * (inWater(P.x, P.z) ? 0.62 : 1); // wading is slow
       const sp = PLAYER.speed * slowK;
       P.vx = mx * sp; P.vz = mz * sp;
       P.x += P.vx * dt; P.z += P.vz * dt;
@@ -434,6 +447,9 @@ export class Game {
     const M = P.model;
     M.group.position.set(P.x, P.y, P.z);
     M.group.rotation.y = P.face;
+    // ripples round your legs as you wade
+    this.rippleT = (this.rippleT || 0) - dt;
+    if (P.speed > 0.5 && this.rippleT <= 0 && inWater(P.x, P.z)) { this.fx.ring(P.x, LIB.water - 0.05, P.z, 0.8, 0xbfe6f0, 0.55); this.rippleT = 0.3; }
     M.drinkT = P.drink; // the flask goes to the face (and away again if a hit stops the drink)
     M.update(dt, P.speed);
     if (P.hp < 60 && P.flasks > 0) this.tipOnce('flask', t('tip.flask'));
@@ -459,6 +475,7 @@ export class Game {
   targets() {
     const list = this.foes.filter((f) => f.alive);
     if (this.boss.state === 'duel') list.push(this.boss);
+    if (this.quill.state === 'duel') list.push(this.quill);
     return list;
   }
 
@@ -483,6 +500,7 @@ export class Game {
     if (P.mana < sp.mana) { if (P.manaToast <= 0) { this.hud.toast(t('toast.noMana'), 1.4); P.manaToast = 2; } return; }
     P.mana -= sp.mana;
     P.cd[i] = sp.cd;
+    this.lastSpell = sp; // (Quill reads it)
     P.model.cast();
     const a = this.aim(), l = Math.hypot(a.x, a.z) || 1;
     P.face = Math.atan2(a.x, a.z);
@@ -562,7 +580,7 @@ export class Game {
     if (big || e.boss) { this.hitStop = Math.max(this.hitStop, big ? 0.07 : 0.035); this.shake = Math.max(this.shake, big ? 0.18 : 0.08); }
     if (e.boss) {
       e.recent += dmg;
-      if (e.hp <= 0) this.bossYields();
+      if (e.hp <= 0) (e === this.quill ? this.quillYields() : this.bossYields());
       return;
     }
     if (big && e.def.shield) e.guardOff = 3; // the burst knocks the shield aside (the warden's pose shows it)
@@ -574,7 +592,7 @@ export class Game {
   foeDown(e) {
     e.alive = false;
     this.scene.remove(e.obj);
-    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : 0xc06ad8, 14, 0.12, 3);
+    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : 0xc06ad8, 14, 0.12, 3);
     sfx('poof');
     if (this.player.lock === e) this.player.lock = null;
     if (!e.minion) this.releaseSoul(e.x, e.z, 1);
@@ -636,8 +654,7 @@ export class Game {
       let hit = false;
       if (s.from === 'player') {
         // the rival sometimes sidesteps a bolt he sees coming (shoot when he is busy casting)
-        const B = this.boss;
-        if (B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
+        for (const B of [this.boss, this.quill]) if (B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
           s.seen = true;
           if (Math.random() < 0.3 && B.dodge <= 0) { const k = Math.random() < 0.5 ? 1 : -1, l = Math.hypot(s.vx, s.vz) || 1; B.dodge = 0.28; B.dodgeV = { x: (-s.vz / l) * k * 10, z: (s.vx / l) * k * 10 }; }
         }
@@ -722,7 +739,8 @@ export class Game {
       const slowK = e.slow > 0 ? 0.55 : 1;
       const tg = this.foeTarget(e);
       const distP = Math.hypot(P.x - e.x, P.z - e.z), fromHome = Math.hypot(e.x - e.hx, e.z - e.hz);
-      if (e.state === 'idle') {
+      if (D.blink) this.updateWisp(e, dt, tg, distP);
+      else if (e.state === 'idle') {
         if (distP < D.aggro || tg.d < D.aggro) e.state = 'chase';
       } else if (e.state === 'chase') {
         if (fromHome > D.leash && distP > 8) e.state = 'home';
@@ -730,8 +748,8 @@ export class Game {
           e.state = 'wind'; e.wind = e.t = D.wind * this.windK; e.aimAt = tg; sfx('warn');
           if (!this.save.tips.dodge) { this.tipOnce('dodge', `${t('tip.watch')} ${t('tip.dodge')}`); }
         } else if (D.speed > 0) {
-          const dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1;
-          e.x += (dx / d) * D.speed * slowK * dt; e.z += (dz / d) * D.speed * slowK * dt;
+          const dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1, wade = inWater(e.x, e.z) ? 0.7 : 1;
+          e.x += (dx / d) * D.speed * slowK * wade * dt; e.z += (dz / d) * D.speed * slowK * wade * dt;
         }
         e.face = turnTo(e.face, Math.atan2(tg.x - e.x, tg.z - e.z), dt * 6);
       } else if (e.state === 'home') {
@@ -763,7 +781,7 @@ export class Game {
       e.strike = Math.max(0, (e.strike || 0) - dt * 2.2);
       const moving = D.speed > 0 && (e.state === 'chase' || e.state === 'home') ? 1 : 0;
       e.move = (e.move || 0) + (moving - (e.move || 0)) * Math.min(1, dt * 8);
-      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind: e.state === 'wind' ? 1 - e.t / e.wind : -1, strike: e.strike, guardOff: e.guardOff });
+      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind: e.state === 'wind' ? 1 - e.t / e.wind : -1, strike: e.strike, guardOff: e.guardOff, fade: e.fade || 0 });
     }
   }
 
@@ -788,9 +806,10 @@ export class Game {
     } else {
       e.strike = 1;
       // a little ahead of a walking target
-      const lead = (Math.hypot(tg.x - e.x, tg.z - e.z) / 13) * 0.5, mv = tg.who === this.player ? this.player : { vx: 0, vz: 0 };
+      const lead = (Math.hypot(tg.x - e.x, tg.z - e.z) / (D.shot || 13)) * 0.5, mv = tg.who === this.player ? this.player : { vx: 0, vz: 0 };
       const dx = tg.x + mv.vx * lead - e.x, dz = tg.z + mv.vz * lead - e.z, d = Math.hypot(dx, dz) || 1, y = heightAt(e.x, e.z) + 1.0;
-      this.shoot({ from: 'foe', x: e.x + (dx / d) * 0.5, z: e.z + (dz / d) * 0.5, y, vx: (dx / d) * 13, vz: (dz / d) * 13, dmg: D.dmg, r: 0.2, color: 0xffb050, life: 1.8 });
+      const v = D.shot || 13, life = 23 / v; // (Inkwisps' ink is slower: it flies as far)
+      this.shoot({ from: 'foe', x: e.x + (dx / d) * 0.5, z: e.z + (dz / d) * 0.5, y, vx: (dx / d) * v, vz: (dz / d) * v, dmg: D.dmg, r: D.blink ? 0.26 : 0.2, color: D.color || 0xffb050, life });
       sfx('bubble');
     }
     e.state = 'rest'; e.t = D.rest;
@@ -894,7 +913,6 @@ export class Game {
       B.face = Math.atan2(dx, dz);
       B.slow = Math.max(0, B.slow - dt);
     }
-    if (B.state === 'yielded') this.hud.setBoss(null);
     const y = heightAt(B.x, B.z);
     B.obj.position.set(B.x, y, B.z);
     B.obj.rotation.y = B.face;
@@ -934,6 +952,9 @@ export class Game {
     this.dialog(t('boss.name'), [t('boss.end1'), t('boss.end2'), t('boss.end3')], () => {
       this.save.beaten = true;
       this.world.setGate(false);
+      this.world.setNorthGate(true); // the bars rise: the Drowned Library is open
+      for (const d of LIB_FOES) this.foes.push(this.makeFoe(d.kind, d.x, d.z));
+      this.libNear = null;
       this.world.setDuel(false);
       this.world.setFogWall(false);
       drone('vale');
@@ -1141,3 +1162,5 @@ export class Game {
 
 function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function turnTo(a, b, k) { return a + angDiff(b, a) * Math.min(1, k); }
+
+Object.assign(Game.prototype, LibraryMixin);

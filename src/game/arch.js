@@ -266,3 +266,62 @@ export function soulspire(rand = Math.random) {
   g.userData.orb = orb; g.userData.ring = ring; g.userData.top = y + 27;
   return g;
 }
+
+// ---- the Drowned Library ----
+
+const WOOD_D = 0x4a3324, WOOD_M = 0x5e4230;
+const BOOKS = [0x7a2e2e, 0x2e4a6a, 0x4a5e2e, 0x6a5a2e, 0x4a2e5e, 0x8a7a5a];
+
+/** A tall bookshelf (front: +z): a dark wooden case with shelves of books, some leaning, some gaps; the bottom rows
+ * swollen and dark from the water. broken: the top corner gone and books spilled at its foot. */
+export function bookshelf(w = 3, h = 5, { rand = Math.random, broken = false, d = 0.7 } = {}) {
+  const g = new THREE.Group();
+  const wood = toon(WOOD_D, { flat: true, rough: 0.9 }), trim = toon(WOOD_M, { flat: true, rough: 0.85 });
+  const top = broken ? h * (0.55 + rand() * 0.2) : h;
+  for (const sx of [-1, 1]) g.add(mesh(G.box(0.16, sx < 0 || !broken ? h : top, d), wood, sx * (w / 2 - 0.08), (sx < 0 || !broken ? h : top) / 2, 0));
+  g.add(mesh(G.box(w, broken ? top : h, 0.08), wood, 0, (broken ? top : h) / 2, -d / 2 + 0.04));
+  if (!broken) g.add(mesh(G.box(w + 0.3, 0.22, d + 0.2), trim, 0, h + 0.11, 0)); // the cornice
+  const rows = Math.floor(h / 0.85);
+  for (let i = 0; i <= rows; i++) {
+    const y = 0.1 + i * ((h - 0.2) / rows);
+    if (broken && y > top - 0.2) break;
+    g.add(mesh(G.box(w - 0.2, 0.07, d - 0.08), trim, 0, y, 0.02));
+    if (i === rows) break;
+    // the books on this shelf: rows of spines with gaps, now and then one leaning
+    let x = -w / 2 + 0.22;
+    while (x < w / 2 - 0.3) {
+      if (rand() < 0.12) { x += 0.2 + rand() * 0.3; continue; }
+      const bw = 0.07 + rand() * 0.07, bh = 0.42 + rand() * 0.28, wet = i === 0;
+      const b = mesh(G.box(bw, bh, d * 0.62), toon(wet ? 0x3a3432 : BOOKS[Math.floor(rand() * BOOKS.length)], { flat: true, rough: 0.95 }), x + bw / 2, y + 0.035 + bh / 2, 0.06, false);
+      if (rand() < 0.08) { b.rotation.z = -0.35; b.position.x += 0.08; b.position.y -= 0.03; x += 0.12; }
+      g.add(b);
+      x += bw + 0.01;
+    }
+  }
+  if (broken) for (let i = 0; i < 5; i++) {
+    const b = mesh(G.box(0.4, 0.1, 0.3), toon(BOOKS[i % BOOKS.length], { flat: true, rough: 0.95 }), (rand() - 0.5) * w, 0.05 + i * 0.04, d * 0.6 + rand() * 0.6, false);
+    b.rotation.y = rand() * 3;
+    g.add(b);
+  }
+  return g;
+}
+
+/** A reading desk: a slanted top on a carved post, an open book on it. */
+export function lectern() {
+  const g = new THREE.Group(), wood = toon(WOOD_D, { flat: true });
+  g.add(mesh(G.cyl(0.35, 0.45, 0.15, 6), wood, 0, 0.07, 0), mesh(G.cyl(0.09, 0.12, 1.0, 6), wood, 0, 0.6, 0));
+  const top = mesh(G.box(0.8, 0.07, 0.55), toon(WOOD_M, { flat: true }), 0, 1.15, 0);
+  top.rotation.x = -0.35;
+  const book = mesh(G.box(0.7, 0.04, 0.45), toon(0xe8dcc0, { rough: 1 }), 0, 1.2, 0.02, false);
+  book.rotation.x = -0.35;
+  g.add(top, book);
+  return g;
+}
+
+/** A floating paper lantern (live: it bobs on the air above the water). */
+export function paperLantern(color = 0xffc070) {
+  const g = new THREE.Group();
+  const paper = mesh(G.cyl(0.2, 0.17, 0.42, 8), toon(0xfff0d0, { emissive: color, glow: 0.8, rough: 1 }), 0, 0, 0, false);
+  g.add(paper, mesh(G.cyl(0.13, 0.15, 0.05, 8), toon(WOOD_D), 0, 0.23, 0, false), mesh(G.cyl(0.15, 0.13, 0.05, 8), toon(WOOD_D), 0, -0.23, 0, false));
+  return g;
+}

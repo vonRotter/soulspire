@@ -3,7 +3,7 @@
 A small wizard adventure for children, inspired by souls-like action games and by wizard games where
 you serve a god. You walk up the Hollow Vale, a misty valley of mossy ruins under a looming spire, as a bean wizard,
 fight Mosslings, Thornbulbs, and a Stonewarden with two spells, call a creature friend to fight beside you, light shrines, and duel a rival wizard, Morrow, in
-the stone ring at the end. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
+the stone ring at the end. Past the ring lies the Drowned Library, where Quill waits. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
 kneels and gives up. The look is dusk and fog, bonfire shrines, and old stone: moody, without skulls,
 bodies, or gore. Little reading, English and Norwegian (bokmål), optional read-aloud.
 
@@ -47,6 +47,28 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   every wind-up (the foes' and Morrow's) lasts 1.5 times as long, a rest fills one more flask (four), and
   fading keeps your souls with you instead of leaving them where you fell. The normal game is unchanged.
 
+## Milestone 2: the Drowned Library
+
+- **The north gate**: when Morrow yields, the bars of the sealed gate behind the ring rise. The passage leads
+  down into a sunken library whose roof is gone: tall shelves are its walls (with the rock rising behind them),
+  two great broken arches span it, and paper lanterns drift over the water.
+- **Water**: between the dry stone aisles (the way in, the middle aisle, one cross aisle, and the north
+  landing) the floor has sunk and the water stands knee deep. Wading is slow (about 60% speed), rolling in it
+  too, and ripples show round your legs. Mosslings wade slowly as well; Inkwisps float.
+- **Inkwisps**: drops of living ink in a paper ruff and a hood with a quill. They do not walk: they shrink
+  into a blot, pop up a few steps away to one side (a puff of light shows where), wind up, and throw a slow
+  ink bolt. Three in the hall, with two Mosslings and a Thornbulb: one Inkwisp alone first, to learn the hop.
+- **The library shrine** by the way in: light it, and you come back there.
+- **Quill, Reader of the Moon Owl**: a second rival in round spectacles, a feathered mantle, and a hat with
+  feather tufts, in the round reading hall behind a fog wall. She reads the **last spell you cast** and
+  sends it back, her staff glowing in that spell's colour first: bolts come back as three bolts, Flame Ring
+  as a burst round her after she swoops in next to you (get out of the circle), Tide Wave as a wave along a
+  strip (step out of it). She also throws fans of moon feathers and calls down moonlight circles. At half
+  health two Inkwisps join, and she throws two fans at a time.
+- Beating Quill ends the road for now (the stairs to the Soulspire are still sealed).
+- The library, its lanterns, its foes, and Quill are only drawn once the gate is open and you are past the
+  gatehouse, so the vale draws no more than before.
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad |
@@ -78,7 +100,9 @@ SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 ```
 
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input from the landing
-stone to the rival's surrender and prints how long it took and how often it was hit.
+stone to Morrow's surrender, then through the library to Quill's, and prints how long it took and how often
+it was hit. The smoke test also checks the north gate, the water, an Inkwisp's hop, Quill copying a spell,
+and Gentle mode.
 
 ## Graphics and speed
 
