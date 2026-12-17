@@ -97,12 +97,14 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 npx vite --port 5174 --strictPort &
 npm test                         # smoke test, the roll, the models, then a play-through of both gods
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
-SHOTS_DIR=shots node tests/models.mjs # each foe and friend from three sides, winding up and striking
+SHOTS_DIR=shots node tests/models.mjs # each foe, friend, and wizard from three sides, and in its action poses
 ```
 
 `tests/rollshots.mjs` checks that no part of the wizard dips below the feet during a forward or backward
-roll. `tests/models.mjs` builds each foe and friend in a small studio (`tests/studio.js`) and checks it
-stays within a budget of triangles and draw calls, so a crowd still runs on slow computers.
+roll. `tests/models.mjs` builds each foe and friend, and the three wizards (you, Morrow,
+and Quill), in a small studio (`tests/studio.js`) and checks each stays within a budget of triangles and
+draw calls, so a crowd still runs on slow computers. The shape helpers the models share are in
+`src/core/shapes.js`.
 
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input from the landing
 stone to Morrow's surrender, then through the library to Quill's, and prints how long it took and how often

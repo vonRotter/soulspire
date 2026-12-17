@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COLORS, toon, sharedGeo, compact } from './palette.js';
+import { displace, blade, rbox, lumpy, bake } from './shapes.js';
 
 // The bean from Couch Party Island (core/character.js there), dressed as a wizard. The bean is the torso and the face
 // (the island profile's colour shows there); the wizard has jointed arms and legs, a layered robe, a mantle, a belt
@@ -10,11 +11,22 @@ const BODY_R = 0.42, BODY_LEN = 0.36, LEG = 0.34;
 export const BEAN_H = BODY_LEN + BODY_R * 2 + LEG;
 const BODY_Y = LEG + (BODY_LEN + BODY_R * 2) / 2; // the bean's middle
 const SPIN_Y = 0.95; // the roll turns round this height: the middle of the body when tucked into a ball (knees up, hat flat)
-const ROLL_STEPS = 24;
+const ROLL_STEPS = 32;
 /** 0 to 1 with a slow start and end: the turn of a roll (most of it in the middle, where you are tucked). */
 const ease = (k) => k * k * (3 - 2 * k);
 const sphere = (r, w = 16, h = 12) => sharedGeo(`sph${r}|${w}|${h}`, () => new THREE.SphereGeometry(r, w, h));
 const cyl = (key, a, b, h, s = 12, open = false) => sharedGeo(`wz-${key}`, () => new THREE.CylinderGeometry(a, b, h, s, 1, open));
+/** Cloth hanging from its top with n folds that deepen towards the hem (a robe, a cape, a sleeve). */
+const folded = (key, a, b, h, s, n, amt, t0 = 0, tl = Math.PI * 2) => sharedGeo(`wzf-${key}`, () => displace(new THREE.CylinderGeometry(a, b, h, s, 4, true, t0, tl).translate(0, -h / 2, 0), (v) => {
+  const k = -v.y / h, f = 1 + Math.sin(Math.atan2(v.x, v.z) * n) * amt * k;
+  return v.set(v.x * f, v.y, v.z * f);
+}));
+/** A ring at radius r following the same folds (the hem of folded cloth). */
+const foldRing = (key, r, tube, n, amt, t0 = 0, tl = Math.PI * 2) => sharedGeo(`wzr-${key}`, () => {
+  const pts = [];
+  for (let i = 0; i <= 48; i++) { const an = t0 + (tl * i) / 48, f = 1 + Math.sin(an * n) * amt; pts.push(new THREE.Vector3(Math.sin(an) * r * f, 0, Math.cos(an) * r * f)); }
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, tl >= Math.PI * 2 - 1e-6), 48, tube, 5, tl >= Math.PI * 2 - 1e-6);
+});
 /** A cylinder hanging from its top (for limbs and cloth that swing from a joint). */
 const hang = (key, a, b, h, s = 10, open = false, t0 = 0, tl = Math.PI * 2) => sharedGeo(`wzh-${key}`, () => new THREE.CylinderGeometry(a, b, h, s, 1, open, t0, tl).translate(0, -h / 2, 0));
 
@@ -45,16 +57,17 @@ export class Wizard {
     this.pivot = new THREE.Group(); // rolls, leans and kneels
     this.group.add(this.pivot);
     this.rival = rival;
-    this.mats = { robe: own(cape, { side: THREE.DoubleSide }), dark: own(darken(cape, 0.55)), lining: own(darken(cape, 0.55), { side: THREE.BackSide }), trim: own(band, { metal: 0.3, rough: 0.5 }), hat: own(hat), hose: own(darken(cape, 0.4)) };
+    this.mats = { robe: own(cape, { side: THREE.DoubleSide }), dark: own(darken(cape, 0.55)), lining: own(darken(cape, 0.55), { side: THREE.BackSide }), trim: own(band, { metal: 0.3, rough: 0.5 }), hat: own(hat), hose: own(darken(cape, 0.4)), ribbon: own(band, { side: THREE.DoubleSide, rough: 0.6 }), hatD: own(darken(hat, 0.7)) };
     const M = this.mats;
     // ---- the bean: torso and face ----
     this.body = mesh(sharedGeo('beanBody', () => new THREE.CapsuleGeometry(BODY_R, BODY_LEN, 8, 18)), toon(color), 0, BODY_Y, 0);
     this.pivot.add(this.body);
     this.eyes = new THREE.Group();
+    this.eyeBalls = joint(this.eyes, 0, 0, 0); // squashed flat for a blink
     for (const s of [-1, 1]) {
       const white = mesh(sphere(0.13), toon(COLORS.white), s * 0.15, 0, 0);
       white.scale.set(1, 1.15, 0.6);
-      this.eyes.add(white, mesh(sphere(0.07), toon(COLORS.ink), s * 0.15, -0.01, 0.07), mesh(sphere(0.025, 8, 6), toon(COLORS.white), s * 0.15 + 0.025, 0.03, 0.12));
+      this.eyeBalls.add(white, mesh(sphere(0.07), toon(COLORS.ink), s * 0.15, -0.01, 0.07), mesh(sphere(0.025, 8, 6), toon(COLORS.white), s * 0.15 + 0.025, 0.03, 0.12));
       // a determined brow
       const brow = mesh(sharedGeo('wzBrow', () => new THREE.BoxGeometry(0.15, 0.03, 0.04)), toon(COLORS.ink), s * 0.15, 0.15, 0.05);
       brow.rotation.z = s * (rival ? 0.32 : owl ? 0.18 : -0.12);
@@ -64,6 +77,16 @@ export class Wizard {
       // round reading spectacles and a bridge
       for (const s of [-1, 1]) this.eyes.add(mesh(sharedGeo('wzSpec', () => new THREE.TorusGeometry(0.15, 0.018, 5, 16)), toon(0xd8d0b0, { metal: 0.6, rough: 0.35 }), s * 0.15, 0, 0.09));
       this.eyes.add(mesh(sharedGeo('wzBridge', () => new THREE.BoxGeometry(0.06, 0.02, 0.02)), toon(0xd8d0b0, { metal: 0.6, rough: 0.35 }), 0, 0.02, 0.1));
+    }
+    // a mouth: a small smile (Morrow's turns down; Quill has a little beak instead)
+    if (owl) {
+      const beak = mesh(sharedGeo('wzBeak', () => new THREE.ConeGeometry(0.045, 0.1, 5)), toon(0xe0b050), 0, -0.13, 0.12);
+      beak.rotation.x = Math.PI / 2 + 0.6;
+      this.eyes.add(beak);
+    } else {
+      const mouth = mesh(sharedGeo('wzMouth', () => new THREE.TorusGeometry(0.055, 0.013, 4, 10, Math.PI)), toon(COLORS.ink), 0, rival ? -0.22 : -0.19, 0.08);
+      mouth.rotation.set(rival ? 0.35 : -0.35, 0, rival ? 0 : Math.PI);
+      this.eyes.add(mouth);
     }
     this.eyes.position.set(0, LEG + 0.83, 0.33);
     this.pivot.add(this.eyes);
@@ -76,12 +99,27 @@ export class Wizard {
     const waist = LEG + 0.36;
     this.robe = joint(this.pivot, 0, waist, 0);
     const RL = waist - 0.3; // the robe ends at the knee, so the legs and boots show
-    const skirt = mesh(hang('skirt', 0.43, 0.49, RL, 18, true), M.robe);
-    const lining = mesh(hang('lining', 0.42, 0.48, RL - 0.01, 18, true), M.lining);
-    const hem = mesh(sharedGeo('wzHem', () => new THREE.TorusGeometry(0.49, 0.03, 6, 24)), M.trim, 0, -(RL - 0.01), 0);
-    hem.rotation.x = Math.PI / 2;
+    const skirt = mesh(folded('skirt', 0.43, 0.49, RL, 36, 9, 0.07), M.robe);
+    const lining = mesh(folded('lining', 0.42, 0.48, RL - 0.01, 36, 9, 0.07), M.lining);
+    const hem = mesh(foldRing('hem', 0.49, 0.028, 9, 0.07), M.trim, 0, -(RL - 0.01), 0);
+    // embroidery above the hem: a diamond on every fold
+    for (let j = 0; j < 9; j++) {
+      const an = (Math.PI / 2 + Math.PI * 2 * j) / 9, k = (RL - 0.07) / RL, r = (0.43 + 0.06 * k) * (1 + 0.07 * k) + 0.006;
+      const d = mesh(sharedGeo('wzStitch', () => new THREE.OctahedronGeometry(0.035, 0)), M.trim, Math.sin(an) * r, -(RL - 0.07), Math.cos(an) * r);
+      d.scale.set(1, 1.4, 0.3); d.rotation.y = an;
+      this.robe.add(d);
+    }
     const panel = mesh(sharedGeo('wzPanel', () => new THREE.BoxGeometry(0.16, RL - 0.04, 0.03).translate(0, -(RL - 0.04) / 2, 0)), M.trim, 0, -0.02, 0.47);
     panel.rotation.x = -0.2;
+    // chevrons down the panel, in the robe's dark colour
+    for (let j = 0; j < 3; j++) {
+      const y = -0.1 - j * 0.1;
+      for (const s of [-1, 1]) {
+        const c = mesh(sharedGeo('wzChev', () => new THREE.BoxGeometry(0.075, 0.018, 0.012)), M.dark, s * 0.03, y, 0.49 - y * Math.sin(0.2));
+        c.rotation.set(-0.2, 0, s * 0.55);
+        this.robe.add(c);
+      }
+    }
     this.robe.add(skirt, lining, hem, panel);
     // ---- the belt, a buckle, two pouches and a charm in the god's colour ----
     const belt = mesh(sharedGeo('wzBelt', () => new THREE.TorusGeometry(0.43, 0.045, 6, 22)), toon(LEATHER), 0, waist, 0);
@@ -124,12 +162,43 @@ export class Wizard {
     }
     // ---- the cape: hangs from the shoulders, sways when walking ----
     this.cape = joint(this.pivot, 0, LEG + 0.62, -0.06);
-    this.cape.add(mesh(hang('cape', 0.42, 0.62, 0.68, 16, true, Math.PI * 0.6, Math.PI * 0.8), M.robe)); // to the knee: the steps show from behind
+    const CT0 = Math.PI * 0.6, CTL = Math.PI * 0.8, CH = 0.68;
+    this.cape.add(mesh(folded('cape', 0.42, 0.62, CH, 28, 7, 0.06, CT0, CTL), M.robe)); // to the knee: the steps show from behind
+    if (rival) {
+      // a ragged hem: torn points along the bottom
+      for (let j = 0; j < 7; j++) {
+        const an = CT0 + (CTL * (j + 0.5)) / 7, r = 0.62 * (1 + Math.sin(an * 7) * 0.06);
+        const rag = mesh(sharedGeo('wzRag', () => new THREE.ConeGeometry(0.07, 0.16, 3).rotateX(Math.PI).translate(0, -0.08, 0)), M.robe, Math.sin(an) * r, -CH + 0.01, Math.cos(an) * r);
+        rag.rotation.y = an; rag.scale.z = 0.3;
+        this.cape.add(rag);
+      }
+    } else if (owl) {
+      // flight feathers along the hem, pale over dark
+      for (let j = 0; j < 9; j++) {
+        const an = CT0 + (CTL * (j + 0.5)) / 9, r = 0.6 * (1 + Math.sin(an * 7) * 0.06);
+        const fe = mesh(blade(0.2, 0.15, { curl: 0.05, cup: 0.2 }), M.dark, Math.sin(an) * r, -CH + 0.08, Math.cos(an) * r);
+        fe.rotation.set(Math.PI, an + Math.PI, 0, 'YXZ');
+        this.cape.add(fe);
+      }
+    } else {
+      this.cape.add(mesh(foldRing('capeHem', 0.62, 0.022, 7, 0.06, CT0, CTL), M.trim, 0, -CH + 0.01, 0));
+    }
+    // the hood, folded down on the back
+    const hood = mesh(sharedGeo('wzHood', () => new THREE.SphereGeometry(0.26, 14, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55)), M.robe, 0, -0.02, -0.42);
+    hood.scale.set(1.15, 0.7, 0.55); hood.rotation.x = -0.35;
+    const hoodIn = mesh(sharedGeo('wzHoodIn', () => new THREE.SphereGeometry(0.25, 14, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55)), M.lining, 0, -0.02, -0.42);
+    hoodIn.scale.copy(hood.scale); hoodIn.rotation.copy(hood.rotation);
+    this.cape.add(hood, hoodIn);
     // ---- the hat: a brim and a bent cone in two parts with a band and a star at the tip ----
     this.hat = new THREE.Group();
     this.hat.position.set(0, LEG + 1.12, -0.02);
     this.hat.rotation.x = -0.12;
-    const brim = mesh(cyl('brim', 0.58, 0.6, 0.06, 20), M.hat, 0, 0, 0);
+    // a soft brim that waves a little, with a darker underside
+    const brim = mesh(sharedGeo('wzBrimW', () => displace(new THREE.CylinderGeometry(0.58, 0.61, 0.05, 32, 1, false), (v) => {
+      const r = Math.hypot(v.x, v.z), an = Math.atan2(v.x, v.z);
+      return v.set(v.x, v.y + (r > 0.4 ? Math.sin(an * 5 + 0.6) * 0.025 * (r - 0.4) / 0.2 : 0), v.z);
+    })), M.hat, 0, 0, 0);
+    const under = mesh(sharedGeo('wzBrimU', () => new THREE.RingGeometry(0.36, 0.56, 24).rotateX(Math.PI / 2)), M.hatD, 0, -0.027, 0);
     const cone = mesh(cyl('cone1', 0.24, 0.37, 0.5, 16), M.hat, 0, 0.27, 0);
     const tipJ = joint(this.hat, 0, 0.5, 0);
     tipJ.rotation.x = -0.45;
@@ -138,7 +207,31 @@ export class Wizard {
     const bandM = mesh(cyl('band', 0.375, 0.385, 0.1, 16), M.trim, 0, 0.08, 0);
     const tip = mesh(sharedGeo('wzTip', () => new THREE.IcosahedronGeometry(0.07, 0)), toon(band, { emissive: darken(band, 0.4) }), 0, 0.5, 0);
     tipJ.add(tip);
-    this.hat.add(brim, cone, bandM);
+    // a crease ring where the cone bends, a patch with stitches, and a pin in the band
+    const crease = mesh(sharedGeo('wzCrease', () => new THREE.TorusGeometry(0.245, 0.018, 5, 16)), M.hatD, 0, 0.51, 0);
+    crease.rotation.x = Math.PI / 2 - 0.2;
+    const patch = mesh(rbox(0.13, 0.11, 0.03, 0.012), M.hatD, -0.14, 0.33, 0.25);
+    patch.rotation.set(-0.3, -0.5, 0.2);
+    for (let j = 0; j < 3; j++) {
+      const st = mesh(sharedGeo('wzStitchH', () => new THREE.BoxGeometry(0.008, 0.045, 0.01)), M.trim, -0.14 + (j - 1) * 0.04 * Math.cos(0.5), 0.33 + (j - 1) * 0.008, 0.27 + (j - 1) * 0.04 * Math.sin(0.5));
+      st.rotation.set(-0.3, -0.5, 0.2 + 0.6);
+      this.hat.add(st);
+    }
+    this.hat.add(brim, under, cone, bandM, crease, patch);
+    if (rival) {
+      // studs round Morrow's band
+      for (let j = 0; j < 10; j++) {
+        const an = (j / 10) * Math.PI * 2;
+        const stud = mesh(sharedGeo('wzStud', () => new THREE.ConeGeometry(0.025, 0.05, 4).rotateX(Math.PI / 2)), toon(0xb8b0c8, { metal: 0.6, rough: 0.35 }), Math.sin(an) * 0.39, 0.08, Math.cos(an) * 0.39);
+        stud.rotation.y = an;
+        this.hat.add(stud);
+      }
+    } else if (!owl) {
+      // a pin in the band: a small star in the god's colour
+      const pin = mesh(sharedGeo('wzPin', () => new THREE.OctahedronGeometry(0.05, 0)), M.trim, 0.2, 0.09, 0.33);
+      pin.scale.set(1, 1, 0.5); pin.rotation.y = 0.55;
+      this.hat.add(pin);
+    }
     if (owl) for (const s of [-1, 1]) {
       // feather tufts like an owl's ears
       const tuft = mesh(sharedGeo('wzTuft', () => new THREE.ConeGeometry(0.09, 0.42, 5).translate(0, 0.21, 0)), M.trim, s * 0.33, 0.05, 0.05);
@@ -147,19 +240,56 @@ export class Wizard {
     }
     this.parts = { brim, cone, cone2, band: bandM, tip };
     this.pivot.add(this.hat);
-    // ---- arms: shoulder, sleeve, elbow, cuffed forearm, a glove ----
+    if (owl) {
+      // a book on a chain at the hip, and an ink pot with a quill on the other side
+      const book = new THREE.Group();
+      book.add(mesh(rbox(0.2, 0.26, 0.08, 0.015), toon(0x5a2c2a), 0, 0, 0), mesh(sharedGeo('wzPages', () => new THREE.BoxGeometry(0.18, 0.24, 0.06)), toon(0xf0e6c8), 0.015, 0, 0));
+      book.add(mesh(sharedGeo('wzClaspB', () => new THREE.BoxGeometry(0.05, 0.04, 0.09)), toon(0xc9b37a, { metal: 0.6, rough: 0.4 }), 0.1, 0, 0));
+      book.position.set(-0.42, waist - 0.22, 0.12); book.rotation.set(0.05, -1.3, 0.12);
+      bake(this.pivot, book);
+      const hookC = mesh(sharedGeo('wzBkChain', () => new THREE.TorusGeometry(0.06, 0.01, 4, 10, Math.PI)), toon(0xc9b37a, { metal: 0.6, rough: 0.4 }), -0.44, waist - 0.05, 0.12);
+      hookC.rotation.set(0, -1.3, Math.PI);
+      const pot = mesh(lumpy(0.07, 3, [1, 0.9, 1], 0.03, 10, 8), toon(0x1e2238, { metal: 0.2, rough: 0.3 }), 0.4, waist - 0.12, -0.1);
+      const quillP = mesh(blade(0.26, 0.06, { curl: 0.08, cup: 0.1 }), M.trim, 0.42, waist - 0.07, -0.1);
+      quillP.rotation.set(0, 0.6, -0.35);
+      this.pivot.add(hookC, pot, quillP);
+    } else {
+      // three vials tucked into the belt at the right hip
+      const vialG = toon(0xd8f0ff, { metal: 0.1, rough: 0.15 });
+      for (let j = 0; j < 3; j++) {
+        const an = -0.32 - j * 0.2, r = 0.47;
+        const vial = new THREE.Group();
+        vial.add(mesh(cyl('vial', 0.03, 0.03, 0.12, 7), vialG, 0, 0, 0), mesh(cyl('vialC', 0.02, 0.024, 0.035, 6), toon(0x8a6a4a), 0, 0.075, 0));
+        vial.add(mesh(cyl('vialL', 0.032, 0.032, 0.06, 7), M.trim, 0, -0.025, 0));
+        vial.position.set(Math.sin(an) * r, waist - 0.02, Math.cos(an) * r); vial.rotation.set(0.1, an, 0);
+        bake(this.pivot, vial);
+      }
+    }
+    // ---- arms: shoulder, bell sleeve, elbow, forearm, a glove ----
     const glove = toon(LEATHER);
     const arm = (s) => {
       const sh = joint(this.pivot, s * 0.42, LEG + 0.58, 0.02);
       sh.rotation.z = s * 0.32;
       const up = mesh(hang('upper', 0.085, 0.11, 0.26, 10), M.dark);
       const el = joint(sh, 0, -0.25, 0);
-      const fore = mesh(hang('fore', 0.085, 0.105, 0.22, 10), M.robe);
-      const cuff = mesh(sharedGeo('wzCuff', () => new THREE.TorusGeometry(0.105, 0.02, 5, 14)), M.trim, 0, -0.2, 0);
-      cuff.rotation.x = Math.PI / 2;
-      const hand = joint(el, 0, -0.26, 0);
-      hand.add(mesh(sphere(0.075, 10, 8), glove));
-      el.add(fore, cuff);
+      // a bell sleeve: flared and open, lined, with a trim ring at the mouth
+      const fore = mesh(folded('fore', 0.085, 0.15, 0.24, 14, 5, 0.08), M.robe);
+      const foreIn = mesh(hang('foreIn', 0.08, 0.14, 0.23, 12, true), M.lining);
+      const cuff = mesh(foldRing('cuff', 0.15, 0.018, 5, 0.08), M.trim, 0, -0.24, 0);
+      const hand = joint(el, 0, -0.29, 0);
+      // a gloved hand: a palm, four fingers curled round the staff, and a thumb over them
+      const palm = mesh(sphere(0.07, 10, 8), glove);
+      palm.scale.set(0.9, 1, 0.8);
+      hand.add(palm);
+      for (let f = 0; f < 4; f++) {
+        const fg = mesh(sharedGeo('wzFinger', () => new THREE.CapsuleGeometry(0.022, 0.05, 2, 6)), glove, (f - 1.5) * 0.034 * -s, -0.055, 0.05);
+        fg.rotation.x = 1.1;
+        hand.add(fg);
+      }
+      const th = mesh(sharedGeo('wzThumb', () => new THREE.CapsuleGeometry(0.022, 0.045, 2, 6)), glove, s * 0.06, -0.01, 0.045);
+      th.rotation.set(0.6, 0, s * 0.7);
+      hand.add(th);
+      el.add(fore, foreIn, cuff);
       sh.add(up);
       return { sh, el, hand };
     };
@@ -170,6 +300,17 @@ export class Wizard {
     this.staff.add(shaft);
     for (const y of [-0.25, 0.3, 0.7]) this.staff.add(mesh(sphere(0.045, 6, 5), toon(darken(WOOD, 0.8), { flat: true }), 0.005, y, 0));
     this.staff.add(mesh(cyl('wrap', 0.046, 0.046, 0.14, 8), M.trim, 0, 0.02, 0));
+    this.staff.add(mesh(sharedGeo('wzSpiral', () => {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) { const t = i / 40, an = t * Math.PI * 7; pts.push(new THREE.Vector3(Math.sin(an) * 0.043, 0.38 + t * 0.5, Math.cos(an) * 0.043)); }
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.011, 4);
+    }), M.trim));
+    this.tails = joint(this.staff, 0, 0.9, 0);
+    for (const sx of [-1, 1]) {
+      const tl = mesh(sharedGeo('wzTail', () => new THREE.PlaneGeometry(0.05, 0.3, 1, 3).translate(0, -0.15, 0)), M.ribbon, sx * 0.03, 0, 0.03);
+      tl.rotation.set(0.15, 0, sx * 0.25);
+      this.tails.add(tl);
+    }
     this.orbMat = toon(orb, { emissive: darken(orb, 0.55) });
     this.orb = mesh(sphere(0.12, 14, 10), this.orbMat, 0, 1.12, 0);
     this.staff.add(this.orb);
@@ -193,7 +334,7 @@ export class Wizard {
     }
     // a flask in the left hand, only while drinking
     this.flask = new THREE.Group();
-    this.flask.add(mesh(sphere(0.08, 10, 8), toon(0xff8a6a, { emissive: 0xc04020, glow: 2 }), 0, -0.02, 0.05), mesh(cyl('neck', 0.025, 0.03, 0.08, 6), toon(0xe8e0d0), 0, 0.07, 0.05));
+    this.flask.add(mesh(sphere(0.08, 10, 8), toon(0xff8a6a, { emissive: 0xc04020, glow: 2 }), 0, -0.09, 0.06), mesh(cyl('neck', 0.025, 0.03, 0.08, 6), toon(0xe8e0d0), 0, 0.0, 0.06));
     this.flask.visible = false;
     this.armL.hand.add(this.flask);
     // ---- legs: a hip, a leg in dark hose, a boot with a cuff ----
@@ -202,9 +343,16 @@ export class Wizard {
       hip.add(mesh(hang('leg', 0.07, 0.065, LEG - 0.06, 8), M.hose));
       const boot = mesh(sphere(0.13), toon(LEATHER_D), 0, -LEG + 0.07, 0.04);
       boot.scale.set(0.95, 0.6, 1.4);
-      const cuffB = mesh(cyl('bootCuff', 0.095, 0.1, 0.06, 10), toon(LEATHER), 0, -LEG + 0.22, 0);
+      // the toe curls up a little, a sole under it, a strap with a buckle across the foot, and a folded cuff
+      const toe = mesh(sharedGeo('wzToe', () => new THREE.ConeGeometry(0.055, 0.13, 8).rotateX(Math.PI / 2 - 0.7)), toon(LEATHER_D), 0, -LEG + 0.07, 0.2);
+      const sole = mesh(rbox(0.2, 0.03, 0.32, 0.012), toon(0x241912), 0, -LEG + 0.02, 0.05);
+      const strap = mesh(sharedGeo('wzStrap', () => new THREE.TorusGeometry(0.105, 0.018, 4, 12)), toon(LEATHER), 0, -LEG + 0.09, 0.08);
+      strap.scale.set(1, 0.75, 1); strap.rotation.x = 0.2;
+      const bk = mesh(sharedGeo('wzBootBk', () => new THREE.BoxGeometry(0.045, 0.04, 0.015)), toon(0xc9b37a, { metal: 0.6, rough: 0.4 }), s * 0.05, -LEG + 0.15, 0.15);
+      bk.rotation.set(-0.5, s * 0.4, 0);
+      const cuffB = mesh(folded('bootCuff', 0.095, 0.12, 0.07, 12, 4, 0.08), toon(LEATHER), 0, -LEG + 0.27, 0);
       hip.add(mesh(cyl('bootShaft', 0.085, 0.09, 0.16, 10), toon(LEATHER_D), 0, -LEG + 0.13, 0));
-      hip.add(boot, cuffB);
+      hip.add(boot, toe, sole, strap, bk, cuffB);
       return hip;
     });
     // the parts that change on their own stay apart; the rest is merged per joint, and only bigger parts cast shadows
@@ -247,7 +395,9 @@ export class Wizard {
   setOutfit({ hat, band, cape, orb }) {
     const P = this.parts, M = this.mats;
     M.hat.color.setHex(hat);
+    M.hatD.color.setHex(darken(hat, 0.7));
     M.trim.color.setHex(band);
+    M.ribbon.color.setHex(band);
     M.robe.color.setHex(cape);
     for (const k of ['dark', 'lining']) M[k].color.setHex(darken(cape, 0.55));
     M.hose.color.setHex(darken(cape, 0.4));
@@ -321,6 +471,12 @@ export class Wizard {
       this.staff.rotation.x = -rS - rE - 0.35;
     } else this.pivot.rotation.x = step * 0.08;
     A.sh.rotation.x = rS; A.el.rotation.x = rE; L.sh.rotation.x = lS; L.el.rotation.x = lE;
+    // a blink every few seconds; the staff's ribbons trail behind when walking and flutter
+    this.blinkT = (this.blinkT ?? 2 + Math.random() * 2) - dt;
+    if (this.blinkT < -0.14) this.blinkT = 2.5 + Math.random() * 2.5;
+    this.eyeBalls.scale.y = this.blinkT < 0 ? 0.12 : 1;
+    this.tails.rotation.x = 0.25 * step + Math.sin(this.t * 4.3) * 0.12;
+    this.tails.rotation.z = Math.sin(this.t * 3.1) * 0.15;
     // hurt: a quick white blink
     this.hurtT = Math.max(0, this.hurtT - dt);
     this.body.material = this.hurtT > 0 && Math.floor(this.hurtT * 20) % 2 === 0 ? toon(0xffffff) : this.bodyMat;
