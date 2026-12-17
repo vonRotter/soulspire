@@ -9,6 +9,10 @@ import { COLORS, toon, sharedGeo, compact } from './palette.js';
 const BODY_R = 0.42, BODY_LEN = 0.36, LEG = 0.34;
 export const BEAN_H = BODY_LEN + BODY_R * 2 + LEG;
 const BODY_Y = LEG + (BODY_LEN + BODY_R * 2) / 2; // the bean's middle
+const SPIN_Y = 0.95; // the roll turns round this height: the middle of the body when tucked into a ball (knees up, hat flat)
+const ROLL_STEPS = 24;
+/** 0 to 1 with a slow start and end: the turn of a roll (most of it in the middle, where you are tucked). */
+const ease = (k) => k * k * (3 - 2 * k);
 const sphere = (r, w = 16, h = 12) => sharedGeo(`sph${r}|${w}|${h}`, () => new THREE.SphereGeometry(r, w, h));
 const cyl = (key, a, b, h, s = 12, open = false) => sharedGeo(`wz-${key}`, () => new THREE.CylinderGeometry(a, b, h, s, 1, open));
 /** A cylinder hanging from its top (for limbs and cloth that swing from a joint). */
@@ -207,9 +211,37 @@ export class Wizard {
     for (const o of [this.body, this.orb, this.parts.tip, this.charm]) o.userData.keep = true;
     this.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > 0.2; } });
     compact(this.group, { protect: Object.values(this.mats) });
-    this.group.scale.setScalar(scale);
+    // the roll turns everything round the middle of the tucked body (spin), not round the feet
+    this.spin = new THREE.Group();
+    this.spin.position.y = SPIN_Y;
+    const inner = new THREE.Group();
+    inner.position.y = -SPIN_Y;
+    for (const c of [...this.group.children]) inner.add(c);
+    this.spin.add(inner);
+    this.group.add(this.spin);
+    this.hatRest = this.hat.rotation.x;
     this.t = 0; this.castT = 0; this.hurtT = 0; this.rollT = 0; this.rollDur = 0.45; this.drinkT = 0;
     this.bodyMat = this.body.material;
+    this.rollLift = [this.measureRoll(false), this.measureRoll(true)];
+    this.group.scale.setScalar(scale);
+  }
+
+  /** How far the spin joint must rise at each point of the roll so that no part goes below the feet (measured once
+   * on the model's own vertices, so the hat, the staff and the boots all count). */
+  measureRoll(back) {
+    const box = new THREE.Box3(), n = ROLL_STEPS, lift = new Float32Array(n + 1);
+    this.rollBack = back;
+    for (let i = 0; i <= n; i++) {
+      this.rollT = this.rollDur * (1 - i / n);
+      this.update(0, 0);
+      this.group.updateMatrixWorld(true);
+      box.setFromObject(this.spin, true);
+      lift[i] = Math.max(0, 0.03 - box.min.y);
+    }
+    this.rollT = 0; this.update(0, 0);
+    // smooth it without ever going lower: the largest of each three, then the mean of three of those
+    const m = lift.map((_, i) => Math.max(lift[Math.max(0, i - 1)], lift[i], lift[Math.min(n, i + 1)]));
+    return m.map((_, i) => (m[Math.max(0, i - 1)] + m[i] + m[Math.min(n, i + 1)]) / 3);
   }
 
   setOutfit({ hat, band, cape, orb }) {
@@ -228,7 +260,8 @@ export class Wizard {
 
   cast() { this.castT = 0.3; }
   hurt() { this.hurtT = 0.3; }
-  roll(d = 0.45) { this.rollT = d; this.rollDur = d; }
+  /** A roll of d seconds: forward, or backward (back) when you roll away without a direction. */
+  roll(d = 0.45, back = false) { this.rollT = d; this.rollDur = d; this.rollBack = back; }
   drink(d = 1) { this.drinkT = d; }
 
   update(dt, speed) {
@@ -256,14 +289,30 @@ export class Wizard {
     this.drinkT = Math.max(0, this.drinkT - dt);
     this.flask.visible = this.drinkT > 0;
     if (this.drinkT > 0) { lS = -2.3; lE = -1.6; }
-    // roll: a tucked somersault (the hat stays on)
+    // roll: a dive into a tucked forward somersault round the middle of the body, and up again. Knees to the chest,
+    // arms round the knees with the staff along the body, the hat held flat against the back; the ball squashes a
+    // little, and the spin joint rises just enough that nothing dips below the feet (rollLift, measured on the model).
+    const S = this.spin;
+    this.hat.rotation.x = this.hatRest;
     if (this.rollT > 0) {
       this.rollT = Math.max(0, this.rollT - dt);
-      const k = 1 - this.rollT / this.rollDur;
-      this.pivot.rotation.x = k * Math.PI * 2;
-      this.pivot.position.y += Math.sin(k * Math.PI) * 0.3;
-      for (const l of this.legs) l.rotation.x = -1.1 * Math.sin(k * Math.PI);
-      rS = -0.9; lS = -0.9; lE = -1.3;
+      const k = 1 - this.rollT / this.rollDur, tuck = Math.sin(Math.min(1, k * 1.25) * Math.PI) ** 0.6;
+      S.rotation.x = (this.rollBack ? -1 : 1) * ease(k) * Math.PI * 2;
+      S.scale.set(1, 1 - 0.26 * tuck, 1 + 0.08 * tuck);
+      this.pivot.position.y = -0.1 * tuck;
+      this.pivot.rotation.x = 0.5 * tuck; // the head down towards the knees
+      for (const l of this.legs) l.rotation.x = -1.9 * tuck;
+      rS = -0.35 - 0.85 * tuck; rE = -0.75 - 0.6 * tuck; lS = -1.3 * tuck; lE = -1.4 * tuck;
+      this.staff.rotation.x = -rS - rE - 1.3 * tuck; // along the body, not sticking out
+      this.hat.rotation.x = this.hatRest - 1.7 * tuck;
+      const f = k * ROLL_STEPS, i = Math.min(ROLL_STEPS - 1, Math.floor(f));
+      const L = this.rollLift && this.rollLift[this.rollBack ? 1 : 0];
+      S.position.y = SPIN_Y + (L ? L[i] + (L[i + 1] - L[i]) * (f - i) : 0);
+    } else {
+      S.rotation.x = 0; S.scale.set(1, 1, 1); S.position.y = SPIN_Y;
+    }
+    if (this.rollT > 0) {
+      // (posed above)
     } else if (this.kneel) {
       // kneeling: down on one knee, leaning on the staff, head bowed
       this.pivot.rotation.x = 0.35; this.pivot.position.y -= 0.16;

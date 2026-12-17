@@ -406,6 +406,7 @@ export class Game {
     // a roll: quick, through attacks (the middle of it), costs stamina
     if (P.roll > 0) {
       P.roll -= dt;
+      if (P.roll <= 0) this.fx.poof(P.x, P.y + 0.1, P.z, 0xb8a88a, 7, 0.1, 1.6); // landing: a puff of dust
       const k = P.roll / PLAYER.roll;
       const wade = inWater(P.x, P.z) ? 0.8 : 1;
       P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
@@ -417,7 +418,8 @@ export class Game {
           P.rollDir = d; P.roll = PLAYER.roll; P.inv = Math.max(P.inv, 0.32);
           P.stam -= PLAYER.rollCost; P.stamWait = 0.6;
           if (ml > 0.1) P.face = Math.atan2(d.x, d.z);
-          P.model.roll(PLAYER.roll);
+          P.model.roll(PLAYER.roll, ml <= 0.1); // no direction: a roll backwards, away from what is in front
+          this.fx.poof(P.x, P.y + 0.1, P.z, 0xb8a88a, 6, 0.1, 1.4);
           sfx('dodge');
         }
       }
@@ -442,6 +444,8 @@ export class Game {
     if (P.drink) { P.drink -= dt; if (P.drink <= 0) { P.drink = 0; P.hp = Math.min(P.maxHp, P.hp + PLAYER.heal); this.fx.poof(P.x, P.y + 1, P.z, 0xffe08a, 12, 0.1, 2); sfx('soul'); } }
     this.world.collide(P, PLAYER.r);
     P.y = heightAt(P.x, P.z);
+    // rolling, the ball is as long as you are tall: it rides over the ground just ahead and behind, not into a slope
+    if (P.roll > 0) for (const o of [-0.55, 0.55]) P.y = Math.max(P.y, heightAt(P.x + P.rollDir.x * o, P.z + P.rollDir.z * o));
     if (Math.abs(P.z - STREAM.z) < STREAM.w) P.y = Math.max(P.y, -0.2);
     P.speed = P.roll > 0 ? 0 : Math.hypot(P.vx, P.vz);
     const M = P.model;
