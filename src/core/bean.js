@@ -5,13 +5,14 @@ import { displace, blade, rbox, lumpy, bake } from './shapes.js';
 // The bean from Couch Party Island (core/character.js there), dressed as a wizard. The bean is the torso and the face
 // (the island profile's colour shows there); the wizard has jointed arms and legs, a layered robe, a mantle, a belt
 // with pouches, a cape, a pointed hat, and a staff held in the right hand. group sits at the feet; front faces +z.
-// update(dt, speed) walks; cast(), hurt(), roll(d), drink(d), and kneel (a flag) pose the limbs.
+// update(dt, speed) walks; cast(), hurt(), roll(d), drink(d), and kneel and seated (flags) pose the limbs.
 
 const BODY_R = 0.42, BODY_LEN = 0.36, LEG = 0.34;
 export const BEAN_H = BODY_LEN + BODY_R * 2 + LEG;
 const BODY_Y = LEG + (BODY_LEN + BODY_R * 2) / 2; // the bean's middle
 const SPIN_Y = 0.95; // the roll turns round this height: the middle of the body when tucked into a ball (knees up, hat flat)
 const ROLL_STEPS = 32;
+const SIT_DROP = 0.26; // sitting by the fire, everything comes down this far (the bean rests on the ground)
 /** 0 to 1 with a slow start and end: the turn of a roll (most of it in the middle, where you are tucked). */
 const ease = (k) => k * k * (3 - 2 * k);
 const sphere = (r, w = 16, h = 12) => sharedGeo(`sph${r}|${w}|${h}`, () => new THREE.SphereGeometry(r, w, h));
@@ -369,6 +370,8 @@ export class Wizard {
     this.group.add(this.spin);
     this.hatRest = this.hat.rotation.x;
     this.t = 0; this.castT = 0; this.hurtT = 0; this.rollT = 0; this.rollDur = 0.45; this.drinkT = 0;
+    this.seated = false; this.sitK = 0; // resting by a shrine's fire: sitK eases to 1 (sitting down) and back (getting up)
+    this.armZ = [this.armR.sh.rotation.z, this.armL.sh.rotation.z];
     this.bodyMat = this.body.material;
     this.rollLift = [this.measureRoll(false), this.measureRoll(true)];
     this.group.scale.setScalar(scale);
@@ -411,7 +414,7 @@ export class Wizard {
   cast() { this.castT = 0.3; }
   hurt() { this.hurtT = 0.3; }
   /** A roll of d seconds: forward, or backward (back) when you roll away without a direction. */
-  roll(d = 0.45, back = false) { this.rollT = d; this.rollDur = d; this.rollBack = back; }
+  roll(d = 0.45, back = false) { this.rollT = d; this.rollDur = d; this.rollBack = back; this.seated = false; this.sitK = 0; }
   drink(d = 1) { this.drinkT = d; }
 
   update(dt, speed) {
@@ -470,11 +473,37 @@ export class Wizard {
       rS = -0.7; rE = -0.3; lS = -0.4; lE = -0.9;
       this.staff.rotation.x = -rS - rE - 0.35;
     } else this.pivot.rotation.x = step * 0.08;
+    // seated by the fire: down on the ground with the legs out in front (heels down, toes up) and a little apart, the
+    // robe pooled round you and the cape spread behind; the staff laid on the ground at your right side (the right
+    // hand resting on it) and the left hand held out to the fire; the eyes half closed. sitK blends it in and out.
+    this.sitK += ((this.seated && !(this.rollT > 0) ? 1 : 0) - this.sitK) * Math.min(1, dt * (this.seated ? 3.2 : 6));
+    const sk = this.rollT > 0 ? 0 : ease(Math.min(1, Math.max(0, this.sitK)));
+    const mix = (a, b) => a + (b - a) * sk;
+    let sz = [0, 0], staffZ = 0, staffX = this.staff.rotation.x;
+    if (sk > 0.001) {
+      S.position.y = SPIN_Y - SIT_DROP * sk;
+      this.pivot.position.y = mix(this.pivot.position.y, breathe * 0.6);
+      this.pivot.rotation.x = mix(this.pivot.rotation.x, 0.1 + breathe);
+      this.pivot.rotation.z *= 1 - sk;
+      this.legs.forEach((l, i) => { l.rotation.x = mix(l.rotation.x, -1.8); sz[i] = (i ? 1 : -1) * 0.34 * sk; });
+      this.robe.rotation.x = mix(this.robe.rotation.x, -0.42); // the front lifts over the legs
+      this.cape.rotation.x = mix(this.cape.rotation.x, 0.24); // (its hem on the ground behind)
+      rS = mix(rS, 0.05); rE = mix(rE, -0.1);
+      lS = mix(lS, -1.25 + breathe * 2); lE = mix(lE, -0.3);
+      staffX = mix(-rS - rE, -rS - rE + Math.PI / 2 - 0.1); // lying forward along the ground
+      staffZ = 0.25 * sk;
+    }
+    this.legs[0].rotation.z = sz[0]; this.legs[1].rotation.z = sz[1];
+    for (const l of this.legs) l.position.z = 0.2 * sk; // the hips come forward: the boots stick out from under the robe
+    this.robe.scale.set(1 + 0.06 * sk, 1 - 0.42 * sk, 1 + 0.06 * sk); // gathered up (the boots show)
+    if (sk > 0.001) this.staff.rotation.x = staffX;
+    this.staff.rotation.z = staffZ;
+    A.sh.rotation.z = this.armZ[0] + 0.1 * sk; L.sh.rotation.z = this.armZ[1] - 0.3 * sk;
     A.sh.rotation.x = rS; A.el.rotation.x = rE; L.sh.rotation.x = lS; L.el.rotation.x = lE;
     // a blink every few seconds; the staff's ribbons trail behind when walking and flutter
     this.blinkT = (this.blinkT ?? 2 + Math.random() * 2) - dt;
     if (this.blinkT < -0.14) this.blinkT = 2.5 + Math.random() * 2.5;
-    this.eyeBalls.scale.y = this.blinkT < 0 ? 0.12 : 1;
+    this.eyeBalls.scale.y = this.blinkT < 0 ? 0.12 : 1 - 0.45 * sk; // (half closed by the fire)
     this.tails.rotation.x = 0.25 * step + Math.sin(this.t * 4.3) * 0.12;
     this.tails.rotation.z = Math.sin(this.t * 3.1) * 0.15;
     // hurt: a quick white blink
