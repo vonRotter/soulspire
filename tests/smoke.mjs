@@ -102,6 +102,99 @@ const shrine = await page.evaluate(() => {
 });
 check(shrine.lit && shrine.respawn === 'ruins', 'the ruins shrine lights and becomes the way back');
 
+// lighting a shrine changes nothing else: the foes stay as they are, health and flasks too. Resting (a choice of its
+// own, once lit) fills them and brings the foes back, and the wizard sits by the fire until you move.
+const rest = await page.evaluate(async () => {
+  const THREE = await import('/node_modules/three/build/three.module.js');
+  const W = await import('/src/game/world.js');
+  const P = game.player, I = game.input, out = {};
+  game.save.lit.library = false; game.save.beaten = true; game.save.tips.rest = false; game.begin();
+  const s = game.world.shrines.find((q) => q.id === 'library');
+  out.unlit = !s.lit;
+  // a foe beaten, one hurt and moved, and the wizard hurt with a flask gone
+  const f0 = game.foes[0], f1 = game.foes[1];
+  f0.alive = false; f1.hp = 5; f1.x += 2; const f1x = f1.x;
+  const foesBefore = game.foes.slice();
+  P.hp = 40; P.flasks = 1;
+  const seat = W.shrineSeat(s, 1.9); P.x = seat.x; P.z = seat.z; game.step(1 / 30);
+  out.lightLabel = game.nearUse()?.label;
+  game.nearUse().act();
+  out.lit = s.lit && game.save.respawn === 'library' && JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /soulspire\.v1$/.test(k)))).lit.library;
+  out.foesKept = game.foes.length === foesBefore.length && game.foes.every((f, i) => f === foesBefore[i]) && !f0.alive && f1.hp === 5 && f1.x === f1x;
+  out.hpKept = P.hp === 40 && P.flasks === 1;
+  out.tip = document.querySelector('.tip')?.textContent || game.hud.tipEl.textContent;
+  out.seatedAfterLight = P.model.seated;
+  // rest
+  game.step(1 / 30);
+  out.restLabel = game.nearUse()?.label;
+  game.nearUse().act();
+  out.healed = P.hp === P.maxHp && P.flasks === game.maxFlasks;
+  out.foesBack = game.foes.length === foesBefore.length && game.foes.every((f) => f.alive && f.hp === f.max && Math.hypot(f.x - f.hx, f.z - f.hz) < 0.01) && !game.foes.includes(f1);
+  const box = new THREE.Box3(), M = P.model;
+  M.group.updateMatrixWorld(true); const stand = box.setFromObject(M.group, true).max.y - M.group.position.y;
+  game.simulate(1.5); // (no input: still sitting)
+  M.group.updateMatrixWorld(true); box.setFromObject(M.group, true);
+  out.sitting = !!P.rest && M.seated && M.sitK > 0.95;
+  out.lower = +(stand - (box.max.y - M.group.position.y)).toFixed(2);
+  out.low = +(box.min.y - M.group.position.y).toFixed(3);
+  const sp = W.shrineSeat(s);
+  out.atSeat = Math.hypot(P.x - sp.x, P.z - sp.z) < 0.1 && Math.abs(Math.atan2(Math.sin(P.face - sp.face), Math.cos(P.face - sp.face))) < 0.1;
+  out.prompt = game.hud.prompt.textContent;
+  // moving gets you up
+  I.fake = { held: new Set(), move: { x: 0, y: -1 } };
+  game.simulate(0.1); out.upNow = !P.rest && !M.seated;
+  game.simulate(0.8); out.upAfter = M.sitK < 0.05; out.walked = Math.hypot(P.x - sp.x, P.z - sp.z) > 1;
+  I.fake = null;
+  return out;
+});
+check(rest.unlit && rest.lightLabel === 'Light the shrine' && rest.lit, `lighting a shrine makes it the way back, saved (${JSON.stringify(rest)})`);
+check(rest.foesKept, 'lighting a shrine leaves the foes as they are (beaten stay beaten, hurt stay hurt)');
+check(rest.hpKept && !rest.seatedAfterLight, 'lighting does not heal or fill the flasks, and you do not sit');
+check(/foes come back/.test(rest.tip), 'the first lighting says plainly what resting does');
+check(rest.restLabel === 'Rest at the shrine' && rest.healed, 'resting fills health and flasks');
+check(rest.foesBack, 'resting brings the foes back, whole and at home');
+check(rest.sitting && rest.atSeat && rest.lower > 0.2, 'the wizard sits by the fire, facing it, while resting');
+check(rest.low > -0.02, 'sitting, nothing dips below the ground');
+check(/Move to get up/.test(rest.prompt), 'the prompt says how to get up');
+check(rest.upNow && rest.upAfter && rest.walked, 'moving gets the wizard up and walking again');
+
+// each shrine is in a sheltered nook: solid (walls, rocks, the slopes) close behind it and on a side, open in front,
+// no foe's home within its waking range (plus a margin), and the way out from it is free
+const nooks = await page.evaluate(async () => {
+  const W = await import('/src/game/world.js');
+  const P = game.player, I = game.input;
+  game.save.beaten = true; game.begin();
+  const solid = (x, z) => W.outside(x, z) > 0.1 || game.world.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r);
+  const out = [];
+  for (const s of game.world.shrines) {
+    const open = Math.atan2(s.ox, s.oz), own = (x, z) => Math.hypot(x - s.x, z - s.z) < 1.0;
+    // the nearest solid along a ray at angle a (from the fire's edge outwards), up to 6 m
+    const hit = (a) => { for (let d = 1.1; d < 6; d += 0.1) { const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d; if (!own(x, z) && solid(x, z)) return d; } return 9; };
+    const near = (a0) => Math.min(...[-0.5, -0.25, 0, 0.25, 0.5].map((k) => hit(a0 + k)));
+    const r = { id: s.id, back: +near(open + Math.PI).toFixed(1), left: +near(open + Math.PI / 2).toFixed(1), right: +near(open - Math.PI / 2).toFixed(1), front: +hit(open).toFixed(1) };
+    // the closest foe home, measured against its waking range, from the fire, where you sit, and where you come back
+    let worst = Infinity;
+    for (const p of [s, W.shrineSeat(s), W.shrineSeat(s, 2.4)]) for (const f of game.foes) worst = Math.min(worst, Math.hypot(f.hx - p.x, f.hz - p.z) - f.def.aggro);
+    r.foeMargin = +worst.toFixed(1);
+    r.arena = W.inArena(s.x, s.z) || W.inRead(s.x, s.z);
+    // you come back there without being pushed about, and can walk away towards the way on
+    game.save.respawn = s.id; game.placeAtShrine();
+    const x0 = P.x, z0 = P.z; game.world.collide(P, 0.4); r.spawnFree = Math.hypot(P.x - x0, P.z - z0) < 0.01;
+    for (const f of game.foes) f.alive = false;
+    I.fake = { held: new Set(), move: { x: 0, y: 1 } };
+    game.simulate(2); I.fake = null;
+    r.walked = +Math.hypot(P.x - x0, P.z - z0).toFixed(1);
+    out.push(r);
+  }
+  game.resetVale();
+  return out;
+});
+for (const r of nooks) {
+  check(r.back < 3.2 && Math.min(r.left, r.right) < 3.2 && r.front > 4, `${r.id} shrine: sheltered behind and on a side, open in front (${JSON.stringify(r)})`);
+  check(r.foeMargin > 2 && !r.arena, `${r.id} shrine: no foe wakes within reach of it`);
+  check(r.spawnFree && r.walked > 7, `${r.id} shrine: you come back there and can walk away freely`);
+}
+
 // both gods' spells go off without errors
 const spells = await page.evaluate(async () => {
   const out = [];

@@ -1,5 +1,5 @@
 // A simple autopilot for the tests, run inside the page: walks up the vale, fights what it meets, lights the
-// ruins shrine, duels the rival, then goes on through the north gate, lights the library shrine and duels Quill. It plays through the real input (input.fake), like a child with a pad.
+// ruins shrine (and rests there once), duels the rival, then goes on through the north gate, lights the library shrine (rests once) and duels Quill. It plays through the real input (input.fake), like a child with a pad.
 export function installBot(game, W) {
   const I = game.input;
   I.fake = { held: new Set(), move: { x: 0, y: 0 } };
@@ -19,8 +19,14 @@ export function installBot(game, W) {
     const go = (dx, dz) => { const l = Math.hypot(dx, dz) || 1; F.move = { x: (dx * r.x + dz * r.z) / l, y: (dx * f.x + dz * f.z) / l }; };
     // light the ruins shrine on the way
     const ruins = game.world.shrines.find((s) => s.id === 'ruins'), lib = game.world.shrines.find((s) => s.id === 'library');
-    if (!ruins.lit && Math.hypot(P.x - ruins.x, P.z - ruins.z) < 2) { press('use'); return; }
-    if (!lib.lit && Math.hypot(P.x - lib.x, P.z - lib.z) < 2) { press('use'); return; }
+    // light the shrine, then rest at it once (lighting no longer heals: resting does, and wakes the foes again)
+    bot.rested = bot.rested || {};
+    for (const s of [ruins, lib]) {
+      if (bot.rested[s.id] || Math.hypot(P.x - s.x, P.z - s.z) >= 2) continue;
+      if (!s.lit) { press('use'); return; }
+      if (!P.rest) { bot.rested[s.id] = true; press('use'); return; }
+    }
+    if (P.rest && P.rest.t < 1.2) return; // sit by the fire a moment
     if (P.hp < 45 && P.flasks > 0 && !P.drink) { press('flask'); return; }
     // the nearest foe close enough to matter
     let foe = null, fd = Infinity;

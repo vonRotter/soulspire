@@ -325,3 +325,51 @@ export function paperLantern(color = 0xffc070) {
   g.add(paper, mesh(G.cyl(0.13, 0.15, 0.05, 8), toon(WOOD_D), 0, 0.23, 0, false), mesh(G.cyl(0.15, 0.13, 0.05, 8), toon(WOOD_D), 0, -0.23, 0, false));
   return g;
 }
+
+/** A sheltered nook round a shrine's fire (the fire at the origin, the open side towards +z): a back wall and a side
+ * wall (side -1: on the left, -x; 1: on the right) with an overhang across their tops. 'ruin': an old masonry corner
+ * with a column at the angle, a fallen lintel slab for a roof and a flagstone floor; 'rocks': boulders and a leaning
+ * slab of rock. userData.walls: the solid parts as lines [x0, z0, x1, z1, r] in the nook's own frame (for collision). */
+export function shrineNook(style = 'ruin', side = -1, rand = Math.random) {
+  const g = new THREE.Group(), s = side, walls = [];
+  if (style === 'ruin') {
+    // the back wall: a stretch of masonry with a jagged top, a stone course along it, and a buttress
+    g.add(mesh(G.box(4.8, 2.9, 0.7), stone(), 0, 1.45, -2.3));
+    for (const [x, w, h] of [[-1.6, 1.4, 0.6], [0.2, 1.2, 0.35], [1.7, 1.0, 0.8]]) g.add(mesh(G.box(w, h, 0.7), stone(STONE_D), x * -s, 2.9 + h / 2, -2.3));
+    g.add(mesh(G.box(4.9, 0.22, 0.85), stone(STONE_L), 0, 1.1, -2.3));
+    g.add(mesh(G.box(0.8, 1.6, 1.0), stone(STONE_D), -s * 2.4, 0.8, -2.1));
+    walls.push([-2.6, -2.3, 2.6, -2.3, 0.5]);
+    // the side wall, lower, broken off towards the open side
+    g.add(mesh(G.box(0.7, 2.5, 2.6), stone(), s * 2.3, 1.25, -1.0));
+    g.add(mesh(G.box(0.7, 1.3, 1.1), stone(STONE_D), s * 2.3, 0.65, 0.85));
+    g.add(mesh(G.box(0.85, 0.22, 3.7), stone(STONE_L), s * 2.3, 1.1, -0.45));
+    walls.push([s * 2.3, -2.3, s * 2.3, 1.3, 0.5]);
+    // a column in the corner, and a lintel slab fallen across the two walls: the overhang
+    g.add(column(3.6, 0.42, { rand, moss: true }).translateX(s * 2.3).translateZ(-2.3));
+    const slab = mesh(G.box(3.4, 0.34, 2.3), stone(STONE_D), s * 0.75, 3.05, -1.25);
+    slab.rotation.set(0.12, 0, -s * 0.06);
+    g.add(slab);
+    const moss = mesh(G.ico(1, 0), toon(MOSS, { flat: true, rough: 1 }), s * 0.9, 3.25, -1.5, false);
+    moss.scale.set(1.4, 0.18, 0.9);
+    g.add(moss);
+    // a flagstone floor round the fire
+    g.add(mesh(G.cyl(1.75, 1.9, 0.2, 9), stone(STONE_D), 0, -0.05, 0, false));
+  } else {
+    // boulders behind and beside, and a flat slab of rock leaning over the fire from them
+    for (const [x, z, w, h] of [[0.2, -2.5, 2.6, 3.4], [-s * 1.9, -2.1, 1.8, 2.4], [s * 2.5, -0.5, 2.2, 2.8], [s * 2.2, 1.2, 1.4, 1.5]]) {
+      const r = cliffRock(w, h, rand, rand() < 0.5 ? 0x4f4b58 : 0x56515f);
+      r.position.set(x, -0.3, z);
+      g.add(r);
+    }
+    walls.push([-2.6, -2.4, 2.0, -2.4, 0.75], [s * 2.4, -2.0, s * 2.4, 1.4, 0.7]);
+    const slab = mesh(G.dod(1), toon(0x5a5562, { flat: true, rough: 1 }), s * 0.8, 2.85, -1.3);
+    slab.scale.set(2.0, 0.35, 1.5);
+    slab.rotation.set(0.16, 0.3, -s * 0.12);
+    g.add(slab);
+    const moss = mesh(G.ico(1, 0), toon(MOSS, { flat: true, rough: 1 }), s * 0.8, 3.1, -1.4, false);
+    moss.scale.set(1.5, 0.2, 1.1);
+    g.add(moss);
+  }
+  g.userData.walls = walls;
+  return g;
+}

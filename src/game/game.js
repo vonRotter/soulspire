@@ -5,7 +5,7 @@ import { sfx, drone, setMuted } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
-import { World, heightAt, pathX, inArena, inWater, outside, SHRINES, ARENA, STREAM, LIB } from './world.js';
+import { World, heightAt, pathX, inArena, inWater, outside, SHRINES, shrineSeat, ARENA, STREAM, LIB } from './world.js';
 import { LibraryMixin, WISP, LIB_FOES } from './library.js';
 import { GODS, SUMMON_COST, MAX_FRIENDS } from './strings.js';
 import { makeMossling, makeSpitter, makeWarden, makePup, makeShell, makeSoul, makeSoulPile, setGlow } from './models.js';
@@ -265,15 +265,17 @@ export class Game {
   makePlayer() {
     const model = new Wizard(this.color);
     return { model, x: 0, z: 0, y: 0, face: Math.PI, vx: 0, vz: 0, hp: PLAYER.hp, maxHp: PLAYER.hp, mana: 100, stam: 100, stamWait: 0, flasks: this.maxFlasks,
-      roll: 0, rollDir: { x: 0, z: 1 }, inv: 0, stun: 0, cd: [0, 0], wind: null, drink: 0, lock: null, speed: 0, manaToast: 0 };
+      roll: 0, rollDir: { x: 0, z: 1 }, inv: 0, stun: 0, cd: [0, 0], wind: null, drink: 0, lock: null, speed: 0, manaToast: 0, rest: null, getUp: 0 };
   }
 
   placeAtShrine() {
     const s = SHRINES.find((q) => q.id === this.save.respawn) || SHRINES[0];
     const P = this.player;
-    // just past the shrine, facing up the vale, so the shrine is behind and the way ahead is clear
-    P.x = s.x + 0.8; P.z = s.z - 2.2; P.face = Math.PI; P.vx = P.vz = 0;
-    this.camYaw = 0;
+    // on the shrine's open side, facing the way on, so the way ahead is clear
+    const seat = shrineSeat(s, 2.4);
+    P.x = seat.x; P.z = seat.z; P.face = Math.atan2(s.ahead[0] - P.x, s.ahead[1] - P.z); P.vx = P.vz = 0;
+    this.camYaw = P.face + Math.PI;
+    this.standUp(true);
   }
 
   spawnFoes() {
@@ -411,6 +413,17 @@ export class Game {
       const wade = inWater(P.x, P.z) ? 0.8 : 1;
       P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
       P.z += P.rollDir.z * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
+    } else if (P.rest) {
+      // resting by the fire: sit down at the seat facing it; moving (or any button) gets you up again
+      P.rest.t += dt;
+      const seat = shrineSeat(P.rest.s), k = Math.min(1, dt * 5);
+      P.x += (seat.x - P.x) * k; P.z += (seat.z - P.z) * k; P.vx = P.vz = 0;
+      P.face = turnTo(P.face, seat.face, dt * 8);
+      this.camYaw = turnTo(this.camYaw, seat.face + Math.PI + 0.75, dt * 1.5); // round to the side: you, and the fire
+      const act = ['dodge', 'cast1', 'cast2', 'summon', 'flask', 'lock', 'use'].some((b) => I.pressed(b));
+      if (P.rest.t > 0.6 && (ml > 0.3 || act)) this.standUp();
+    } else if (P.stun <= 0 && P.getUp > 0) {
+      P.getUp -= dt; // getting up off the ground: a moment before you walk
     } else if (P.stun <= 0) {
       if (I.pressed('dodge') && !P.wind && !P.drink) {
         if (P.stam >= 8) {
@@ -694,6 +707,7 @@ export class Game {
   hurtPlayer(dmg, push) {
     const P = this.player;
     if (P.inv > 0 || this.state !== 'play') return;
+    this.standUp(true);
     if (this.gentle) dmg = Math.round(dmg * GENTLE.dmg);
     P.hp -= dmg;
     this.hits = (this.hits || 0) + 1; // tests: how often the wizard was hit
@@ -1003,18 +1017,20 @@ export class Game {
 
   // ---------- shrines, souls, fading ----------
 
-  /** Something to use close by: a shrine (light it, rest). */
+  /** Something to use close by: a shrine (light it; once lit, rest at it). */
   nearUse() {
     const P = this.player;
+    if (P.rest) return null;
     for (const s of this.world.shrines) {
-      if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return { label: t(s.lit ? 'p.rest' : 'p.light'), act: () => this.rest(s) };
+      if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
     return null;
   }
 
   checkPlaces() {
     const n = this.nearUse();
-    this.hud.setPrompt(n ? n.label : '');
+    if (this.player.rest) this.hud.setPrompt(t('p.resting'), false);
+    else this.hud.setPrompt(n ? n.label : '');
     // the first foe in sight: how to cast
     const P = this.player;
     if (!this.save.tips.cast && this.foes.some((e) => e.alive && Math.hypot(e.x - P.x, e.z - P.z) < 15)) {
@@ -1028,20 +1044,47 @@ export class Game {
     } else this.hud.setLock(null);
   }
 
+  /** Light a shrine: the fire burns, and it is where you come back if you fade (saved). Nothing else changes: the
+   * foes stay as they are, and health and flasks are not filled (that is resting, a choice of its own). */
+  light(s) {
+    this.world.setShrineLit(s.id, true); this.save.lit[s.id] = true;
+    this.save.respawn = s.id;
+    this.hud.banner(t('banner.kindled'), 'kindled', 2.8);
+    this.hud.toast(t('toast.lit'), 4.5);
+    sfx('shrine');
+    this.fx.poof(s.x, heightAt(s.x, s.z) + 1.2, s.z, 0xffd27a, 14, 0.1, 2.2);
+    // the first time: what resting does, plainly
+    if (!this.save.tips.rest) { this.save.tips.rest = true; this.hud.tip(t('tip.rest'), 9); this.say(`${t('toast.lit')} ${t('tip.rest')}`); }
+    else this.say(t('toast.lit'));
+    this.store();
+  }
+
+  /** Rest at a lit shrine: sit down by the fire; health, magic and flasks fill, the foes come back (the vale wakes
+   * again, friends go home), and it is where you come back (saved). Moving gets you up. */
   rest(s) {
     const P = this.player;
-    if (!s.lit) {
-      this.world.setShrineLit(s.id, true); this.save.lit[s.id] = true;
-      this.hud.banner(t('banner.kindled'), 'kindled', 2.8);
-      this.hud.toast(t('toast.lit'), 4.5); this.say(t('toast.lit'));
-    }
-    else { this.hud.toast(t('toast.rested'), 3); }
+    P.rest = { s, t: 0 };
+    P.model.seated = true;
+    P.lock = null; P.wind = null; P.drink = 0;
     this.save.respawn = s.id;
-    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = 100;
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = 100; P.stam = 100;
     sfx('shrine');
-    this.fx.poof(s.x, heightAt(s.x, s.z) + 1.9, s.z, 0xffd27a, 18, 0.1, 2.5);
+    this.fx.poof(s.x, heightAt(s.x, s.z) + 1.4, s.z, 0xffd27a, 18, 0.1, 2.5);
     this.resetVale();
+    this.save.rested = (this.save.rested || 0) + 1;
+    this.hud.toast(t('toast.rested'), 5);
+    if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(t('toast.rested')); }
     this.store();
+  }
+
+  /** Up from resting (moving, a button, a blow); instant: no getting-up moment (coming back after fading). */
+  standUp(instant = false) {
+    const P = this.player;
+    if (!P) return;
+    if (P.rest && !instant) P.getUp = 0.3;
+    if (instant) { P.getUp = 0; P.model.sitK = 0; }
+    P.rest = null;
+    P.model.seated = false;
   }
 
   fadeOut() {
@@ -1066,6 +1109,7 @@ export class Game {
     const P = this.player;
     this.hud.menu(null);
     P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = 100; P.stam = 100; P.roll = 0; P.wind = null; P.drink = 0; P.inv = 1.5;
+    this.standUp(true);
     this.resetVale();
     this.placeAtShrine();
     drone('vale');

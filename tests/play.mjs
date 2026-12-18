@@ -20,7 +20,7 @@ for (const god of ['hearth', 'tide']) {
       bot.run(3);
       const P = game.player, B = game.boss;
       return { state: game.state, z: P.z, boss: B.state, bhp: B.hp, faded: game.save.faded, hits: game.hits || 0, lit: !!game.save.lit.ruins,
-        libLit: !!game.save.lit.library, beaten: game.save.beaten, quill: game.quill.state, qhp: game.quill.hp, won: game.save.quill,
+        libLit: !!game.save.lit.library, rested: Object.keys(bot.rested || {}).sort().join(), beaten: game.save.beaten, quill: game.quill.state, qhp: game.quill.hp, won: game.save.quill,
         t: game.time, fights: game.foes.some((e) => e.alive && Math.hypot(e.x - P.x, e.z - P.z) < 10), tMorrow: game.tMorrow ??= game.save.beaten ? game.time : undefined };
     });
     if (shots === 0 && r.fights) { await shot('fight'); shots++; }
@@ -32,6 +32,7 @@ for (const god of ['hearth', 'tide']) {
   await shot('end');
   console.log(`  ${god}: ${Math.round(r.t)} s (Morrow at ${Math.round(r.tMorrow ?? -1)} s), hit ${r.hits} times, faded ${r.faded} times`);
   check(r.lit, `${god}: the ruins shrine was lit on the way`);
+  check(r.rested === 'library,ruins', `${god}: rested at the ruins and library shrines (${r.rested})`);
   check(r.beaten && r.boss === 'yielded', `${god}: the rival yields`);
   check(r.libLit, `${god}: the library shrine was lit`);
   check(r.won && r.quill === 'yielded', `${god}: Quill yields`);

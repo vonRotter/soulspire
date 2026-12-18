@@ -87,7 +87,8 @@ export class Hud {
 
   toast(text, s = 2.6) { this.toastEl.textContent = text; this.toastT = s; }
   tip(text, s = 7) { this.tipEl.textContent = text; this.tipT = s; }
-  setPrompt(text) { if (this.promptText !== text) { this.prompt.innerHTML = text ? `<b>E / X</b> ${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = text; } }
+  /** The prompt at the bottom: what E / X does here (key false: a note with no button, e.g. while resting). */
+  setPrompt(text, key = true) { const k = text + key; if (this.promptText !== k) { this.prompt.innerHTML = text ? `${key ? '<b>E / X</b> ' : ''}${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = k; } }
 
   setBoss(name, k) {
     this.boss.classList.toggle('on', name !== null);

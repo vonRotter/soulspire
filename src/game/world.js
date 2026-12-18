@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon, sharedGeo } from '../core/palette.js';
-import { column, archway, ruinWall, rubble, cliffRock, pine, oldTree, brazier, banner, tower, soulspire, bookshelf, lectern, paperLantern, mesh, AG, STONE, STONE_D, IRON } from './arch.js';
+import { column, archway, ruinWall, rubble, cliffRock, pine, oldTree, brazier, banner, tower, soulspire, bookshelf, lectern, paperLantern, shrineNook, mesh, AG, STONE, STONE_D, IRON } from './arch.js';
 import { lightPool, lightShaft, makeFogWall, flagstoneTex, runeTex, softDot } from './look.js';
 
 // The Hollow Vale: one valley path from the landing shrine (z 0) north through an old aqueduct, over a stream, through
@@ -11,11 +11,21 @@ import { lightPool, lightShaft, makeFogWall, flagstoneTex, runeTex, softDot } fr
 // Past the ring's north gate (it opens when Morrow yields): the Drowned Library, a sunken hall of shelves half under
 // water (wading is slow; the stone aisles are dry), and the round reading hall where Quill waits behind a fog wall.
 
+/** The shrines (bonfires), each in a sheltered nook off the way: open towards (ox, oz), where you sit to rest and
+ * where you come back (facing ahead: the way on); the nook's back wall behind the fire and a side wall on its left (side -1) or right (1).
+ * The landing's: among boulders against the vale's east slope. The ruins': in an old masonry corner under the
+ * gatehouse's west tower, past the chapel and well away from the Stonewarden. The library's: in a masonry corner
+ * on the right of the way in, away from the Inkwisps. */
 export const SHRINES = [
-  { id: 'landing', x: 0, z: -5 },
-  { id: 'ruins', x: -2.5, z: -89 },
-  { id: 'library', x: -4.2, z: -133.6 },
+  { id: 'landing', x: 5.6, z: -1.6, ox: -0.94, oz: -0.34, side: 1, style: 'rocks', ahead: [-1, -20] },
+  { id: 'ruins', x: -8.0, z: -94.4, ox: 0.6, oz: 0.8, side: -1, style: 'ruin', ahead: [0, -98.5] },
+  { id: 'library', x: 7.3, z: -133.1, ox: -0.9, oz: -0.44, side: 1, style: 'ruin', ahead: [0, -146] },
 ];
+/** Where you sit to rest at a shrine (d from the fire, on its open side), and the way you face (the fire). */
+export function shrineSeat(s, d = 1.5) {
+  const l = Math.hypot(s.ox, s.oz);
+  return { x: s.x + (s.ox / l) * d, z: s.z + (s.oz / l) * d, face: Math.atan2(-s.ox, -s.oz) };
+}
 export const ARENA = { x: 0, z: -112, r: 13, gateZ: -98.5 };
 /** The ring's sealed north gate (open once Morrow has yielded). */
 export const NGATE = { z: ARENA.z - ARENA.r - 0.9 };
@@ -360,8 +370,8 @@ export class World {
       this.blockLine(x - 0.4, z + 1.2, x + 0.4, z - 1.2, 0.5);
     }
     for (const [dx, z] of [[6, -64], [-6.4, -69], [5.8, -80], [-5.5, -86], [3.5, -58]]) this.put(rubble(4 + Math.floor(r() * 4), r, 1.1), P(dx, z), z, r() * 3);
-    // the ruins shrine stands on a low round dais
-    this.put(mesh(AG.cyl(2.2, 2.4, 0.25, 10), toon(STONE_D, { flat: true })), SHRINES[1].x, SHRINES[1].z, 0, heightAt(SHRINES[1].x, SHRINES[1].z) - 0.1);
+    // the shrines' nooks (their own random numbers: the rest of the vale stays as it was)
+    for (const sh of SHRINES) if (sh.id !== 'library') this.buildNook(sh);
 
     // ---- the gatehouse into the ring ----
     {
@@ -418,6 +428,15 @@ export class World {
       t.userData.ring.visible = false; t.userData.orb.visible = false;
       this.scene.add(t);
     }
+  }
+
+  /** A shrine's sheltered nook (walls behind and beside the fire, an overhang), solid like the rest of the ruins. */
+  buildNook(sh) {
+    const nook = shrineNook(sh.style, sh.side, seeded(31 + Math.round(Math.abs(sh.z))));
+    const rot = Math.atan2(sh.ox, sh.oz), c = Math.cos(rot), sn = Math.sin(rot);
+    const w = (x, z) => [sh.x + x * c + z * sn, sh.z - x * sn + z * c]; // the nook's frame to the world (rotation.y)
+    this.put(nook, sh.x, sh.z, rot, heightAt(sh.x, sh.z));
+    for (const [x0, z0, x1, z1, r] of nook.userData.walls) this.blockLine(...w(x0, z0), ...w(x1, z1), r);
   }
 
   /** The Drowned Library: shelves for walls (backed by the rising rock), shelf rows standing in the water, two great
@@ -486,6 +505,7 @@ export class World {
       this.put(lectern(), x, z, -a - Math.PI / 2, 0.15);
       this.block(x, z, 0.5);
     }
+    this.buildNook(SHRINES.find((q) => q.id === 'library'));
     // the rock behind the library, high and dark
     for (let i = 0; i < 14; i++) {
       const z = LIB.z0 - 2 - i * 3.4 - r(), sx = i % 2 ? 1 : -1, x = sx * (W + 5 + r() * 3);
@@ -649,7 +669,10 @@ export class World {
     const s = this.shrines.find((q) => q.id === id);
     if (!s) return;
     s.lit = lit;
-    s.fire.visible = lit; s.embers.visible = lit; s.pool.visible = lit;
+    // unlit, the ash still smoulders: a few faint embers and a dim glow on the ground show where the shrine is
+    s.fire.visible = lit; s.embers.visible = true; s.pool.visible = true;
+    s.embers.material.opacity = lit ? 1 : 0.5;
+    s.pool.material.opacity = lit ? 0.5 : 0.2;
     s.glowBed.material = toon(0x3a1a10, { emissive: 0xff4010, glow: lit ? 2 : 0.5 });
   }
 
@@ -679,15 +702,14 @@ export class World {
       }
     }
     for (const s of this.shrines) {
-      if (!s.lit) continue;
-      const p = s.embers.geometry.attributes.position, a = p.array;
+      const p = s.embers.geometry.attributes.position, a = p.array, sp = s.lit ? 1 : 0.4;
       for (let i = 0; i < a.length; i += 3) {
-        a[i + 1] += dt * (0.6 + (i % 7) * 0.08);
+        a[i + 1] += dt * (0.6 + (i % 7) * 0.08) * sp;
         a[i] += Math.sin(t * 2 + i) * dt * 0.15;
         if (a[i + 1] > 3.2) { a[i + 1] = 0.3; a[i] = (Math.random() - 0.5) * 0.8; a[i + 2] = (Math.random() - 0.5) * 0.8; }
       }
       p.needsUpdate = true;
-      s.pool.material.opacity = 0.5 + Math.sin(t * 9) * 0.04 + Math.sin(t * 17) * 0.03;
+      s.pool.material.opacity = s.lit ? 0.5 + Math.sin(t * 9) * 0.04 + Math.sin(t * 17) * 0.03 : 0.18 + Math.sin(t * 2.3) * 0.04;
     }
     // the runes: faint until the duel, then bright and pulsing
     this.runeK += ((this.duelOn ? 1 : 0.18) - this.runeK) * Math.min(1, dt * 2);

@@ -27,8 +27,13 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 - **Foes**: Mosslings lunge and sometimes strike twice; Thornbulbs spit seeds aimed ahead of you; the
   **Stonewarden** in the chapel blocks spells from the front with its shield. Hit it from the side,
   or break its guard with a big spell, and back away from its heavy swing.
-- **Shrines**: the landing shrine and the ruins shrine (bonfires). Resting fills health, magic and flasks and
-  wakes the vale again (the foes come back). You come back at the last shrine you rested at.
+- **Shrines**: the landing shrine and the ruins shrine (bonfires), each in a sheltered nook off the way (the
+  landing's among boulders against the east slope, the ruins' in an old masonry corner under the gatehouse's west
+  tower, with a fallen slab for a roof), and no foe close enough to wake while you sit there. An unlit shrine still
+  smoulders, so you can spot it. **Lighting** one only lights it: it becomes the place you come back to if you fade
+  (saved), and the foes stay as they are. **Resting** at a lit shrine is a choice of its own: the wizard sits down by
+  the fire, health, magic and flasks fill, and the vale wakes again (the foes come back; the game says so the first
+  time you light one). Move to get up.
 - **Combat**: lock-on, a roll that dodges through attacks and costs stamina, magic that fills by
   itself, and three healing flasks (drinking takes a moment: not in the middle of a fight). Every attack glows or
   marks the ground before it lands. Hits are hard: expect to fade a few times while learning.
@@ -58,7 +63,8 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 - **Inkwisps**: drops of living ink in a paper ruff and a hood with a quill. They do not walk: they shrink
   into a blot, pop up a few steps away to one side (a puff of light shows where), wind up, and throw a slow
   ink bolt. Three in the hall, with two Mosslings and a Thornbulb: one Inkwisp alone first, to learn the hop.
-- **The library shrine** by the way in: light it, and you come back there.
+- **The library shrine** in a masonry corner to the right of the way in, away from the Inkwisps: light it, and you
+  come back there; rest at it to heal (the library's foes come back too).
 - **Quill, Reader of the Moon Owl**: a second rival in round spectacles, a feathered mantle, and a hat with
   feather tufts, in the round reading hall behind a fog wall. She reads the **last spell you cast** and
   sends it back, her staff glowing in that spell's colour first: bolts come back as three bolts, Flame Ring
@@ -80,7 +86,7 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 | Lock on | Tab, F, or middle mouse | RB or right stick click |
 | Call a friend | R | B |
 | Flask | H or C | LB |
-| Rest at a shrine | E | X |
+| Light a shrine, rest at it | E | X |
 | Pause (graphics, Gentle mode) | Esc or P | Start |
 
 ## Develop
@@ -109,7 +115,9 @@ draw calls, so a crowd still runs on slow computers. The shape helpers the model
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input from the landing
 stone to Morrow's surrender, then through the library to Quill's, and prints how long it took and how often
 it was hit. The smoke test also checks the north gate, the water, an Inkwisp's hop, Quill copying a spell,
-and Gentle mode.
+and Gentle mode, that lighting a shrine leaves the foes as they are while resting brings them back (the wizard
+sitting by the fire until you move), and that each shrine has shelter behind and beside it, an open way in front,
+and no foe's home within its waking range.
 
 ## Graphics and speed
 
