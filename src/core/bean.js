@@ -491,7 +491,7 @@ export class Wizard {
       rS = mix(rS, 0.05); rE = mix(rE, -0.1);
       lS = mix(lS, -1.25 + breathe * 2); lE = mix(lE, -0.3);
       staffX = mix(-rS - rE, -rS - rE + Math.PI / 2 - 0.1); // lying forward along the ground
-      staffZ = 0.25 * sk;
+      staffZ = 0.8 * sk; // (angled out to the side, not into the fire)
     }
     this.legs[0].rotation.z = sz[0]; this.legs[1].rotation.z = sz[1];
     for (const l of this.legs) l.position.z = 0.2 * sk; // the hips come forward: the boots stick out from under the robe
