@@ -216,14 +216,16 @@ export function tower(w = 3, h = 10, { roof = 0x3c3548, rand = Math.random } = {
  * The Soulspire: a great tower on a crag beyond the duel ring, seen through the fog the whole way. It is drawn
  * as a dark silhouette (no fog: it stays visible) with warm windows and a glowing crown.
  */
-export function soulspire(rand = Math.random) {
+export function soulspire(rand = Math.random, { crag = true, near = 0 } = {}) {
   const g = new THREE.Group();
   const dark = new THREE.MeshBasicMaterial({ color: 0x2e2a3c, fog: false });
   const darker = new THREE.MeshBasicMaterial({ color: 0x252232, fog: false });
   const win = new THREE.MeshBasicMaterial({ color: 0xffb46a, fog: false });
   const crown = new THREE.MeshBasicMaterial({ color: 0xd6c4ff, fog: false });
+  // near: the lowest tiers are lit stone in the fog (you stand at the foot of it); higher up, the dark silhouette
+  const litA = toon(0x4c4658, { flat: true, rough: 0.95 }), litB = toon(0x3f3a4b, { flat: true, rough: 0.95 }), litWin = toon(0xffb46a, { emissive: 0xffa050, glow: 1.6 });
   // the crag
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < (crag ? 9 : 0); i++) {
     const a = (i / 9) * Math.PI * 2, r = 10 + rand() * 6;
     const c = new THREE.Mesh(G.dod(1), darker);
     c.scale.set(9 + rand() * 6, 18 + rand() * 14, 9 + rand() * 6);
@@ -235,24 +237,25 @@ export function soulspire(rand = Math.random) {
   let y = 8;
   const tiers = [[9, 20], [7.5, 18], [6, 16], [4.6, 14], [3.4, 12]];
   tiers.forEach(([r, h], ti) => {
-    const t = new THREE.Mesh(G.cyl(r * 0.92, r, 1, 8), ti % 2 ? dark : darker);
+    const lit = ti < near, dark0 = lit ? litA : dark, darker0 = lit ? litB : darker, win0 = lit ? litWin : win;
+    const t = new THREE.Mesh(G.cyl(r * 0.92, r, 1, 8), ti % 2 ? dark0 : darker0);
     t.scale.y = h; t.position.y = y + h / 2;
     g.add(t);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const b = new THREE.Mesh(G.box(1.2, h * 0.8, 2.6), darker);
+      const b = new THREE.Mesh(G.box(1.2, h * 0.8, 2.6), darker0);
       b.position.set(Math.cos(a) * (r + 0.6), y + h * 0.4, Math.sin(a) * (r + 0.6));
       b.rotation.y = -a;
       g.add(b);
       if (rand() < 0.55) {
-        const w = new THREE.Mesh(G.box(0.7, 2.2, 0.3), win);
+        const w = new THREE.Mesh(G.box(0.7, 2.2, 0.3), win0);
         const wa = a + Math.PI / 8;
         w.position.set(Math.cos(wa) * (r * 0.93), y + h * (0.35 + rand() * 0.4), Math.sin(wa) * (r * 0.93));
         w.rotation.y = -wa + Math.PI / 2;
         g.add(w);
       }
     }
-    const ledge = new THREE.Mesh(G.cyl(r + 1.2, r + 0.8, 1.2, 8), dark);
+    const ledge = new THREE.Mesh(G.cyl(r + 1.2, r + 0.8, 1.2, 8), dark0);
     ledge.position.y = y + h; g.add(ledge);
     y += h;
   });

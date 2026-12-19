@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import { t } from '../core/i18n.js';
+import { sfx } from '../core/audio.js';
+import { heightAt, regionAt, inLibrary, shortcutOpen } from './terrain.js';
+import { REGIONS, SPIRE } from './layout.js';
+
+// The places of the connected world, on the game's side: what is drawn (only what is near), the shortcuts (opened
+// from their far side), the secrets, the region you are in (its name, its fog), and old saves.
+
+/** The world's version in the save. Saves without it are from the old one-valley world. */
+export const WORLD_VERSION = 2;
+
+/** An old save (the one valley) in the new world: back at the hub's shrine with everything it had; the souls left
+ * on the ground there come back to you (the place they lay is somewhere else now). */
+export function migrateSave(s) {
+  if (!s.world) {
+    s.respawn = 'landing';
+    if (s.pile) { s.souls = (s.souls || 0) + (s.pile.n || 0); s.pile = null; }
+    s.world = WORLD_VERSION;
+  }
+  s.open ||= {}; s.secrets ||= {};
+  s.flasksFound ||= 0;
+  return s;
+}
+
+const FOE_DRAW = 110, USE_R = 1.7, fogCols = {};
+
+export const PlacesMixin = {
+  /** The world as the save has it: shortcuts open, secrets taken. */
+  applyPlaces() {
+    for (const sc of this.world.shortcuts) this.world.setShortcut(sc.id, !!this.save.open[sc.id], true);
+    for (const s of this.world.secrets) this.world.setSecretTaken(s.id, !!this.save.secrets[s.id]);
+  },
+
+  /** Draw only what is near: the world's tiles and live things, the foes and the rivals; the fog takes the tint of
+   * the region you are in. */
+  cullWorld(dt = 1 / 60) {
+    const title = this.state === 'title' || this.state === 'god', c = this.camera.position;
+    this.world.cull(c.x, c.z);
+    for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < FOE_DRAW;
+    for (const B of [this.boss, this.quill]) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < FOE_DRAW;
+    // the fog's tint follows the region (slowly)
+    const P = this.player, reg = title ? 'hub' : regionAt(P.x, P.z);
+    const want = (fogCols[reg] ??= new THREE.Color(REGIONS[reg].fog)), fog = this.scene.fog.color;
+    fog.lerp(want, this.fogSet ? Math.min(1, dt * 0.8) : 1);
+    this.fogSet = true;
+    this.scene.background.copy(fog);
+    this.sky?.material.uniforms.low.value.copy(fog);
+  },
+
+  /** Something of the world's to use close by: a shortcut's lever (tree, ladder) on its far side, a secret. */
+  nearPlace() {
+    const P = this.player;
+    for (const sc of this.world.shortcuts) {
+      if (this.save.open[sc.id]) continue;
+      if (Math.hypot(P.x - sc.use.x, P.z - sc.use.z) < USE_R) return { label: t(sc.prompt), act: () => this.openShortcut(sc) };
+    }
+    for (const s of this.world.secrets) {
+      if (this.save.secrets[s.id]) continue;
+      if (Math.hypot(P.x - s.x, P.z - s.z) < USE_R) return { label: t(s.kind === 'cache' ? 'p.cache' : 'p.flask'), act: () => this.takeSecret(s) };
+    }
+    return null;
+  },
+
+  /** What a closed thing says when you stand at it (no button): a shortcut seen from the hub's side, the spire's door. */
+  placeHint() {
+    const P = this.player;
+    for (const sc of this.world.shortcuts) {
+      if (this.save.open[sc.id]) continue;
+      if (Math.hypot(P.x - sc.hub[0], P.z - sc.hub[1]) < 3.2) return t('p.otherSide');
+    }
+    if (Math.hypot(P.x - SPIRE.door.x, P.z - (SPIRE.door.z + 2)) < 2.6) return t('p.sealed');
+    return '';
+  },
+
+  openShortcut(sc) {
+    this.save.open[sc.id] = true;
+    this.world.setShortcut(sc.id, true);
+    sfx(sc.kind === 'gate' ? 'gate' : 'boom');
+    this.shake = Math.max(this.shake, 0.15);
+    this.hud.toast(t(`toast.${sc.kind}`), 5);
+    this.say(t(`toast.${sc.kind}`));
+    this.store();
+  },
+
+  takeSecret(s) {
+    this.save.secrets[s.id] = true;
+    this.world.setSecretTaken(s.id, true);
+    if (s.kind === 'cache') {
+      this.releaseSoul(s.x, s.z, s.souls);
+      this.hud.toast(t('toast.cache', { n: s.souls }), 5);
+    } else {
+      this.save.flasksFound = (this.save.flasksFound || 0) + 1;
+      this.player.flasks = Math.min(this.maxFlasks, this.player.flasks + 1);
+      this.hud.toast(t('toast.flask'), 5);
+      this.say(t('toast.flask'));
+    }
+    sfx('soul');
+    this.fx.poof(s.x, heightAt(s.x, s.z) + 1, s.z, 0xffe08a, 14, 0.1, 2.2);
+    this.store();
+  },
+
+  /** Coming into a region: its name across the screen (and the library's word about the water). */
+  placeNotes() {
+    const P = this.player, reg = regionAt(P.x, P.z);
+    if (reg !== this.lastRegion) {
+      const was = this.lastRegion;
+      this.lastRegion = reg;
+      if (was !== undefined && this.time - (this.regionT ?? -99) > 6) { this.hud.banner(t(REGIONS[reg].name), 'kindled', 2.6); this.regionT = this.time; }
+    }
+    if (inLibrary(P.x, P.z)) this.tipOnce('library', t('tip.water'));
+  },
+
+  /** Tests: is this shortcut walkable now? */
+  shortcutWalkable(id) { return shortcutOpen(id); },
+};
