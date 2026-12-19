@@ -70,8 +70,9 @@ export class Hud {
       const html = god.spells.map((s, i) => {
         const cd = g.player.cd[i] > 0 ? g.player.cd[i] / s.cd : 0;
         const low = P.mana < s.mana ? ' low' : '';
-        return `<div class="slot${low}"><b>${['X', 'Y'][i]}</b><span>${esc(t(s.name))}</span><i style="height:${Math.round(cd * 100)}%"></i></div>`;
-      }).join('') + `<div class="slot friend${g.save.souls < 3 ? ' low' : ''}"><b>B</b><span>${esc(t(god.friend.name))} ◈3</span></div>`;
+        const pad = g.input.usedPad;
+        return `<div class="slot${low}"><b>${pad ? ['X', 'Y'][i] : i + 1}</b><span>${esc(t(s.name))} <em>${s.mana}</em></span><i style="height:${Math.round(cd * 100)}%"></i></div>`;
+      }).join('') + `<div class="slot friend${g.save.souls < 3 ? ' low' : ''}"><b>${g.input.usedPad ? 'LT' : 'R'}</b><span>${esc(t(god.friend.name))} ◈3</span></div>`;
       if (this.slotsHtml !== html) { this.slots.innerHTML = html; this.slotsHtml = html; }
     }
     this.toastT -= dt;
@@ -87,8 +88,8 @@ export class Hud {
 
   toast(text, s = 2.6) { this.toastEl.textContent = text; this.toastT = s; }
   tip(text, s = 7) { this.tipEl.textContent = text; this.tipT = s; }
-  /** The prompt at the bottom: what E / X does here (key false: a note with no button, e.g. while resting). */
-  setPrompt(text, key = true) { const k = text + key; if (this.promptText !== k) { this.prompt.innerHTML = text ? `${key ? '<b>E / X</b> ' : ''}${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = k; } }
+  /** The prompt at the bottom: what a button does here (key: its name; false: a note with no button, e.g. resting). */
+  setPrompt(text, key = 'E') { const k = text + key; if (this.promptText !== k) { this.prompt.innerHTML = text ? `${key ? `<b>${esc(key)}</b> ` : ''}${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = k; } }
 
   setBoss(name, k) {
     this.boss.classList.toggle('on', name !== null);
@@ -139,16 +140,17 @@ export class Hud {
     const stick = m.row ? input.move.x : -input.move.y;
     this.stickT = (this.stickT || 0) - 1;
     let d = 0;
-    if (input.pressed(prev)) d = -1; else if (input.pressed(next)) d = 1;
+    if (input.nav(prev)) d = -1; else if (input.nav(next)) d = 1;
     else if (Math.abs(stick) > 0.6 && this.stickT <= 0) { d = Math.sign(stick); this.stickT = 14; }
     if (Math.abs(stick) < 0.3) this.stickT = 0;
     if (d) { m.index = (m.index + d + n) % n; this.mark(); sfx('select'); }
-    if (input.pressed('confirm') || (input.pressed('cast1') && input.usedPad) || input.pressed('use')) { sfx('select'); this.pick(); }
+    // A / Enter / Space picks (and E on the keyboard); B on the pad goes back
+    if (input.pressed('confirm') || (input.pressed('use') && !input.usedPad)) { sfx('select'); this.pick(); }
     else if (m.back && (input.pressed('back') || input.pressed('pause'))) { sfx('select'); m.back(); }
   }
 }
 
 export function controlsHtml() {
-  const rows = ['move', 'look', 'cast1', 'cast2', 'dodge', 'lock', 'summon', 'flask', 'use', 'pause'];
+  const rows = ['move', 'look', 'light', 'heavy', 'block', 'dodge', 'lock', 'cast1', 'cast2', 'flask', 'use', 'summon', 'pause'];
   return `<table class="controls"><tr><th></th><th>⌨ 🖱</th><th>🎮</th></tr>${rows.map((r) => `<tr><td>${esc(t('c.' + r))}</td><td>${esc(t('k.' + r))}</td><td>${esc(t('g.' + r))}</td></tr>`).join('')}</table>`;
 }

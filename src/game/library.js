@@ -4,7 +4,7 @@ import { sfx, drone } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { couch } from '../couch.js';
 import { heightAt, outside, inRead, READ, LIB } from './world.js';
-import { makeInkwisp, setGlow } from './models.js';
+import { makeInkwisp } from './models.js';
 
 // Milestone 2: the Drowned Library, past the ring's north gate (it opens when Morrow yields). Inkwisps hop about
 // (they shrink into a blot, pop up a few steps away and wind up an ink bolt), and Quill, the Moon Owl's reader, waits
@@ -22,40 +22,11 @@ export const LIB_FOES = [
   { kind: 'moss', x: -1.2, z: -155.2 }, { kind: 'spit', x: 6.8, z: -155.6 },
 ];
 const QUILL = { hp: 820, speed: 3.6, r: 0.6 };
-const BLINK = 0.42; // an Inkwisp's shrink before the hop
 
 export const LibraryMixin = {
   // ---------- Inkwisps ----------
 
-  /** An Inkwisp's turn (it floats: no walking; it hops instead). */
-  updateWisp(e, dt, tg, distP) {
-    const D = e.def;
-    e.fade = 0;
-    if (e.state === 'idle') {
-      if (distP < D.aggro || tg.d < D.aggro) { e.state = 'chase'; e.t = 0.5; }
-    } else if (e.state === 'chase' || e.state === 'home') {
-      e.state = 'chase';
-      if (distP > 20 && !e.minion) { this.wispHop(e, { x: e.hx, z: e.hz }, true); e.state = 'idle'; e.hp = e.max; return; }
-      // drift to stay a few steps off, then hop
-      const dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1, want = d > 7.5 ? 1 : d < 4.5 ? -1 : 0;
-      e.x += (dx / d) * want * 1.4 * dt; e.z += (dz / d) * want * 1.4 * dt;
-      e.face = Math.atan2(dx, dz);
-      if (e.t <= 0 || d < 2.4) { e.state = 'blink'; e.t = BLINK; sfx('poof'); }
-      if (distP < 14) this.tipOnce('wisp', t('tip.wisp'));
-    } else if (e.state === 'blink') {
-      e.fade = 1 - Math.max(0, e.t) / BLINK;
-      if (e.t <= 0) {
-        this.wispHop(e, tg);
-        e.fade = 0; e.state = 'wind'; e.wind = e.t = D.wind * this.windK; e.aimAt = tg; sfx('warn');
-      }
-    } else if (e.state === 'wind') {
-      setGlow(e.obj, 1 - e.t / e.wind, 0xc8b8ff);
-      e.face = Math.atan2(tg.x - e.x, tg.z - e.z);
-      if (e.t <= 0) this.foeAttack(e, tg);
-    } else if (e.state === 'rest') {
-      if (e.t <= 0) { e.state = 'chase'; e.t = 0.6 + Math.random() * 0.8; }
-    }
-  },
+  // (an Inkwisp's turn, its moves and its splash are in foes.js: updateWisp)
 
   /** The hop: a blot of ink where it was, and a puff where it comes up (a few steps from the target, to one side). */
   wispHop(e, tg, home = false) {

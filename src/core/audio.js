@@ -62,6 +62,15 @@ const SFX = {
   block: () => { tone({ f: 1250, f2: 1100, d: 0.25, type: 'square', v: 0.07 }); tone({ f: 2600, d: 0.12, noise: true, v: 0.1 }); },
   charge: () => { tone({ f: 300, f2: 900, d: 0.5, noise: true, v: 0.14 }); tone({ f: 110, f2: 70, d: 0.5, type: 'sawtooth', v: 0.1 }); },
   bell: () => { [196, 294, 392].forEach((f, i) => tone({ f, d: 1.6, type: 'sine', v: 0.09, at: i * 0.02 })); },
+  swing: () => { tone({ f: 700, f2: 300, d: 0.14, noise: true, v: 0.09 }); },
+  heavySwing: () => { tone({ f: 420, f2: 160, d: 0.26, noise: true, v: 0.13 }); },
+  heavyHit: () => { tone({ f: 110, f2: 45, d: 0.22, type: 'square', v: 0.16 }); tone({ f: 600, d: 0.16, noise: true, v: 0.12 }); },
+  crit: () => { tone({ f: 90, f2: 40, d: 0.35, type: 'square', v: 0.16 }); [880, 1320].forEach((f, i) => tone({ f, d: 0.2, type: 'triangle', v: 0.1, at: 0.04 + i * 0.05 })); },
+  parry: () => { tone({ f: 1760, f2: 1500, d: 0.4, type: 'triangle', v: 0.14 }); tone({ f: 2600, d: 0.18, noise: true, v: 0.12 }); tone({ f: 880, d: 0.3, type: 'sine', v: 0.1, at: 0.03 }); },
+  guardBreak: () => { tone({ f: 260, f2: 90, d: 0.4, type: 'sawtooth', v: 0.15 }); tone({ f: 1500, f2: 400, d: 0.3, noise: true, v: 0.12 }); },
+  stagger: () => { [660, 520, 660, 520].forEach((f, i) => tone({ f, d: 0.08, type: 'triangle', v: 0.07, at: i * 0.07 })); },
+  glint: () => { tone({ f: 2200, f2: 2600, d: 0.12, type: 'sine', v: 0.08 }); },
+  notice: () => { tone({ f: 520, f2: 780, d: 0.14, type: 'triangle', v: 0.09 }); },
   gate: () => { tone({ f: 200, f2: 400, d: 0.8, type: 'sine', v: 0.12 }); tone({ f: 600, d: 0.8, noise: true, v: 0.05 }); },
 };
 

@@ -5,7 +5,10 @@ import { displace, blade, rbox, lumpy, bake } from './shapes.js';
 // The bean from Couch Party Island (core/character.js there), dressed as a wizard. The bean is the torso and the face
 // (the island profile's colour shows there); the wizard has jointed arms and legs, a layered robe, a mantle, a belt
 // with pouches, a cape, a pointed hat, and a staff held in the right hand. group sits at the feet; front faces +z.
-// update(dt, speed) walks; cast(), hurt(), roll(d), drink(d), and kneel and seated (flags) pose the limbs.
+// update(dt, speed) walks; cast(d), hurt(), roll(d), drink(d), parried(), blockHit(), and the fields kneel, seated,
+// swing ({ kind, phase: 'wind' | 'act' | 'rec', k: 0..1, charge: 0..1 }: a staff blow), guard (0 / 1: the staff held
+// across the body), reelT (a flinch or a stagger), downT (knocked down: 1 lying, easing to 0 getting up) and sprint
+// pose the limbs.
 
 const BODY_R = 0.42, BODY_LEN = 0.36, LEG = 0.34;
 export const BEAN_H = BODY_LEN + BODY_R * 2 + LEG;
@@ -15,6 +18,33 @@ const ROLL_STEPS = 32;
 const SIT_DROP = 0.26; // sitting by the fire, everything comes down this far (the bean rests on the ground)
 /** 0 to 1 with a slow start and end: the turn of a roll (most of it in the middle, where you are tucked). */
 const ease = (k) => k * k * (3 - 2 * k);
+/**
+ * Staff blows: for each, the pose at the top of the wind-up (w) and at the end of the blow (s); the rest pose is N.
+ * rS / rE: the right shoulder's and elbow's swing (negative: forward and up), rZ: the right arm out (-) or across (+);
+ * lS / lE / lZ the same for the left arm; sx: the staff tipped forward (+) or back (-) from upright, sz: tipped to the
+ * side; tw: the upper body turned (+: to its left), ln: leaning forward (+).
+ */
+const N = { rS: -0.35, rE: -0.75, rZ: 0, lS: 0, lE: -0.25, lZ: 0, sx: 0, sz: 0, tw: 0, ln: 0 };
+const pose = (o) => ({ ...N, ...o });
+const SWING = {
+  // a diagonal cut from high on the right down across to the left
+  l1: { w: pose({ rS: -2.5, rE: -0.5, rZ: -0.7, sx: -0.7, tw: -0.55, ln: -0.08, lS: -0.5 }), s: pose({ rS: -1.0, rE: -0.15, rZ: 0.45, sx: 1.35, tw: 0.6, ln: 0.25, lS: 0.3 }) },
+  // back the other way: a rising backhand from the left out to the right
+  l2: { w: pose({ rS: -1.2, rE: -0.9, rZ: 0.7, sx: 1.0, sz: -0.5, tw: 0.7, ln: 0.1, lS: -0.6 }), s: pose({ rS: -1.9, rE: -0.2, rZ: -1.0, sx: 1.2, sz: 0.4, tw: -0.7, ln: 0.15, lS: 0.4 }) },
+  // the sweep: wound far round to the right, the staff level, then all the way round
+  l3: { w: pose({ rS: -1.35, rE: -0.25, rZ: -1.2, sx: 1.5, tw: -1.1, ln: -0.05, lS: -0.9, lZ: 0.4 }), s: pose({ rS: -1.35, rE: -0.2, rZ: 0.6, sx: 1.55, tw: 1.25, ln: 0.2, lS: 0.5 }) },
+  // the heavy blow: both hands high over the head, then down hard in front
+  heavy: { w: pose({ rS: -3.0, rE: -0.35, rZ: 0.25, lS: -2.9, lE: -0.4, lZ: -0.35, sx: -0.6, ln: -0.22 }), s: pose({ rS: -0.95, rE: -0.15, rZ: 0.3, lS: -0.9, lE: -0.2, lZ: -0.3, sx: 1.75, ln: 0.42 }) },
+  // the running attack: a thrust, staff level, the whole body behind it
+  run: { w: pose({ rS: 0.35, rE: -1.5, sx: 1.5, tw: -0.4, ln: -0.05, lS: -0.6 }), s: pose({ rS: -1.45, rE: -0.05, sx: 1.55, tw: 0.25, ln: 0.4, lS: 0.5 }) },
+  // after a roll: from low in front, swung up
+  roll: { w: pose({ rS: -0.3, rE: -0.3, rZ: -0.3, sx: 2.0, tw: -0.4, ln: 0.25 }), s: pose({ rS: -2.6, rE: -0.3, rZ: 0.2, sx: 0.4, tw: 0.35, ln: -0.12 }) },
+  // a riposte or a backstab: two hands, drawn back, then driven in deep
+  riposte: { w: pose({ rS: 0.3, rE: -1.6, lS: 0.1, lE: -1.4, lZ: -0.3, sx: 1.55, tw: -0.5, ln: -0.12 }), s: pose({ rS: -1.4, rE: -0.05, lS: -1.3, lE: -0.1, lZ: -0.4, sx: 1.6, tw: 0.15, ln: 0.5 }) },
+};
+SWING.backstab = SWING.riposte;
+/** The guard: the staff held across the body in both hands. */
+const GUARD_POSE = pose({ rS: -1.15, rE: -0.75, rZ: 0.5, lS: -1.15, lE: -0.75, lZ: -0.5, sx: 0.75, sz: 1.35, ln: 0.05 });
 const sphere = (r, w = 16, h = 12) => sharedGeo(`sph${r}|${w}|${h}`, () => new THREE.SphereGeometry(r, w, h));
 const cyl = (key, a, b, h, s = 12, open = false) => sharedGeo(`wz-${key}`, () => new THREE.CylinderGeometry(a, b, h, s, 1, open));
 /** Cloth hanging from its top with n folds that deepen towards the hem (a robe, a cape, a sleeve). */
@@ -369,7 +399,8 @@ export class Wizard {
     this.spin.add(inner);
     this.group.add(this.spin);
     this.hatRest = this.hat.rotation.x;
-    this.t = 0; this.castT = 0; this.hurtT = 0; this.rollT = 0; this.rollDur = 0.45; this.drinkT = 0;
+    this.t = 0; this.castT = 0; this.castDur = 0.3; this.hurtT = 0; this.rollT = 0; this.rollDur = 0.45; this.drinkT = 0;
+    this.swing = null; this.guard = 0; this.guardK = 0; this.reelT = 0; this.reelK = 0; this.downT = 0; this.downK = 0; this.sprint = false; this.sprintK = 0; this.jolt = 0; this.parryT = 0;
     this.seated = false; this.sitK = 0; // resting by a shrine's fire: sitK eases to 1 (sitting down) and back (getting up)
     this.armZ = [this.armR.sh.rotation.z, this.armL.sh.rotation.z];
     this.bodyMat = this.body.material;
@@ -411,7 +442,12 @@ export class Wizard {
     this.charm.material = this.charmMat;
   }
 
-  cast() { this.castT = 0.3; }
+  /** A spell: the staff thrust forward and the free hand out, held for d seconds. */
+  cast(d = 0.3) { this.castT = d; this.castDur = d; }
+  /** A parry: the staff snaps up and out (the attacker's blow knocked aside). */
+  parried() { this.parryT = 0.3; }
+  /** A blow taken on the guard: the staff jolts back. */
+  blockHit() { this.jolt = 0.18; }
   hurt() { this.hurtT = 0.3; }
   /** A roll of d seconds: forward, or backward (back) when you roll away without a direction. */
   roll(d = 0.45, back = false) { this.rollT = d; this.rollDur = d; this.rollBack = back; this.seated = false; this.sitK = 0; }
@@ -433,7 +469,7 @@ export class Wizard {
     // cast: the staff thrusts forward and the left hand pushes out; the orb flares
     this.castT = Math.max(0, this.castT - dt);
     if (this.castT > 0) {
-      const k = Math.sin((this.castT / 0.3) * Math.PI);
+      const k = Math.min(1, (this.castDur - this.castT) / 0.1, this.castT / 0.12);
       rS = -0.35 - k * 1.25; rE = -0.75 + k * 0.6; lS = -k * 1.35; lE = -k * 0.2;
       this.staff.rotation.x = -rS - rE - k * 0.9;
     }
@@ -442,6 +478,39 @@ export class Wizard {
     this.drinkT = Math.max(0, this.drinkT - dt);
     this.flask.visible = this.drinkT > 0;
     if (this.drinkT > 0) { lS = -2.3; lE = -1.6; }
+    // staff blows, the guard, a flinch or a stagger, a fall (blended from the pose so far)
+    let rZ = 0, lZ = 0, sx = null, sZ = 0, tw = 0, ln = 0;
+    this.guardK += ((this.guard ? 1 : 0) - this.guardK) * Math.min(1, dt * 18);
+    const SW = this.swing && !(this.rollT > 0) ? this.swing : null;
+    if (SW) {
+      const P = SWING[SW.kind] || SWING.l1;
+      let a, b, k;
+      if (SW.phase === 'wind') { a = N; b = P.w; k = ease(Math.min(1, SW.k)); }
+      else if (SW.phase === 'act') { a = P.w; b = P.s; k = 1 - (1 - SW.k) ** 2; }
+      else { a = P.s; b = N; k = ease(Math.max(0, (SW.k - 0.25) / 0.75)); } // (it holds a moment at the end of the blow)
+      const g = (key) => a[key] + (b[key] - a[key]) * k, shiver = SW.charge ? Math.sin(this.t * 55) * 0.04 * SW.charge : 0;
+      rS = g('rS') + shiver; rE = g('rE'); rZ = g('rZ'); lS = g('lS'); lE = g('lE'); lZ = g('lZ'); sx = g('sx'); sZ = g('sz'); tw = g('tw'); ln = g('ln');
+    } else if (this.guardK > 0.01) {
+      const k = this.guardK, G = GUARD_POSE, j = this.jolt > 0 ? Math.sin((this.jolt / 0.18) * Math.PI) * 0.3 : 0;
+      rS += (G.rS - rS) * k + j; rE += (G.rE - rE) * k; lS += (G.lS - lS) * k + j; lE += (G.lE - lE) * k;
+      rZ = G.rZ * k; lZ = G.lZ * k; sx = G.sx * k; sZ = G.sz * k; ln = G.ln * k - j * 0.3;
+    }
+    this.jolt = Math.max(0, this.jolt - dt);
+    if (this.parryT > 0) {
+      // the parry: the guard snaps up and out
+      this.parryT = Math.max(0, this.parryT - dt);
+      const k = Math.sin((this.parryT / 0.3) * Math.PI);
+      rS = -2.2 * k + rS * (1 - k); rZ = -0.8 * k; sx = -0.5 * k + (sx ?? 0) * (1 - k); sZ *= 1 - k; tw = -0.4 * k; ln = -0.15 * k;
+    }
+    this.reelK += ((this.reelT > 0 ? 1 : 0) - this.reelK) * Math.min(1, dt * 14);
+    if (this.reelK > 0.01) {
+      // reeling back: the arms thrown out, the body leaning back, a wobble
+      const k = this.reelK, wob = Math.sin(this.t * 9) * 0.12;
+      rS += (-0.9 - rS) * k; lS += (-0.9 - lS) * k; rZ += (-0.6 - rZ) * k; lZ += (0.6 - lZ) * k; ln += (-0.35 - ln) * k; tw += wob * k;
+    }
+    this.sprintK += ((this.sprint ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8);
+    if (this.sprintK > 0.01 && !SW) { ln += 0.28 * this.sprintK; rS += 0.25 * this.sprintK; }
+    if (sx !== null) this.staff.rotation.x = -rS - rE + sx;
     // roll: a dive into a tucked forward somersault round the middle of the body, and up again. Knees to the chest,
     // arms round the knees with the staff along the body, the hat held flat against the back; the ball squashes a
     // little, and the spin joint rises just enough that nothing dips below the feet (rollLift, measured on the model).
@@ -457,12 +526,21 @@ export class Wizard {
       for (const l of this.legs) l.rotation.x = -1.9 * tuck;
       rS = -0.35 - 0.85 * tuck; rE = -0.75 - 0.6 * tuck; lS = -1.3 * tuck; lE = -1.4 * tuck;
       this.staff.rotation.x = -rS - rE - 1.3 * tuck; // along the body, not sticking out
+      rZ = 0; lZ = 0; sZ = 0;
       this.hat.rotation.x = this.hatRest - 1.7 * tuck;
       const f = k * ROLL_STEPS, i = Math.min(ROLL_STEPS - 1, Math.floor(f));
       const L = this.rollLift && this.rollLift[this.rollBack ? 1 : 0];
       S.position.y = SPIN_Y + (L ? L[i] + (L[i + 1] - L[i]) * (f - i) : 0);
     } else {
       S.rotation.x = 0; S.scale.set(1, 1, 1); S.position.y = SPIN_Y;
+    }
+    // knocked down: over onto the back (round the middle of the body, lowered to the ground), then up again
+    this.downK += ((this.downT > 0 ? Math.min(1, this.downT * 1.6) : 0) - this.downK) * Math.min(1, dt * 12);
+    if (this.downK > 0.01 && !(this.rollT > 0)) {
+      const k = ease(Math.min(1, this.downK));
+      S.rotation.x = -1.35 * k; S.position.y = SPIN_Y - 0.5 * k;
+      for (const l of this.legs) l.rotation.x = -0.6 * k;
+      lS = -1.6 * k + lS * (1 - k); rS = -1.2 * k + rS * (1 - k);
     }
     if (this.rollT > 0) {
       // (posed above)
@@ -472,7 +550,8 @@ export class Wizard {
       this.legs[0].rotation.x = -1.35; this.legs[1].rotation.x = 0.5;
       rS = -0.7; rE = -0.3; lS = -0.4; lE = -0.9;
       this.staff.rotation.x = -rS - rE - 0.35;
-    } else this.pivot.rotation.x = step * 0.08;
+    } else this.pivot.rotation.x = step * 0.08 + ln;
+    this.pivot.rotation.y = this.rollT > 0 || this.kneel ? 0 : tw;
     // seated by the fire: down on the ground with the legs out in front (heels down, toes up) and a little apart, the
     // robe pooled round you and the cape spread behind; the staff laid on the ground at your right side (the right
     // hand resting on it) and the left hand held out to the fire; the eyes half closed. sitK blends it in and out.
@@ -497,8 +576,8 @@ export class Wizard {
     for (const l of this.legs) l.position.z = 0.2 * sk; // the hips come forward: the boots stick out from under the robe
     this.robe.scale.set(1 + 0.06 * sk, 1 - 0.42 * sk, 1 + 0.06 * sk); // gathered up (the boots show)
     if (sk > 0.001) this.staff.rotation.x = staffX;
-    this.staff.rotation.z = staffZ;
-    A.sh.rotation.z = this.armZ[0] + 0.1 * sk; L.sh.rotation.z = this.armZ[1] - 0.3 * sk;
+    this.staff.rotation.z = staffZ + sZ * (1 - sk);
+    A.sh.rotation.z = this.armZ[0] + 0.1 * sk + rZ; L.sh.rotation.z = this.armZ[1] - 0.3 * sk + lZ;
     A.sh.rotation.x = rS; A.el.rotation.x = rE; L.sh.rotation.x = lS; L.el.rotation.x = lE;
     // a blink every few seconds; the staff's ribbons trail behind when walking and flutter
     this.blinkT = (this.blinkT ?? 2 + Math.random() * 2) - dt;

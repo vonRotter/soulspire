@@ -69,7 +69,7 @@ check(fade.back === 5 && !fade.pileLeft, 'walking into the pile gets the souls b
 
 // Gentle mode: off by default; on, blows are softer, wind-ups slower, one more flask, and souls stay on fading
 const gentle = await page.evaluate(() => {
-  const P = game.player, s = { def: game.gentle, flasks0: P.flasks };
+  const P = game.player, I = game.input, s = { def: game.gentle, flasks0: P.flasks };
   game.pause();
   const item = [...document.querySelectorAll('.overlay.on button')].find((b) => /Gentle/.test(b.textContent));
   s.item = !!item; item?.click();
@@ -77,8 +77,11 @@ const gentle = await page.evaluate(() => {
   game.resume();
   P.inv = 0; P.hp = 100; game.hurtPlayer(20); s.hp = P.hp;
   const e = game.foes.find((f) => f.alive && f.kind === 'moss');
-  game.hitStop = 0; P.x = e.x; P.z = e.z + 1; P.inv = 5; e.state = 'chase'; e.t = 0; game.simulate(0.1); // (no hit-stop: it pauses the foes)
-  s.wind = e.wind ? +e.wind.toFixed(2) : null;
+  game.hitStop = 0; P.x = e.x; P.z = e.z + 1; P.inv = 5; e.state = 'chase'; e.t = 0; e.cool = 0; game.simulate(0.1); // (no hit-stop: it pauses the foes)
+  // every move's wind-up is half as long again (and a held, delayed one holds half as long again too)
+  s.wind = e.state === 'wind' ? +(e.windBase / e.mv.wind).toFixed(2) : null; s.hold = e.hold ? +(e.hold / e.mv.hold).toFixed(2) : 1.5;
+  // and the parry window is longer
+  P.inv = 0; I.fake = { held: new Set(['block']), move: { x: 0, y: 0 } }; P.block = false; P.parryCd = 0; P.stun = 0; game.step(1 / 30); s.parry = +P.parryT.toFixed(2); I.fake = null; P.block = false;
   P.x = 0; P.z = -30; P.inv = 0; game.save.souls = 4; game.save.pile = null;
   game.hurtPlayer(500);
   s.fadeSouls = game.save.souls; s.pile = game.save.pile;
@@ -89,7 +92,7 @@ const gentle = await page.evaluate(() => {
 });
 check(gentle.def === false && gentle.item && gentle.on, `the pause menu turns Gentle on (${JSON.stringify(gentle)})`);
 check(gentle.flasks1 === gentle.flasks0 + 1 && gentle.flasks2 === 4 && gentle.flasks3 === 3, 'Gentle gives one more flask, and takes it back when off');
-check(gentle.hp === 88 && gentle.wind > 0.9, 'Gentle: softer blows and slower wind-ups');
+check(gentle.hp === 88 && gentle.wind === 1.5 && gentle.hold === 1.5 && gentle.parry === 0.32, 'Gentle: softer blows, wind-ups (and holds) 1.5 times as long, a longer parry window');
 check(gentle.fadeSouls === 4 && !gentle.pile && gentle.after === 'play', 'Gentle: the souls stay with you when you fade');
 check(gentle.saved === false, 'the choice is kept in the save');
 
