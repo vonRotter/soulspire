@@ -74,6 +74,24 @@ function bake(root) {
   return out;
 }
 
+/** One mesh per material for a built group that is drawn from everywhere (the spire): its parts named in keep
+ * (in userData, animated) stay as they are. */
+function mergeByMaterial(root, keep = []) {
+  root.updateMatrixWorld(true);
+  const kept = new Set(keep.map((k) => root.userData[k])), byMat = new Map();
+  for (const o of [...root.children]) {
+    if (!o.isMesh || kept.has(o)) continue;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n);
+    g.applyMatrix4(o.matrix);
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(g);
+    root.remove(o);
+  }
+  for (const [mat, geos] of byMat) { const m = new THREE.Mesh(mergeGeometries(geos, false), mat); root.add(m); }
+  return root;
+}
+
 /** A fire: a few glowing tongues of flame that flicker (shrines, braziers). */
 function makeFire(s = 1, cols = [[0xff7a2a, 3.2], [0xffb04a, 3.6], [0xffe0a0, 4]]) {
   const g = new THREE.Group();
@@ -216,13 +234,14 @@ export class World {
   }
 
   /** Draw only what is near the camera: the ground's and the scenery's tiles, and the live things. */
-  cull(cx, cz, force = false) {
-    if (!force && this.lastCull && Math.hypot(cx - this.lastCull[0], cz - this.lastCull[1]) < 3) return;
-    this.lastCull = [cx, cz];
+  cull(cx, cz, force = false, range = DRAW) {
+    if (!force && range === this.lastRange && this.lastCull && Math.hypot(cx - this.lastCull[0], cz - this.lastCull[1]) < 3) return;
+    this.lastCull = [cx, cz]; this.lastRange = range;
     const near = (x0, z0, x1, z1, d) => Math.hypot(Math.max(x0 - cx, 0, cx - x1), Math.max(z0 - cz, 0, cz - z1)) < d;
-    for (const t of this.tiles.values()) t.g.visible = near(t.x0, t.z0, t.x0 + TILE, t.z0 + TILE, DRAW);
-    for (const g of this.groundTiles) g.m.visible = near(g.x0, g.z0, g.x1, g.z1, DRAW);
-    for (const l of this.live) l.on = l.obj.visible = Math.hypot(l.x - cx, l.z - cz) < LIVE_DRAW + l.r;
+    for (const t of this.tiles.values()) t.g.visible = near(t.x0, t.z0, t.x0 + TILE, t.z0 + TILE, range);
+    for (const g of this.groundTiles) g.m.visible = near(g.x0, g.z0, g.x1, g.z1, range);
+    const live = Math.min(LIVE_DRAW, range);
+    for (const l of this.live) l.on = l.obj.visible = Math.hypot(l.x - cx, l.z - cz) < live + l.r;
   }
 
   // ---------- the ground ----------
@@ -337,7 +356,7 @@ export class World {
   buildHub() {
     const r = seeded(21);
     // the Soulspire on its crag in the middle (live: its crown turns; seen from everywhere, so never culled)
-    this.spire = soulspire(seeded(5), { crag: false, near: 2 });
+    this.spire = mergeByMaterial(soulspire(seeded(5), { crag: false, near: 2 }), ['orb', 'ring']);
     this.spire.scale.setScalar(SPIRE.scale);
     this.spire.position.set(SPIRE.x, SPIRE.base - 8 * SPIRE.scale, SPIRE.z);
     this.scene.add(this.spire);

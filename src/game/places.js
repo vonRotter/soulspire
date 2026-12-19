@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
 import { sfx } from '../core/audio.js';
-import { heightAt, regionAt, inLibrary, shortcutOpen } from './terrain.js';
+import { heightAt, regionAt, inLibrary, inRead, shortcutOpen } from './terrain.js';
 import { REGIONS, SPIRE } from './layout.js';
 
 // The places of the connected world, on the game's side: what is drawn (only what is near), the shortcuts (opened
@@ -23,7 +23,7 @@ export function migrateSave(s) {
   return s;
 }
 
-const FOE_DRAW = 110, USE_R = 1.7, fogCols = {};
+const FOE_DRAW = 75, WALLED_DRAW = 60, USE_R = 1.7, fogCols = {};
 
 export const PlacesMixin = {
   /** The world as the save has it: shortcuts open, secrets taken. */
@@ -35,12 +35,16 @@ export const PlacesMixin = {
   /** Draw only what is near: the world's tiles and live things, the foes and the rivals; the fog takes the tint of
    * the region you are in. */
   cullWorld(dt = 1 / 60) {
-    const title = this.state === 'title' || this.state === 'god', c = this.camera.position;
-    this.world.cull(c.x, c.z);
-    for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < FOE_DRAW;
-    for (const B of [this.boss, this.quill]) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < FOE_DRAW;
+    const title = this.state === 'title' || this.state === 'god', c = this.camera.position, P = this.player;
+    // inside the library's walls nothing far off can be seen (only the spire, over them): draw less
+    const walled = !title && (inLibrary(P.x, P.z) || inRead(P.x, P.z));
+    this.world.cull(c.x, c.z, false, walled ? WALLED_DRAW : undefined);
+    // foes: past 75 m one is a speck deep in the fog (and inside the library's walls, nothing beyond them shows)
+    const fd = walled ? 45 : FOE_DRAW;
+    for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < fd;
+    for (const B of [this.boss, this.quill]) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < fd;
     // the fog's tint follows the region (slowly)
-    const P = this.player, reg = title ? 'hub' : regionAt(P.x, P.z);
+    const reg = title ? 'hub' : regionAt(P.x, P.z);
     const want = (fogCols[reg] ??= new THREE.Color(REGIONS[reg].fog)), fog = this.scene.fog.color;
     fog.lerp(want, this.fogSet ? Math.min(1, dt * 0.8) : 1);
     this.fogSet = true;
