@@ -55,27 +55,27 @@ export const WALK = [
   { id: 'r-back', region: 'ruins', kind: 'path', pts: [[54, -100, 2.5], [67, -100, 2.6]], w: 1.7, ground: 'flag', flat: true },
   { id: 'r-altar', region: 'ruins', kind: 'disc', x: 71, z: -100, r: 4.6, h: 2.6, ground: 'stone', flat: true, cap: 4 },
   // the lane back down to the hub (its gate opens from this side)
-  { id: 'r-lane', region: 'ruins', kind: 'path', pts: [[17, -93, 2.4], [19, -82, 2.1], [22, -66, 1.2], [22, -54, 0.5], [21, -46, 0.2], [20, -36, 0]], w: [2.6, 2.4, 2.2, 2.3, 2.4, 2.6], ground: 'road' },
+  { id: 'r-lane', region: 'ruins', kind: 'path', pts: [[17, -93, 2.4], [19, -82, 2.1], [22, -66, 1.2], [22, -54, 0.5], [21, -46, 0.2], [20, -36, 0], [19, -32, 0]], w: [2.6, 2.4, 2.2, 2.3, 2.4, 2.6, 2.6], ground: 'road' },
   // the hidden cleft behind the aqueduct's west pier, and the grotto at its end
   { id: 'r-cleft', region: 'ruins', kind: 'path', pts: [[-35, -86, 1.4], [-41, -89, 1.5], [-47, -88, 1.6]], w: 0.95, ground: 'stone' },
   { id: 'r-grotto', region: 'ruins', kind: 'disc', x: -50, z: -87.5, r: 2.8, h: 1.6, ground: 'stone' },
 
   // ---- the Drowned Library (west) ----
   { id: 'l-road', region: 'library', kind: 'path', pts: [[-36, 2, 0], [-47, 3, 0.4], [-56, 4, 2.6]], w: 3, ground: 'stone', stairs: true },
-  { id: 'l-steps', region: 'library', kind: 'path', pts: [[-75, 4, 2.6], [-84, 3, 0.1]], w: 3, ground: 'stone', flat: true, stairs: true },
+  { id: 'l-steps', region: 'library', kind: 'path', pts: [[-75, 4, 2.6], [-84, 3, 0.1], [-88, 3, 0.08]], w: 3, ground: 'stone', flat: true, stairs: true },
   { id: 'l-quarter', region: 'library', kind: 'disc', x: -97, z: 4, r: 11, h: 0.08, ground: 'stone', flat: true, quarter: true },
   { id: 'l-hall', region: 'library', kind: 'lib', ground: 'stone' },
   // the side door off the north landing, and the way back east to the channel (the tree)
   { id: 'l-side', region: 'library', kind: 'path', pts: [[-96, -37, 0.08], [-91, -37, 0.1], [-84, -38, 0.3], [-74, -36, 0.7], [-63, -32.5, 1.0]], w: [1.3, 1.6, 2.4, 2.4, 2.4], ground: 'stone' },
   { id: 'l-bank', region: 'library', kind: 'path', pts: [[-51, -27.5, 0.8], [-44, -22, 0.4], [-36, -15, 0]], w: 2.4, ground: 'grass' },
   // the hidden reading room behind the broken shelf (off the dry cross aisle)
-  { id: 'l-secret', region: 'library', kind: 'path', pts: [[-114.5, -27.4, 0.08], [-119, -27.4, 0.08]], w: 0.9, ground: 'stone', flat: true },
+  { id: 'l-secret', region: 'library', kind: 'path', pts: [[-113.2, -27.4, 0.08], [-119, -27.4, 0.08]], w: 0.9, ground: 'stone', flat: true },
   { id: 'l-room', region: 'library', kind: 'disc', x: -121.2, z: -27.4, r: 2.4, h: 0.08, ground: 'stone', flat: true },
 
   // ---- the Amber Terraces (east) ----
   { id: 't-road', region: 'terraces', kind: 'path', pts: [[36, 2, 0], [50, 3, 0.6], [63, 1, 2.0]], w: 3.4, ground: 'meadow' },
   { id: 't-orchard', region: 'terraces', kind: 'disc', x: 72, z: -2, r: 10, h: 2, ground: 'meadow' },
-  { id: 't-stair', region: 'terraces', kind: 'path', pts: [[77, -9, 2], [88, -20, 6]], w: 2.6, ground: 'stone', stairs: true },
+  { id: 't-stair', region: 'terraces', kind: 'path', pts: [[77, -9, 2], [88, -20, 6], [89.8, -21.8, 6]], w: 2.6, ground: 'stone', stairs: true },
   { id: 't-middle', region: 'terraces', kind: 'disc', x: 96, z: -26, r: 9, h: 6, ground: 'meadow' },
   { id: 't-falls', region: 'terraces', kind: 'disc', x: 131, z: -26, r: 10, h: 6, ground: 'meadow' },
   { id: 't-switch', region: 'terraces', kind: 'path', pts: [[130, -17, 6], [126, -6, 7.4], [118, 4, 9], [109, 10, 10]], w: 1.8, ground: 'road' },
@@ -85,7 +85,7 @@ export const WALK = [
   { id: 't-altarway', region: 'terraces', kind: 'path', pts: [[155, 34, 14], [164, 36, 14]], w: 2.0, ground: 'stone', flat: true, cap: 4 },
   { id: 't-altar', region: 'terraces', kind: 'disc', x: 168, z: 37, r: 4.5, h: 14, ground: 'stone', flat: true, cap: 4 },
   // the ledge behind the waterfall, and the grotto at its end
-  { id: 't-ledge', region: 'terraces', kind: 'path', pts: [[123.5, -33, 6.1], [125, -43, 6.5], [131, -48.5, 6.8], [139, -48, 6.8]], w: 0.95, ground: 'stone' },
+  { id: 't-ledge', region: 'terraces', kind: 'path', pts: [[124.6, -31.4, 6.0], [123.5, -33, 6.1], [125, -43, 6.5], [131, -48.5, 6.8], [139, -48, 6.8], [141.2, -47.5, 6.8]], w: 0.95, ground: 'stone' },
   { id: 't-grotto', region: 'terraces', kind: 'disc', x: 143, z: -47, r: 2.7, h: 6.8, ground: 'stone' },
   // the lane at the foot of the upper terrace's cliff, back to the hub (the ladder comes down to it)
   { id: 't-lane', region: 'terraces', kind: 'path', pts: [[87.4, 17, 4], [74, 18.5, 3], [60, 18, 1.5], [46, 14, 0.2], [37, 12, 0]], w: 2.3, ground: 'meadow' },
@@ -164,8 +164,8 @@ function xz([x, z]) { return { x, z }; }
  * use: where you open it (only reachable from the far side); hub: a point on the hub side; far: one on the far side. */
 export const SHORTCUTS = [
   { id: 'ruins-gate', region: 'ruins', kind: 'gate', a: [18.6, -50.5], b: [25.4, -49.5], use: { x: 23.3, z: -53.2 }, hub: [21, -44], far: [22, -58], prompt: 'p.lever' },
-  { id: 'library-tree', region: 'library', kind: 'tree', base: { x: -63.5, z: -33.8 }, deck: { pts: [[-62.5, -32.8, 1.0], [-50.5, -27.6, 0.8]], w: 0.95 }, use: { x: -65.2, z: -32.6 }, hub: [-48, -25], far: [-68, -34], prompt: 'p.tree' },
-  { id: 'terraces-ladder', region: 'terraces', kind: 'ladder', deck: { pts: [[88.1, 16.8, 4.05], [92.7, 15.9, 9.95]], w: 0.8 }, use: { x: 94.1, z: 15.4 }, hub: [85, 17], far: [96, 15], prompt: 'p.ladder' },
+  { id: 'library-tree', region: 'library', kind: 'tree', base: { x: -63.5, z: -33.8 }, deck: { pts: [[-63.2, -33.1, 1.0], [-50.5, -27.6, 0.8]], w: 0.95 }, use: { x: -65.2, z: -32.6 }, hub: [-48, -25], far: [-68, -34], prompt: 'p.tree' },
+  { id: 'terraces-ladder', region: 'terraces', kind: 'ladder', deck: { pts: [[87.0, 17.0, 4.02], [92.7, 15.9, 9.95]], w: 0.8 }, use: { x: 94.1, z: 15.4 }, hub: [85, 17], far: [96, 15], prompt: 'p.ladder' },
 ];
 
 /** Secrets: off the way, something worth finding. cache: souls; flask: one more glow flask for good. */

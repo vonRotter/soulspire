@@ -133,12 +133,15 @@ const open = new Set();
 export function setShortcutOpen(id, on) { if (on) open.add(id); else open.delete(id); }
 export function shortcutOpen(id) { return open.has(id); }
 
+/** A smooth union: where two shapes meet, the corner between them is filled (no notch to snag on). */
+const SK = 1.2;
+function smin(a, b) { const h = Math.max(SK - Math.abs(a - b), 0) / SK; return Math.min(a, b) - h * h * SK * 0.25; }
 /** How far outside the walkable space (0 or less: inside). static: without the opened shortcuts. */
 export function outside(x, z, stat = false) {
   const c = cellOf(x, z);
   let d = 60;
-  if (c !== null) for (const s of WALK_B[c]) { const v = s.ev(x, z, tmp).d; if (v < d) d = v; }
-  if (!stat) for (const s of SC_SHAPES) if (open.has(s.id)) { const v = s.ev(x, z, tmp).d; if (v < d) d = v; }
+  if (c !== null) for (const s of WALK_B[c]) d = smin(d, s.ev(x, z, tmp).d);
+  if (!stat) for (const s of SC_SHAPES) if (open.has(s.id)) d = smin(d, s.ev(x, z, tmp).d);
   return d;
 }
 /** The walkable shape nearest (x, z) (the one you are in). */
@@ -160,9 +163,9 @@ const info = { o: 0, shape: null, f: 0, pit: 99, pitShape: null };
 /** The ground as built (no shortcuts): height, and what it is (for its colour). */
 export function groundAt(x, z, out = info) {
   const c = cellOf(x, z), list = c === null ? SHAPES : TERR_B[c];
-  let dmin = Infinity, best = null;
+  let dmin = Infinity, best = null, du = 60;
   const ds = [];
-  for (const s of list) { s.ev(x, z, ev2); ds.push([ev2.d, ev2.h, s]); if (ev2.d < dmin) { dmin = ev2.d; best = s; } }
+  for (const s of list) { s.ev(x, z, ev2); ds.push([ev2.d, ev2.h, s]); du = smin(du, ev2.d); if (ev2.d < dmin) { dmin = ev2.d; best = s; } }
   const k = 1 + Math.min(3, 0.4 * Math.max(0, dmin));
   let sw = 0, f = 0, cap = 0, bump = 0;
   for (const [d, h, s] of ds) {
@@ -177,15 +180,17 @@ export function groundAt(x, z, out = info) {
   // pits (and the trenches under the decks)
   let pd = 99, pit = null;
   for (const p of PIT_SHAPES) { const v = p.ev(x, z, ev2).d; if (v < pd) { pd = v; pit = p; } }
-  if (dmin > 0) {
-    const up = h + cliff(dmin, cap, x, z);
+  if (du > 0) {
+    const up = h + cliff(du, cap, x, z);
     if (pd < 3) {
-      const down = Math.max(pit.bottom + noise(x * 1.7, z * 1.7) * 0.25, f - 0.25 - dmin * 2.6);
-      const kk = smooth(-0.3, 3, pd);
+      const down = Math.max(pit.bottom + noise(x * 1.7, z * 1.7) * 0.25, f - 0.25 - du * 2.6);
+      // next to the walkable space the ground always falls first (a pit's edge never reads as flat ground you cannot
+      // step on); farther out it may rise again into the cliff
+      const kk = 1 - Math.min(1, (1 - smooth(-0.3, 3, pd)) * (1 + 3 * (1 - smooth(1.2, 3.2, du))));
       h = down + (up - down) * kk;
     } else h = up;
   }
-  out.o = dmin; out.shape = best; out.f = f; out.pit = pd; out.pitShape = pit;
+  out.o = du; out.shape = best; out.f = f; out.pit = pd; out.pitShape = pit;
   return h;
 }
 

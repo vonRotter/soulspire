@@ -107,6 +107,7 @@ export function buildTerraces(W) {
   W.buildNook(SHRINES.find((s) => s.id === 'terraces'));
   for (const [x, z] of [[108, 7.5], [104, 22.5], [111, 14]]) { W.put(amberTree(1.1 + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); }
   for (const [x, z] of [[98, 7]]) W.put(rubble(3, r, 0.8), x, z, r() * 3);
+  wall(96.4, 6.2, 93.4, 9.8, 0.8); wall(93.4, 9.8, 92.5, 13.6, 0.8); // (the ladder's top is left open, north of it)
   W.steps(WALK.find((s) => s.id === 't-climb'), 0x7a6a5c);
   // the lane below: a fence of posts along it, trees; at its end the cliff with the ladder (live: buildSites)
   for (let x = 48; x < 86; x += 3.1) { const z = laneZ(x) - 2.4; W.put(mesh(AG.cyl(0.08, 0.1, 1.1, 5), toon(WOOD_D, { flat: true }), 0, 0.55, 0), x, z); }
