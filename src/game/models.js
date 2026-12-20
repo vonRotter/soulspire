@@ -65,7 +65,8 @@ function tuft(parent, x, y, z, color, n = 4, h = 0.16, seed = 1, spread = 0.5) {
 /**
  * The foes' and friends' poses. Each model has userData.anim(s), called every frame with
  * s = { t: time, move: 0..1 (walking), wind: 0..1 or -1 (the wind-up before an attack), strike: 1..0 (just struck),
- * guardOff: the shield knocked aside (the Stonewarden) }.
+ * guardOff: the shield knocked aside (the Stonewarden), atk: which move the wind-up and the strike are for (each has its
+ * own pose, so a child can tell them apart), stagger: 0..1 (reeling), air: height off the ground (a leap) }.
  */
 
 /** Mossling: a squat moss creature on short legs, under a carved stone helm with a glowing rune and little glowing
@@ -162,11 +163,23 @@ export function makeMossling() {
       torso.position.y = 0.36 + Math.abs(sw) * 0.06;
       torso.rotation.z = sw * 0.06;
       torso.scale.set(1 + breathe, 1 - breathe * 0.5, 1 + breathe);
-      let rS = -0.5, rE = -0.9, lS = -sw * 0.6, lz = 0.15, lean = s.move * 0.15;
-      if (s.wind >= 0) { const k = Math.min(1, s.wind * 1.3); rS = lerp(-0.5, -2.9, k); rE = lerp(-0.9, -0.5, k); lz = 0.15 + k * 0.6; lean = -k * 0.3; }
-      else if (s.strike > 0) { const k = Math.min(1, (1 - s.strike) * 5); rS = lerp(-2.9, 0.6, k); rE = lerp(-0.5, -0.2, k); lean = 0.4 * s.strike; }
-      R.sh.rotation.x = rS; R.el.rotation.x = rE; L.sh.rotation.x = lS; L.sh.rotation.z = lz; L.el.rotation.x = -0.5;
-      torso.rotation.x = lean;
+      let rS = -0.5, rE = -0.9, lS = -sw * 0.6, lz = 0.15, lean = s.move * 0.15, rz = 0, twist = 0, low = 0;
+      const atk = s.atk || 'slam', side = atk === 'swipe' ? 1 : atk === 'swipe2' ? -1 : 0;
+      if (s.wind >= 0) {
+        const k = Math.min(1, s.wind * 1.3);
+        if (side) { rS = lerp(-0.5, -1.3, k); rE = lerp(-0.9, -0.3, k); rz = -k * 1.1 * side; twist = k * 0.75 * side; lz = 0.15 + k * 0.3; } // the club drawn back to the side
+        else if (atk === 'leap') { if (s.air > 0) { rS = -2.6; lS = -2.4; lz = 0.4; lean = -0.2; } else { rS = lerp(-0.5, 0.9, k); lS = lerp(0, 0.9, k); lean = k * 0.45; low = k * 0.14; } } // a crouch, then arms up
+        else { rS = lerp(-0.5, -2.9, k); rE = lerp(-0.9, -0.5, k); lz = 0.15 + k * 0.6; lean = -k * 0.3; } // the club raised overhead
+      } else if (s.strike > 0) {
+        const k = Math.min(1, (1 - s.strike) * 5);
+        if (side) { rS = -1.3; rE = -0.3; rz = lerp(-1.1, 1.0, k) * side; twist = lerp(0.75, -0.7, k) * side; lean = 0.2 * s.strike; }
+        else { rS = lerp(-2.9, 0.6, k); rE = lerp(-0.5, -0.2, k); lean = 0.4 * s.strike; }
+      }
+      // staggered: rocked back, arms flung out
+      const st = s.stagger || 0;
+      if (st > 0) { lean = lerp(lean, -0.45, st); lz = lerp(lz, 1.1, st); rz = lerp(rz, -0.9, st); rS = lerp(rS, -0.9, st); twist *= 1 - st; }
+      R.sh.rotation.x = rS; R.el.rotation.x = rE; R.sh.rotation.z = rz; L.sh.rotation.x = lS; L.sh.rotation.z = lz; L.el.rotation.x = -0.5;
+      torso.rotation.x = lean; torso.rotation.y = twist; torso.position.y -= low;
       head.rotation.y = Math.sin(s.t * 1.3) * 0.15 * (1 - s.move);
       // the strands trail behind a step and swing back after a blow
       strands.forEach((a, i) => { a.rotation.x = Math.sin(s.t * 3 + i * 1.7) * 0.15 + s.move * 0.45 - lean * 0.8; a.rotation.z = Math.sin(s.t * 2.3 + i) * 0.1 + sw * 0.15; });
@@ -234,10 +247,14 @@ export function makeSpitter() {
     glow: [bulbM],
     anim(s) {
       let back = 0, swell = 0, open = 0.35;
-      if (s.wind >= 0) { back = s.wind; swell = s.wind * 0.3; open = 0.35 + s.wind * 0.9; }
+      let sway = 0;
+      if (s.atk === 'lash' && s.wind >= 0) { back = -s.wind * 0.5; sway = s.wind * 0.9; open = 0.35 - s.wind * 0.2; } // bent low and wound to the side
+      else if (s.atk === 'lash' && s.strike > 0) { back = -0.5 * s.strike; sway = lerp(0.9, -0.9, Math.min(1, (1 - s.strike) * 5)) * s.strike; }
+      else if (s.wind >= 0) { back = s.wind; swell = s.wind * (s.atk === 'spray' ? 0.55 : 0.3); open = 0.35 + s.wind * (s.atk === 'spray' ? 1.2 : 0.9); } // pulled back, swelling
       else if (s.strike > 0) { back = -0.8 * s.strike; open = 1.25 * s.strike + 0.35 * (1 - s.strike); }
-      j[1].rotation.x = Math.sin(s.t * 1.4) * 0.08 - back * 0.45; j[1].rotation.z = Math.sin(s.t * 1.1) * 0.08;
-      j[2].rotation.x = Math.sin(s.t * 1.4 + 0.8) * 0.08 - back * 0.35; j[2].rotation.z = Math.sin(s.t * 1.1 + 0.8) * 0.06;
+      back -= (s.stagger || 0) * 0.6;
+      j[1].rotation.x = Math.sin(s.t * 1.4) * 0.08 - back * 0.45; j[1].rotation.z = Math.sin(s.t * 1.1) * 0.08 + sway * 0.6;
+      j[2].rotation.x = Math.sin(s.t * 1.4 + 0.8) * 0.08 - back * 0.35; j[2].rotation.z = Math.sin(s.t * 1.1 + 0.8) * 0.06 + sway * 0.4;
       j[3].rotation.x = -back * 0.2 + back * 0.3;
       head.scale.setScalar(1 + swell + Math.sin(s.t * 2.4) * 0.015);
       throat.scale.setScalar(1 + swell * 1.5 + Math.sin(s.t * 6) * 0.08);
@@ -250,8 +267,8 @@ export function makeSpitter() {
 
 /** Stonewarden: a stone knight in bevelled plate with rivets, a rounded great helm with a glowing visor and a red crest,
  * a red tabard with a tower, a cape, moss on one shoulder and ember cracks in the stone; a kite shield on its left arm
- * that stops bolts from the front, and a maul in its right. Go round it, or knock the shield aside with a burst (Flame
- * Ring) or a wave. About 2.4 tall. */
+ * that stops bolts and quick staff blows from the front, and a maul in its right. Go round it, or knock the shield aside
+ * with a charged heavy blow, a burst (Flame Ring) or a wave. About 2.4 tall. */
 export function makeWarden() {
   const g = new THREE.Group(), body = own(0x6f6a78, { flat: true }), dark = stoneM(0x4f4a58), iron = ironM(), gold = ironM(0x8a7040);
   const cloth = twoSided(0x6a2430, 0.95), clothD = twoSided(0x4a1822, 0.95), leather = toon(0x4a3426);
@@ -351,10 +368,21 @@ export function makeWarden() {
       const off = Math.min(1, (s.guardOff || 0) * 2);
       L.sh.rotation.set(lerp(-0.9, -0.2, off), 0, lerp(0.15, 1.2, off)); L.el.rotation.x = lerp(-1.1, -0.3, off);
       shield.rotation.set(-(L.sh.rotation.x + L.el.rotation.x), -0.15, -L.sh.rotation.z * 0.7); // kept upright, facing out
-      let rS = -0.2 + sw * 0.3, rE = -0.6, twist = 0, lean = 0;
-      if (s.wind >= 0) { const k = Math.min(1, s.wind * 1.15); rS = lerp(-0.2, -3.0, k); rE = lerp(-0.6, -0.3, k); twist = -k * 0.35; lean = -k * 0.15; }
+      let rS = -0.2 + sw * 0.3, rE = -0.6, twist = 0, lean = 0, rz = 0;
+      const atk = s.atk || 'slam';
+      if (atk === 'bash' && (s.wind >= 0 || s.strike > 0)) {
+        // the shield: drawn in and shoved forward
+        const k = s.wind >= 0 ? Math.min(1, s.wind * 1.4) : 0, f = s.wind >= 0 ? 0 : Math.min(1, (1 - s.strike) * 6) * s.strike;
+        L.sh.rotation.x = lerp(-0.9, -0.4, k) - f * 0.9; L.el.rotation.x = lerp(-1.1, -1.6, k) + f * 1.3;
+        shield.rotation.x = -(L.sh.rotation.x + L.el.rotation.x);
+        twist = k * 0.3 - f * 0.25; lean = -k * 0.12 + f * 0.35;
+      } else if (atk === 'sweep' && s.wind >= 0) { const k = Math.min(1, s.wind * 1.2); rS = lerp(-0.2, -1.35, k); rE = lerp(-0.6, -0.2, k); rz = -k * 1.2; twist = k * 0.8; lean = -k * 0.1; } // the maul drawn far back to the side
+      else if (atk === 'sweep' && s.strike > 0) { const k = Math.min(1, (1 - s.strike) * 5); rS = -1.35; rE = -0.2; rz = lerp(-1.2, 0.9, k); twist = lerp(0.8, -0.7, k); lean = 0.15 * s.strike; }
+      else if (s.wind >= 0) { const k = Math.min(1, s.wind * 1.15); rS = lerp(-0.2, -3.0, k); rE = lerp(-0.6, -0.3, k); twist = -k * 0.35; lean = -k * 0.15; } // the maul raised high
       else if (s.strike > 0) { const k = Math.min(1, (1 - s.strike) * 5); rS = lerp(-3.0, 0.3, k); rE = lerp(-0.3, -0.1, k); twist = 0.25 * s.strike; lean = 0.3 * s.strike; }
-      R.sh.rotation.x = rS; R.el.rotation.x = rE;
+      const st = s.stagger || 0;
+      if (st > 0) { lean = lerp(lean, -0.3, st); rS = lerp(rS, 0.2, st); rz = lerp(rz, -0.5, st); twist *= 1 - st; }
+      R.sh.rotation.x = rS; R.el.rotation.x = rE; R.sh.rotation.z = rz;
       torso.rotation.y = twist; torso.rotation.x = lean;
       head.rotation.y = -twist * 0.6;
       cape.rotation.x -= lean * 0.8;
