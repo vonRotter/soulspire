@@ -153,7 +153,7 @@ addStrings({
   },
 });
 
-/** The two gods: their colours (the wizard's outfit), spells and friend. */
+/** The two gods: their colours (the wizard's outfit) and spells (their creatures are in army.js: GOD_ARMY). */
 export const GODS = {
   hearth: {
     name: 'god.hearth', text: 'god.hearth.text', hat: 0xd9583a, band: 0xffc93c, cape: 0x8a2f3a, orb: 0xffb347, css: '#ff8c42',
@@ -161,7 +161,6 @@ export const GODS = {
       { id: 'ember', name: 'sp.ember', kind: 'bolt', mana: 12, cd: 0.32, dmg: 12, speed: 24, r: 0.25, color: 0xffa23a },
       { id: 'ring', name: 'sp.ring', kind: 'ring', mana: 30, cd: 2.6, dmg: 22, radius: 4.2, push: 5, wind: 0.3, color: 0xff6a3a },
     ],
-    friend: { id: 'pup', name: 'sp.pup', hp: 40, speed: 6.5, dmg: 6, rate: 0.8, reach: 1.3, color: 0xff8c42, taunt: 0 },
   },
   tide: {
     name: 'god.tide', text: 'god.tide.text', hat: 0x2f7fb0, band: 0x9ff0ff, cape: 0x1f4f7a, orb: 0x7fe7ff, css: '#4cc9f0',
@@ -169,8 +168,82 @@ export const GODS = {
       { id: 'bubble', name: 'sp.bubble', kind: 'bolt', mana: 12, cd: 0.38, dmg: 9, speed: 16, r: 0.35, slow: 2.2, color: 0x9ff0ff },
       { id: 'wave', name: 'sp.wave', kind: 'wave', mana: 28, cd: 2.6, dmg: 15, radius: 6.5, cone: 0.7, push: 9, wind: 0.25, color: 0x4cc9f0 },
     ],
-    friend: { id: 'shell', name: 'sp.shell', hp: 95, speed: 3.6, dmg: 5, rate: 1.1, reach: 1.5, color: 0x3ddc97, taunt: 7 },
   },
 };
-export const SUMMON_COST = 3;
-export const MAX_FRIENDS = 2;
+
+
+// ---------- the army and Sacrifice (phase 2a) ----------
+addStrings({
+  en: {
+    'god.hint': 'Your god gives you two spells and four kinds of creatures to call to your side.',
+    'god.hearth.text': 'Warm and quick. Ember Bolt flies fast. Flame Ring bursts all around you. Your creatures: Cinderpup, Sparkmoth, Coalbear and Wickling.',
+    'god.tide.text': 'Calm and strong. Bubble Shot slows foes down. Tide Wave pushes them far back. Your creatures: Nipper, Spoutfish, Shellguard and Dewsnail.',
+    'sp.moth': 'Sparkmoth', 'sp.coal': 'Coalbear', 'sp.wick': 'Wickling', 'sp.crab': 'Nipper', 'sp.fish': 'Spoutfish', 'sp.snail': 'Dewsnail',
+    'role.fighter': 'quick fighter', 'role.ranged': 'shoots from afar', 'role.sturdy': 'sturdy, draws foes', 'role.helper': 'helper, heals',
+    'toast.tooMany': 'You can lead {n} creatures at most.', 'toast.noSouls': '{name} needs {n} souls.', 'toast.noManaSummon': '{name} needs {n} magic.',
+    'toast.channelBroken': 'The call was broken!', 'toast.summon': '{name} is here to help!',
+    'order.follow': 'Follow me!', 'order.attack': 'Attack!', 'order.hold': 'Hold here!', 'order.back': 'Fall back!', 'order.noFoe': 'No foe in sight: they stay with you.',
+    'ho.follow': 'Follow', 'ho.attack': 'Attack', 'ho.hold': 'Hold', 'ho.back': 'Fall back', 'hud.wells': 'Mana wells you hold', 'hud.army': 'Your creatures',
+    'tip.summon': 'You have souls to call a creature: tap LT (or R) to choose one, and hold it to call. It costs souls and magic.',
+    'tip.orders': 'Give orders with the D-pad (or G, T, X): up, follow me (twice: fall back); right, attack; left, hold here.',
+    'tip.souls': 'Beaten foes leave souls on the ground: walk over them to take them. Creatures that follow you pick them up too.',
+    'tip.fallen': 'A creature fell. Its souls wait where it fell: pick them up.',
+    'tip.well': 'A mana well! Stand in it and press B (or E) to claim it: your magic comes back faster.',
+    'tip.wellRitual': 'Stay in the well until the light is full. A hit stops the ritual, and foes come: let your creatures fight them.',
+    'tip.altar': '{name} waits at the altar. Bring a creature there and hold the ritual: the creature is given up, {name} is sent away, and a seal on the spire breaks.',
+    'tip.altarRitual': 'The guards are coming! Let your creatures hold them off until the light is full.',
+    'p.well': 'Claim the mana well', 'p.takeWell': 'Take the well from the rival', 'p.wellRitual': 'Claiming the well... stay in it!',
+    'p.altar': 'Send {name} away (the ritual)', 'p.altarNeed': 'Bring one of your creatures to the altar.', 'p.altarRitual': 'The ritual: keep a creature at the altar!',
+    'p.sealedN': 'Sealed: {n} of 3 seals are broken.', 'p.enter': 'Enter the Soulspire',
+    'toast.wellStart': 'The ritual begins. Stay in the well!', 'toast.altarStart': 'The ritual begins. Stay at the altar!', 'toast.ritualHit': 'Hit! The ritual stopped. Press again to go on.',
+    'toast.guards': 'The rival\'s guards are coming!', 'banner.well': 'WELL CLAIMED', 'banner.wellTaken': 'WELL TAKEN', 'banner.banished': 'RIVAL SENT AWAY',
+    'toast.well': 'You hold {n} mana wells: your magic comes back faster.',
+    'toast.seal': '{name} is sent away, and a seal breaks: {n} of 3.', 'toast.sealsAll': 'The last seal breaks! The Soulspire\'s door is open.',
+    'rival.morrow': 'Morrow', 'rival.quill': 'Quill', 'rival.third': 'the third rival',
+    'win.text': 'Morrow goes to the altar behind the ring. Bring a creature there and hold the ritual to send Morrow away and break a seal. The lane by the chapel leads back to the landing: open its gate from this side.',
+    'win2.text': 'Quill goes to her altar behind the reading hall. Bring a creature there and hold the ritual to break her seal. A side door on the north landing leads back towards the landing.',
+    'end.1': 'Little wizard, you did it. The three seals are broken, and the Soulspire is open.',
+    'end.2': 'The rivals have gone home to their own gods. Your creatures will always come when you call.',
+    'end.3': 'Go up, and see what waits at the top. But first, look back at the vale: it is yours to walk.',
+    'end.title': 'The Soulspire is open!', 'end.text': 'You broke all three seals with your creatures at your side. This is the end, for now.',
+    'end.stats': 'Souls collected: {s} · Times faded: {f} · Creatures called: {c}',
+    'c.summon': 'Creature: choose (tap) / call (hold)', 'c.orders': 'Orders: follow (twice: fall back) · attack · hold',
+    'k.summon': 'R', 'k.orders': 'G (twice) · T · X', 'g.summon': 'LT', 'g.orders': 'D-pad up (twice) · right · left',
+  },
+  no: {
+    'god.hint': 'Guden din gir deg to trylleformler og fire slags skapninger du kan kalle til deg.',
+    'god.hearth.text': 'Varm og rask. Glødepil flyr fort. Flammering smeller rundt deg. Skapningene dine: Glødevalp, Gnistmøll, Kullbjørn og Vekeling.',
+    'god.tide.text': 'Rolig og sterk. Bobleskudd gjør fiendene trege. Tidevannsbølge skyver dem langt bort. Skapningene dine: Klypekrabbe, Sprutfisk, Skallvokter og Duggsnegl.',
+    'sp.moth': 'Gnistmøll', 'sp.coal': 'Kullbjørn', 'sp.wick': 'Vekeling', 'sp.crab': 'Klypekrabbe', 'sp.fish': 'Sprutfisk', 'sp.snail': 'Duggsnegl',
+    'role.fighter': 'rask kriger', 'role.ranged': 'skyter på avstand', 'role.sturdy': 'sterk, trekker fiender til seg', 'role.helper': 'hjelper, leger',
+    'toast.tooMany': 'Du kan lede {n} skapninger på det meste.', 'toast.noSouls': '{name} trenger {n} sjeler.', 'toast.noManaSummon': '{name} trenger {n} magi.',
+    'toast.channelBroken': 'Kallet ble brutt!', 'toast.summon': '{name} er her for å hjelpe!',
+    'order.follow': 'Følg meg!', 'order.attack': 'Angrip!', 'order.hold': 'Vent her!', 'order.back': 'Trekk dere tilbake!', 'order.noFoe': 'Ingen fiende i sikte: de blir hos deg.',
+    'ho.follow': 'Følg', 'ho.attack': 'Angrip', 'ho.hold': 'Vent', 'ho.back': 'Tilbake', 'hud.wells': 'Manakilder du holder', 'hud.army': 'Skapningene dine',
+    'tip.summon': 'Du har sjeler nok til å kalle en skapning: trykk LT (eller R) for å velge, og hold for å kalle. Det koster sjeler og magi.',
+    'tip.orders': 'Gi ordre med D-paden (eller G, T, X): opp, følg meg (to ganger: trekk tilbake); høyre, angrip; venstre, vent her.',
+    'tip.souls': 'Fiender du slår, legger igjen sjeler på bakken: gå over dem for å ta dem. Skapninger som følger deg, plukker dem opp også.',
+    'tip.fallen': 'En skapning falt. Sjelene dens venter der den falt: plukk dem opp.',
+    'tip.well': 'En manakilde! Stå i den og trykk B (eller E) for å ta den: magien din kommer fortere tilbake.',
+    'tip.wellRitual': 'Bli stående i kilden til lyset er fullt. Et slag stopper ritualet, og fiender kommer: la skapningene dine slåss med dem.',
+    'tip.altar': '{name} venter ved alteret. Ta med en skapning dit og hold ritualet: skapningen blir gitt bort, {name} blir sendt bort, og et segl på tårnet brister.',
+    'tip.altarRitual': 'Vaktene kommer! La skapningene dine holde dem unna til lyset er fullt.',
+    'p.well': 'Ta manakilden', 'p.takeWell': 'Ta kilden fra rivalen', 'p.wellRitual': 'Tar kilden ... bli stående!',
+    'p.altar': 'Send {name} bort (ritualet)', 'p.altarNeed': 'Ta med en av skapningene dine til alteret.', 'p.altarRitual': 'Ritualet: hold en skapning ved alteret!',
+    'p.sealedN': 'Forseglet: {n} av 3 segl er brutt.', 'p.enter': 'Gå inn i Sjeletårnet',
+    'toast.wellStart': 'Ritualet begynner. Bli stående i kilden!', 'toast.altarStart': 'Ritualet begynner. Bli stående ved alteret!', 'toast.ritualHit': 'Truffet! Ritualet stoppet. Trykk igjen for å fortsette.',
+    'toast.guards': 'Rivalens vakter kommer!', 'banner.well': 'KILDEN ER DIN', 'banner.wellTaken': 'KILDEN ER TATT', 'banner.banished': 'RIVALEN ER SENDT BORT',
+    'toast.well': 'Du holder {n} manakilder: magien din kommer fortere tilbake.',
+    'toast.seal': '{name} er sendt bort, og et segl brister: {n} av 3.', 'toast.sealsAll': 'Det siste seglet brister! Døren til Sjeletårnet er åpen.',
+    'rival.morrow': 'Morrow', 'rival.quill': 'Quill', 'rival.third': 'den tredje rivalen',
+    'win.text': 'Morrow går til alteret bak ringen. Ta med en skapning dit og hold ritualet for å sende Morrow bort og bryte et segl. Smuget ved kapellet fører tilbake til landingsplassen: åpne porten fra denne siden.',
+    'win2.text': 'Quill går til alteret sitt bak lesesalen. Ta med en skapning dit og hold ritualet for å bryte seglet hennes. En sidedør på den nordre avsatsen fører tilbake mot landingsplassen.',
+    'end.1': 'Lille trollmann, du klarte det. De tre seglene er brutt, og Sjeletårnet er åpent.',
+    'end.2': 'Rivalene har dratt hjem til sine egne guder. Skapningene dine kommer alltid når du kaller.',
+    'end.3': 'Gå opp og se hva som venter på toppen. Men først: se tilbake på dalen. Den er din å vandre i.',
+    'end.title': 'Sjeletårnet er åpent!', 'end.text': 'Du brøt alle tre seglene med skapningene dine ved din side. Dette er slutten, for nå.',
+    'end.stats': 'Sjeler samlet: {s} · Ganger bleknet: {f} · Skapninger kalt: {c}',
+    'c.summon': 'Skapning: velg (trykk) / kall (hold)', 'c.orders': 'Ordre: følg (to ganger: tilbake) · angrip · vent',
+    'k.summon': 'R', 'k.orders': 'G (to ganger) · T · X', 'g.summon': 'LT', 'g.orders': 'D-pad opp (to ganger) · høyre · venstre',
+  },
+});

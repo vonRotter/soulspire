@@ -1,4 +1,5 @@
 import { t } from '../core/i18n.js';
+import { CREATURES, costOf } from './army.js';
 
 // The screen around the game: bars, souls, flasks, the two spells and the friend, prompts, tips, the boss bar, a
 // lock-on marker, the dialog box, and the menus (title, god choice, pause, controls, fade, win). Menus are lists of
@@ -22,6 +23,8 @@ export class Hud {
     this.st = this.bar(tl, 'st');
     this.info = el('div', 'info', tl);
     this.slots = el('div', 'slots', this.root);
+    this.armyEl = el('div', 'army', this.root); // the creatures (each a dot with its health) and the order
+    this.ritualEl = el('div', 'ritual', this.root, '<i></i>'); // a ritual's progress (a well, an altar)
     this.prompt = el('div', 'prompt', this.root);
     this.toastEl = el('div', 'toast', this.root);
     this.tipEl = el('div', 'tip', this.root);
@@ -63,7 +66,8 @@ export class Hud {
     this.mp.style.width = `${P.mana}%`;
     this.st.style.width = `${P.stam}%`;
     const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(Math.max(0, g.maxFlasks - P.flasks));
-    const info = `<span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span><span class="souls"><em>◈</em> ${g.save.souls}</span>`;
+    const wells = g.wellsHeld?.() || 0;
+    const info = `<span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span>${wells ? `<span class="wells" title="${esc(t('hud.wells'))}">◉ ${wells}</span>` : ''}<span class="souls"><em>◈</em> ${g.save.souls}</span>`;
     if (this.infoHtml !== info) { this.info.innerHTML = info; this.infoHtml = info; }
     const god = g.god;
     if (god) {
@@ -72,9 +76,20 @@ export class Hud {
         const low = P.mana < s.mana ? ' low' : '';
         const pad = g.input.usedPad;
         return `<div class="slot${low}"><b>${pad ? ['X', 'Y'][i] : i + 1}</b><span>${esc(t(s.name))} <em>${s.mana}</em></span><i style="height:${Math.round(cd * 100)}%"></i></div>`;
-      }).join('') + `<div class="slot friend${g.save.souls < 3 ? ' low' : ''}"><b>${g.input.usedPad ? 'LT' : 'R'}</b><span>${esc(t(god.friend.name))} ◈3</span></div>`;
+      }).join('') + (() => {
+        // the creature the button calls: its name and price (dim if you cannot pay; the channel fills it)
+        const k = g.pickKind(), c = costOf(k), ok = !g.summonBlock(k), ch = P.channel ? P.channel.t / P.channel.dur : 0;
+        return `<div class="slot friend${ok ? '' : ' low'}" style="--c:#${CREATURES[k].color.toString(16).padStart(6, '0')}"><b>${g.input.usedPad ? 'LT' : 'R'}</b><span>◂ ${esc(t(CREATURES[k].name))} ▸ <em>◈${c.souls} ✦${c.mana}</em></span><i class="ch" style="width:${Math.round(ch * 100)}%"></i></div>`;
+      })();
       if (this.slotsHtml !== html) { this.slots.innerHTML = html; this.slotsHtml = html; }
+      // the army: the order, then a dot per creature with its health under it
+      const A = g.friends || [], o = g.save.order || 'follow';
+      const ah = A.length ? `<span class="order" title="${esc(t('hud.army'))}">${{ follow: '▲', attack: '▶', hold: '◀', back: '▲▲' }[o]} ${esc(t('ho.' + o))}</span>` + A.map((c) => `<span class="cr" style="--c:#${c.d.color.toString(16).padStart(6, '0')}" title="${esc(t(c.d.name))}"><i style="width:${Math.round(Math.max(0, c.hp / c.max) * 100)}%"></i></span>`).join('') + `<span class="n">${A.length}/${g.armyCap()}</span>` : '';
+      if (this.armyHtml !== ah) { this.armyEl.innerHTML = ah; this.armyHtml = ah; this.armyEl.classList.toggle('on', !!ah); }
     }
+    const rk = g.ritualK?.();
+    this.ritualEl.classList.toggle('on', rk !== null && rk !== undefined);
+    if (rk !== null && rk !== undefined) this.ritualEl.firstChild.style.width = `${Math.round(rk * 100)}%`;
     this.toastT -= dt;
     this.toastEl.classList.toggle('on', this.toastT > 0);
     this.tipT -= dt;
@@ -151,6 +166,6 @@ export class Hud {
 }
 
 export function controlsHtml() {
-  const rows = ['move', 'look', 'light', 'heavy', 'block', 'dodge', 'lock', 'cast1', 'cast2', 'flask', 'use', 'summon', 'pause'];
+  const rows = ['move', 'look', 'light', 'heavy', 'block', 'dodge', 'lock', 'cast1', 'cast2', 'flask', 'use', 'summon', 'orders', 'pause'];
   return `<table class="controls"><tr><th></th><th>⌨ 🖱</th><th>🎮</th></tr>${rows.map((r) => `<tr><td>${esc(t('c.' + r))}</td><td>${esc(t('k.' + r))}</td><td>${esc(t('g.' + r))}</td></tr>`).join('')}</table>`;
 }

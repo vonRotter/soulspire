@@ -19,7 +19,7 @@ await page.keyboard.press('Enter');
 await until0(() => game.state === 'play');
 const tide = await page.evaluate(() => ({ state: game.state, god: game.save.god, slots: document.querySelector('.slots').textContent }));
 check(tide.state === 'play' && tide.god === 'tide', 'the second card picks the Tide Bell');
-check(/Bubble Shot/.test(tide.slots) && /Tide Wave/.test(tide.slots) && /Shellguard/.test(tide.slots), 'the slots show the Tide Bell spells and friend');
+check(/Bubble Shot/.test(tide.slots) && /Tide Wave/.test(tide.slots) && /Nipper/.test(tide.slots), 'the slots show the Tide Bell spells and the creature the summon button calls');
 
 // moving with the keyboard
 const z0 = await page.evaluate(() => game.player.z);
@@ -41,21 +41,22 @@ await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => request
 await page.keyboard.press('Escape');
 check(await until(() => game.state === 'play'), 'Esc again resumes');
 
-// summoning costs souls, at most two friends
+// calling a creature costs souls and mana (the details: tests/army.mjs)
 const sum = await page.evaluate(() => {
-  game.save.souls = 7;
-  game.summon(); const a = game.friends.length, s1 = game.save.souls;
-  game.summon(); game.summon();
-  return { a, s1, n: game.friends.length, s: game.save.souls };
+  game.save.souls = 7; game.player.mana = 100;
+  game.summon(); const a = game.friends.length, s1 = game.save.souls, m1 = Math.round(game.player.mana);
+  game.summon(); game.summon(); game.summon();
+  return { a, s1, m1, n: game.friends.length, s: game.save.souls, kind: game.friends[0]?.kind };
 });
-check(sum.a === 1 && sum.s1 === 4 && sum.n === 2 && sum.s === 1, `a friend costs 3 souls, two at most (${JSON.stringify(sum)})`);
+check(sum.a === 1 && sum.kind === 'crab' && sum.s1 === 5 && sum.m1 === 80 && sum.n === 3 && sum.s === 1, `a Nipper costs 2 souls and 20 magic; with 7 souls, three (${JSON.stringify(sum)})`);
 
 // fading: the souls stay where you fell; walk back to them to get them back
 const fade = await page.evaluate(() => {
   const P = game.player;
   P.x = 0; P.z = -30; P.inv = 0; game.save.souls = 5;
+  const army = game.friends.length * 2; // (three Nippers, 2 souls each: their souls wait in the pile too)
   game.hurtPlayer(500);
-  const s = { state: game.state, pile: game.save.pile && game.save.pile.n, souls: game.save.souls };
+  const s = { state: game.state, pile: game.save.pile && game.save.pile.n - army, souls: game.save.souls, army };
   game.simulate(3.2);
   s.after = game.state; s.hp = P.hp; s.at = [Math.round(P.x), Math.round(P.z)];
   s.friends = game.friends.length;
@@ -63,11 +64,11 @@ const fade = await page.evaluate(() => {
   s.home = home.id; s.fromHome = +Math.hypot(P.x - home.x, P.z - home.z).toFixed(1);
   P.x = game.save.pile.x; P.z = game.save.pile.z; P.inv = 2;
   game.simulate(0.2);
-  s.back = game.save.souls; s.pileLeft = game.save.pile;
+  s.back = game.save.souls - army; s.pileLeft = game.save.pile;
   return s;
 });
-check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0, 'fading leaves the souls behind');
-check(fade.after === 'play' && fade.hp === 100 && fade.home === 'landing' && fade.fromHome < 4 && fade.friends === 0, `back at the hub's shrine, whole, friends gone (${JSON.stringify(fade)})`);
+check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0 && fade.army === 6, 'fading leaves the souls behind (with the army\'s)');
+check(fade.after === 'play' && fade.hp === 100 && fade.home === 'landing' && fade.fromHome < 4 && fade.friends === 0, `back at the hub's shrine, whole, the army gone (${JSON.stringify(fade)})`);
 check(fade.back === 5 && !fade.pileLeft, 'walking into the pile gets the souls back');
 
 // Gentle mode: off by default; on, blows are softer, wind-ups slower, one more flask, and souls stay on fading
@@ -229,7 +230,7 @@ const lib = await page.evaluate(async () => {
   const [gx, gz] = L.libXZ(0, -127);
   P.x = gx; P.z = gz; game.world.collide(P, 0.4); out.free = Math.hypot(P.x - gx, P.z - gz) < 0.01;
   const camp = L.CAMPS.filter((c) => c.region === 'library').flatMap((c) => c.foes).filter((f) => f.kind === 'wisp').length;
-  out.foes = game.foes.filter((f) => f.kind === 'wisp').length; out.camp = camp;
+  out.foes = game.foes.filter((f) => f.kind === 'wisp' && !f.guard).length; out.camp = camp;
   // the same walk on stone and in the water
   const walk = ([x, z]) => { P.x = x; P.z = z; P.face = Math.PI; game.camYaw = 0; P.inv = 9; P.stun = 0; game.hitStop = 0; I.fake = { held: new Set(), move: { x: 0, y: 1 } }; for (let i = 0; i < 15; i++) game.step(1 / 30); I.fake = null; return z - P.z; };
   for (const f of game.foes) f.alive = false;

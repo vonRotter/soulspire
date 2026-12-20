@@ -7,11 +7,14 @@ const KEYS = {
   camLeft: ['KeyQ'], camRight: ['KeyZ'],
   light: ['KeyJ'], heavy: ['KeyF', 'KeyK'], block: ['KeyL'],
   dodge: ['Space'], flask: ['KeyH', 'KeyC'], cast1: ['Digit1', 'KeyU'], cast2: ['Digit2', 'KeyI'], summon: ['KeyR'],
+  orderFollow: ['KeyG'], orderAttack: ['KeyT'], orderHold: ['KeyX'],
   lock: ['Tab'], use: ['KeyE'], pause: ['Escape', 'KeyP'], confirm: ['Enter', 'Space'], back: ['Escape', 'Backspace'],
 };
 // standard gamepad buttons: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 9 Start, 11 R3, 12-15 the D-pad.
-// The D-pad's up, left and right are kept free for the army's orders (later); down is the flask.
+// The D-pad's up, left and right give the army's orders (follow; twice or held: fall back / hold / attack); down is
+// the flask.
 const PAD = { light: [5], heavy: [7], block: [4], cast1: [2], cast2: [3], dodge: [0], lock: [11], flask: [13], use: [1], summon: [6],
+  orderFollow: [12], orderHold: [14], orderAttack: [15],
   pause: [9], confirm: [0], back: [1], navUp: [12], navDown: [13], navLeft: [14], navRight: [15] };
 const NAMES = [...new Set([...Object.keys(KEYS), ...Object.keys(PAD)])];
 // the mouse: left light attack, right block (hold), middle lock on

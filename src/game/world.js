@@ -390,11 +390,24 @@ export class World {
       const z = SPIRE.door.z + 0.2, y = SPIRE.base;
       const arch = archway(3.4, 4.2, 1.6, { pier: 1.0, rand: r, color: 0x5a5466 });
       this.put(arch, SPIRE.door.x, z, 0, y);
+      // two leaves on hinges at the arch's sides: they swing in when the three seals are broken (setSpireOpen)
       const doors = new THREE.Group();
-      doors.add(mesh(AG.box(3.4, 5.6, 0.3), toon(0x2a2430, { flat: true }), 0, 2.8, 0));
-      for (const sx of [-1, 1]) for (const yy of [1.2, 3.0, 4.6]) doors.add(mesh(AG.box(1.5, 0.14, 0.1), toon(IRON, { metal: 0.6, rough: 0.5 }), sx * 0.85, yy, 0.18));
-      doors.add(mesh(AG.box(0.08, 5.4, 0.12), toon(0x15121a), 0, 2.7, 0.17, false));
-      this.put(doors, SPIRE.door.x, z - 0.1, 0, y);
+      this.spireLeaves = [-1, 1].map((sx) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(sx * 1.7, 0, 0);
+        pivot.add(mesh(AG.box(1.7, 5.6, 0.3), toon(0x2a2430, { flat: true }), -sx * 0.85, 2.8, 0));
+        for (const yy of [1.2, 3.0, 4.6]) pivot.add(mesh(AG.box(1.5, 0.14, 0.1), toon(IRON, { metal: 0.6, rough: 0.5 }), -sx * 0.85, yy, 0.18));
+        pivot.add(mesh(AG.box(0.04, 5.4, 0.12), toon(0x15121a), -sx * 1.68, 2.7, 0.17, false));
+        doors.add(pivot);
+        return pivot;
+      });
+      // the light inside, seen when the doors open
+      this.spireGlow = mesh(AG.box(3.2, 5.4, 0.1), toon(0xfff0c0, { emissive: 0xffe0a0, glow: 2.6 }), 0, 2.7, -1.3, false);
+      this.spireGlow.visible = false;
+      doors.add(this.spireGlow);
+      doors.position.set(SPIRE.door.x, y, z - 0.1);
+      this.addLive(doors, SPIRE.door.x, z, 4);
+      this.spireDoorK = 0; this.spireOpen = false;
       // the seals: one per rival, dim until the rival's altar is undone (phase 2)
       this.seals = {};
       SPIRE.seals.forEach((id, i) => {
@@ -885,7 +898,7 @@ export class World {
       g.position.set(w.x, heightAt(w.x, w.z), w.z);
       this.addLive(g, w.x, w.z, 2);
       this.block(w.x, w.z, 0.5);
-      return { ...w, g };
+      return { ...w, g, glow };
     });
     this.altars = ALTARS.map((a) => {
       const g = new THREE.Group(), col = RIVAL_COLORS[a.rival];
@@ -1040,6 +1053,14 @@ export class World {
     if (!s) return;
     s.taken = taken; s.glowMesh.visible = !taken; s.pool.visible = !taken;
   }
+
+  /** The spire's doors: open (they swing in, light behind them) once all three seals are broken; instant on loading. */
+  setSpireOpen(open, instant = false) {
+    this.spireOpen = open;
+    this.spireGlow.visible = open;
+    if (instant) { this.spireDoorK = open ? 1 : 0; this.poseSpireDoor(); }
+  }
+  poseSpireDoor() { const k = this.spireDoorK, e = k * k * (3 - 2 * k); this.spireLeaves.forEach((p, i) => { p.rotation.y = (i ? -1 : 1) * e * 1.45; }); }
 
   /** Light a seal on the spire's door (phase 2: when a rival's altar is undone). */
   setSeal(id, open) {
@@ -1301,6 +1322,8 @@ export class World {
     }
     for (const s of this.secrets) if (!s.taken && shown(s.g)) { s.glowMesh.position.y = (s.kind === 'cache' ? 0.98 : 0.96) + Math.sin(t * 2 + s.x) * 0.04; s.pool.material.opacity = 0.3 + Math.sin(t * 3 + s.z) * 0.06; }
     for (const a of this.anim) a(dt, t);
+    const dk = this.spireOpen ? 1 : 0;
+    if (this.spireDoorK !== dk) { this.spireDoorK += Math.sign(dk - this.spireDoorK) * Math.min(Math.abs(dk - this.spireDoorK), dt * 0.35); this.poseSpireDoor(); }
     const sp = this.spire.userData;
     sp.ring.rotation.z += dt * 0.15;
     sp.orb.position.y = sp.top + Math.sin(t * 0.6) * 0.8;

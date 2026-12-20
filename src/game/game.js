@@ -9,8 +9,10 @@ import { World, heightAt, SHRINES, shrineSeat } from './world.js';
 import { LibraryMixin } from './library.js';
 import { CAMPS, SPIRE } from './layout.js';
 import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
-import { GODS, SUMMON_COST, MAX_FRIENDS } from './strings.js';
-import { makePup, makeShell, makeSoul, makeSoulPile } from './models.js';
+import { GODS } from './strings.js';
+import { makeSoulPile } from './models.js';
+import { ArmyMixin, costOf } from './army.js';
+import { SacrificeMixin, wellStart } from './sacrifice.js';
 import { CombatMixin, PLAYER, MAGIC, STAM, GENTLE, turnTo } from './combat.js';
 import { FoesMixin } from './foes.js';
 import { BossMixin } from './bosses.js';
@@ -28,8 +30,11 @@ import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 const SAVE_KEY = 'soulspire.v1';
 // the foes stand in camps (layout.js): a few that belong together in a spot that suits them, in every region (face:
 // optional, which way one stands guard; else at random)
-const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false,
-  world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0 });
+// (the army and Sacrifice, phase 2a: army (the kinds you lead), pick (the kind the button calls), order, wells (who
+// holds each: 'me' or a rival), altars (each rival: 'yielded' or 'banished'), seals, loose (souls on the ground), called)
+export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false,
+  world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0,
+  army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false });
 
 export class Game {
   constructor(root) {
@@ -69,6 +74,7 @@ export class Game {
     this.setGfx(this.gfx);
     this.shake = 0; this.hitStop = 0; this.frameTimes = [];
     this.stats = { blocks: 0, parries: 0, ripostes: 0, backstabs: 0, guardBreaks: 0 }; // (tests and curious grown-ups)
+    this.armyStats = { summoned: 0, fallen: 0, given: 0, fetched: 0, blows: 0, taken: 0, healed: 0, broken: 0, orders: {} }; // (the same)
     this.tips = [];
     this.fx = new Fx(this.scene);
     this.input = new Input(this.renderer.domElement);
@@ -87,6 +93,7 @@ export class Game {
     this.time = 0;
     this.makeBoss();
     this.makeQuill();
+    this.buildAltarBeams();
     this.spawnFoes();
     this.placeAtShrine();
     addEventListener('resize', () => this.resize());
@@ -113,7 +120,10 @@ export class Game {
     try { s = JSON.parse(localStorage.getItem(profileKey(SAVE_KEY))); } catch { /* none */ }
     return s ? migrateSave({ ...freshSave(), world: 0, ...s }) : freshSave();
   }
-  store() { try { localStorage.setItem(profileKey(SAVE_KEY), JSON.stringify({ ...this.save, voice: this.voice })); } catch { /* storage unavailable */ } }
+  store() {
+    if (this.souls) this.save.loose = this.looseSouls();
+    try { localStorage.setItem(profileKey(SAVE_KEY), JSON.stringify({ ...this.save, voice: this.voice })); } catch { /* storage unavailable */ }
+  }
   get god() { return this.save.god ? GODS[this.save.god] : null; }
 
   // ---------- menus ----------
@@ -240,8 +250,13 @@ export class Game {
     for (const s of SHRINES) this.world.setShrineLit(s.id, !!this.save.lit[s.id] || s.id === 'landing');
     this.save.lit.landing = true;
     this.applyPlaces();
+    this.applyWells();
+    this.applySeals();
+    this.endCam = false;
     this.resetVale();
     this.placeAtShrine();
+    this.loadArmy();
+    this.loadSouls();
     this.state = 'play';
     this.input.setMouseLook(true);
     drone('vale');
@@ -277,13 +292,16 @@ export class Game {
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
     this.foes = CAMPS.flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
+    this.foes.push(...this.wellGuards()); // (the small guards of the wells a rival holds)
   }
 
-  /** The vale wakes again: foes back home and whole, the duel reset (shrine rest, coming back after fading). */
+  /** The vale wakes again: foes back home and whole, the duel reset (shrine rest, coming back after fading). The army
+   * stays with you (it is placed beside you by the caller). */
   resetVale() {
     this.spawnFoes();
-    for (const f of this.friends) this.scene.remove(f.obj);
-    this.friends = [];
+    this.stirred = new Set();
+    if (this.player.ritual) this.stopRitual('moved');
+    this.player.channel = null;
     for (const s of this.shots) this.scene.remove(s.obj);
     this.shots = [];
     this.fx.clear();
@@ -294,6 +312,7 @@ export class Game {
     this.world.setNorthGate(this.save.beaten, true);
     this.resetQuill();
     this.resetRival(this.quill);
+    this.placeRivals();
     this.hud.setBoss(null);
     this.player.lock = null;
     this.drawPile();
@@ -336,9 +355,10 @@ export class Game {
     const Q = this.quill, qLock = Q.state === 'duel' && this.rivalCombat(Q, dt), qFace = Q.face;
     this.updateQuill(dt);
     if (qLock && Q.state === 'duel') { Q.face = qFace; Q.obj.rotation.y = qFace; }
-    this.updateFriends(dt);
+    this.updateArmy(dt);
     this.updateShots(dt);
     this.updateSouls(dt);
+    this.updateSites(dt);
     this.world.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -367,107 +387,8 @@ export class Game {
     return { f, r: { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) } };
   }
 
-  summon() {
-    const g = this.god;
-    if (this.friends.length >= MAX_FRIENDS) { this.hud.toast(t('toast.tooMany')); return; }
-    if (this.save.souls < SUMMON_COST) { this.hud.toast(t('toast.noSouls', { n: SUMMON_COST })); return; }
-    this.save.souls -= SUMMON_COST;
-    const P = this.player, d = g.friend;
-    const x = P.x + Math.cos(P.face) * 1.4, z = P.z - Math.sin(P.face) * 1.4;
-    const obj = d.id === 'pup' ? makePup() : makeShell();
-    obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    obj.position.set(x, heightAt(x, z), z);
-    this.scene.add(obj);
-    this.friends.push({ d, obj, x, z, hp: d.hp, max: d.hp, face: P.face, t: 0, target: null, cool: 0, def: { r: d.id === 'pup' ? 0.4 : 0.7 }, alive: true, friend: true });
-    this.fx.poof(x, heightAt(x, z) + 0.6, z, d.color, 16, 0.12, 3);
-    sfx('summon');
-    this.hud.toast(t('toast.summon', { name: t(d.name) }));
-    this.store();
-  }
-
-  releaseSoul(x, z, n) {
-    for (let i = 0; i < n; i++) {
-      const obj = makeSoul();
-      obj.position.set(x + (Math.random() - 0.5) * n * 0.3, heightAt(x, z) + 1, z + (Math.random() - 0.5) * n * 0.3);
-      this.scene.add(obj);
-      this.souls.push({ obj, t: 0 });
-    }
-  }
-
-  updateSouls(dt) {
-    const P = this.player;
-    for (let i = this.souls.length - 1; i >= 0; i--) {
-      const s = this.souls[i];
-      s.t += dt;
-      const o = s.obj.position;
-      if (s.t < 0.5) o.y += dt * 1.2;
-      else {
-        const tx = P.x - o.x, ty = P.y + 1 - o.y, tz = P.z - o.z, d = Math.hypot(tx, ty, tz);
-        const v = Math.min(d, (6 + s.t * 10) * dt);
-        o.x += (tx / (d || 1)) * v; o.y += (ty / (d || 1)) * v; o.z += (tz / (d || 1)) * v;
-        if (d < 0.5) {
-          this.scene.remove(s.obj); this.souls.splice(i, 1);
-          this.save.souls++; this.save.collected++;
-          sfx('soul');
-          if (this.save.souls >= SUMMON_COST && this.friends.length === 0) this.tipOnce('summon', t('tip.summon', { name: t(this.god.friend.name) }));
-        }
-      }
-    }
-    // the souls left where you faded: walk into them to get them back
-    const p = this.save.pile;
-    if (p && Math.hypot(P.x - p.x, P.z - p.z) < 1.6) {
-      this.save.souls += p.n;
-      this.hud.toast(t('toast.gotSouls', { n: p.n }));
-      sfx('soul');
-      this.save.pile = null;
-      this.drawPile();
-      this.store();
-    }
-    if (this.pileObj) this.pileObj.rotation.y += dt;
-  }
-
   /** Wind-ups (foes' and the rival's) last this much longer in Gentle mode. */
   get windK() { return this.gentle ? GENTLE.wind : 1; }
-
-  hurtFriend(f, dmg) {
-    f.hp -= dmg;
-    if (f.hp <= 0) {
-      f.alive = false;
-      this.scene.remove(f.obj);
-      this.fx.poof(f.x, heightAt(f.x, f.z) + 0.5, f.z, f.d.color, 12, 0.1, 2.5);
-      this.friends = this.friends.filter((q) => q !== f);
-    }
-  }
-
-  // ---------- friends ----------
-
-  updateFriends(dt) {
-    const P = this.player;
-    for (const f of this.friends) {
-      const D = f.d;
-      f.cool -= dt; f.t += dt;
-      // the nearest foe within reach of the player (the boss too)
-      let tg = null, bd = 12;
-      for (const e of this.targets()) { const d = Math.hypot(e.x - f.x, e.z - f.z); if (d < bd && Math.hypot(e.x - P.x, e.z - P.z) < 16) { bd = d; tg = e; } }
-      let gx, gz, near;
-      if (tg) { gx = tg.x; gz = tg.z; near = D.reach + tg.def.r; } else { gx = P.x + Math.sin(P.face + 2.3) * 1.8; gz = P.z + Math.cos(P.face + 2.3) * 1.8; near = 0.4; }
-      const dx = gx - f.x, dz = gz - f.z, d = Math.hypot(dx, dz);
-      if (d > near) { const sp = D.speed * (tg ? 1 : Math.min(1, d / 2)); f.x += (dx / d) * sp * dt; f.z += (dz / d) * sp * dt; f.face = turnTo(f.face, Math.atan2(dx, dz), dt * 8); }
-      else if (tg && f.cool <= 0) {
-        f.cool = D.rate; f.strike = 1;
-        this.hurt(tg, D.dmg, { x: (dx / (d || 1)) * 1.5, z: (dz / (d || 1)) * 1.5 }, false, { poise: D.id === 'shell' ? 7 : 5 });
-        this.fx.poof(tg.x, heightAt(tg.x, tg.z) + 0.6, tg.z, D.color, 5, 0.08, 1.5);
-      }
-      if (Math.hypot(P.x - f.x, P.z - f.z) > 22) { f.x = P.x + 1; f.z = P.z + 1; } // left behind: catches up
-      this.world.collide(f, f.def.r);
-      f.obj.position.set(f.x, heightAt(f.x, f.z) + (D.id === 'pup' ? Math.abs(Math.sin(f.t * 10)) * 0.12 : 0), f.z);
-      f.obj.rotation.y = f.face;
-      f.strike = Math.max(0, (f.strike || 0) - dt * 3);
-      const fm = Math.min(1, Math.hypot(f.x - (f.px ?? f.x), f.z - (f.pz ?? f.z)) / (dt * D.speed || 1));
-      f.move = (f.move || 0) + (fm - (f.move || 0)) * Math.min(1, dt * 8); f.px = f.x; f.pz = f.z;
-      f.obj.userData.anim?.({ t: f.t, move: f.move, wind: -1, strike: f.strike });
-    }
-  }
 
   // ---------- shrines, souls, fading ----------
 
@@ -478,21 +399,23 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return this.nearPlace(); // a shortcut's lever (tree, ladder), a secret
+    return this.nearPlace() || this.nearSite(); // a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
   }
 
   checkPlaces() {
     const n = this.nearUse();
+    const R = this.player.ritual;
     if (this.player.rest) this.hud.setPrompt(t('p.resting'), false);
+    else if (R) this.hud.setPrompt(t(R.kind === 'well' ? 'p.wellRitual' : (this.altarCreature(R.site) ? 'p.altarRitual' : 'p.altarNeed')), false);
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
-    else this.hud.setPrompt(this.placeHint(), false); // a closed shortcut from the hub's side, the sealed door
+    else this.hud.setPrompt(this.siteHint() || this.placeHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
     if (!this.save.tips.attack && this.foes.some((e) => e.alive && Math.hypot(e.x - P.x, e.z - P.z) < 16)) { this.tipOnce('attack', t('tip.attack')); this.tipOnce('lock', t('tip.lock')); }
     if (!this.save.tips.backstab && this.foes.some((e) => e.alive && e.state === 'idle' && Math.hypot(e.x - P.x, e.z - P.z) < 9 && (P.x - e.x) * Math.sin(e.face) + (P.z - e.z) * Math.cos(e.face) < 0)) this.tipOnce('backstab', t('tip.backstab'));
     // a riposte or a backstab is open: say so where the shrine prompt goes
-    if (!n && !this.player.rest) { const c = this.findCrit(); if (c) this.hud.setPrompt(t(c.kind === 'riposte' ? 'p.riposte' : 'p.backstab'), this.input.usedPad ? 'RB' : '🖱'); }
+    if (!n && !this.player.rest && !R) { const c = this.findCrit(); if (c) this.hud.setPrompt(t(c.kind === 'riposte' ? 'p.riposte' : 'p.backstab'), this.input.usedPad ? 'RB' : '🖱'); }
     // the lock-on marker over the locked foe
     if (P.lock) {
       const v = new THREE.Vector3(P.lock.x, heightAt(P.lock.x, P.lock.z) + (P.lock.boss ? 2.6 : 1.6), P.lock.z).project(this.camera);
@@ -528,6 +451,7 @@ export class Game {
     sfx('shrine');
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.4, s.z, 0xffd27a, 18, 0.1, 2.5);
     this.resetVale();
+    this.armyHome(); // (the creatures rest too: whole again, beside you)
     this.save.rested = (this.save.rested || 0) + 1;
     this.hud.toast(t('toast.rested'), 5);
     if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(t('toast.rested')); }
@@ -550,10 +474,17 @@ export class Game {
     this.fadeT = 2.6;
     this.save.faded++;
     if (!this.gentle) {
+      // the army fades with you: its souls (what it cost) wait in the pile with yours
+      const army = this.friends.reduce((n, c) => n + costOf(c.kind).souls, 0);
+      for (const c of [...this.friends]) { this.fx.poof(c.x, heightAt(c.x, c.z) + 0.5, c.z, c.d.color, 10, 0.1, 2); this.scene.remove(c.obj); }
+      this.friends = []; this.save.army = [];
       if (this.save.pile) this.hud.toast(t('toast.lostSouls'), 3);
-      this.save.pile = this.save.souls > 0 ? { x: P.x, z: P.z, n: this.save.souls } : null;
+      const n = this.save.souls + army;
+      this.save.pile = n > 0 ? { x: P.x, z: P.z, n } : null;
       this.save.souls = 0;
     }
+    if (P.ritual) this.stopRitual('moved');
+    P.channel = null;
     sfx('fade');
     this.input.setMouseLook(false);
     this.hud.menu({ cls: 'fade', text: t(this.gentle ? 'fade.gentle' : 'fade.text'), items: [] });
@@ -570,6 +501,7 @@ export class Game {
     this.standUp(true);
     this.resetVale();
     this.placeAtShrine();
+    this.armyHome(); // (Gentle: your creatures come back with you)
     drone('vale');
     this.state = 'play';
     this.input.setMouseLook(true);
@@ -584,6 +516,7 @@ export class Game {
       const want = Math.atan2(-(P.lock.x - P.x), -(P.lock.z - P.z));
       this.camYaw = turnTo(this.camYaw, want, dt * 5);
     }
+    if (this.endCam) { this.endCamera(dt); return; }
     if (this.state === 'title' || this.state === 'god') {
       // the title: a slow look across the vale up at the spire
       this.camYaw = 0.15 * Math.sin(this.time * 0.1);
@@ -666,4 +599,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin);

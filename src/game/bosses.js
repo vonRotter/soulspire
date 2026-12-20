@@ -14,6 +14,8 @@ import { PLAYER, turnTo } from './combat.js';
 // Morrow also raises his staff to guard against quick blows up close: a heavy blow breaks his guard.
 
 export const BOSS = { hp: 620, speed: 3.8, r: 0.6 };
+/** Morrow's burst all round him when creatures crowd him (red: not parried, not blocked; step out). */
+export const NOVA = { r: 4.5, wind: 0.95, dmg: 18, army: 24 };
 const GOLD = 0xffc23a, RED = 0xff4a38;
 /**
  * The rivals' close moves (as the foes': wind, parry, dmg, reach, arc, lunge, ring, push, weight, knock, quake, rest;
@@ -59,6 +61,7 @@ export const BossMixin = {
     if (B.state === 'wait' && inArena(P.x, P.z) && Math.hypot(P.x - ARENA.x, P.z - ARENA.z) < ARENA.r - 2) {
       B.state = 'intro';
       this.world.setGate(true);
+      this.rivalDuelStart?.(B, 'morrow'); // (your creatures come in with you; with an army, Morrow is tougher and brings help)
       this.world.setDuel(true);
       sfx('gate');
       drone('duel');
@@ -87,9 +90,23 @@ export const BossMixin = {
         if (B.recent > 55) { B.recent = 0; this.blink(); }
         else if (B.cool <= 0) {
           const r = Math.random(), p2 = B.phase === 2;
-          const pick = r < (p2 ? 0.4 : 0.45) ? 'volley' : r < (p2 ? 0.7 : 0.75) ? 'slam' : 'charge';
-          B.mode = pick; B.wind = B.t = (pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : 0.85) * this.windK;
+          // creatures crowding him: a burst all round (a red circle round his feet: get out of it, and call them back)
+          const crowd = this.armyNear?.(B.x, B.z, NOVA.r + 1).length || 0;
+          const pick = crowd >= 2 && Math.random() < 0.6 ? 'nova' : r < (p2 ? 0.4 : 0.45) ? 'volley' : r < (p2 ? 0.7 : 0.75) ? 'slam' : 'charge';
+          B.mode = pick; B.wind = B.t = (pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : pick === 'nova' ? NOVA.wind : 0.85) * this.windK;
           sfx('warn');
+          if (pick === 'nova') {
+            const x = B.x, z = B.z;
+            this.bossGlow.material.color.setHex(0xff8070);
+            this.fx.warn(x, heightAt(x, z), z, NOVA.r, B.wind, () => {
+              if (this.state !== 'play' || B.state !== 'duel') return;
+              this.fx.ring(x, heightAt(x, z), z, NOVA.r + 0.3, 0x9cffb0, 0.4); sfx('boom'); this.shake = Math.max(this.shake, 0.2);
+              const P2 = this.player, ex = P2.x - x, ez = P2.z - z, ed = Math.hypot(ex, ez) || 1;
+              if (ed < NOVA.r + PLAYER.r) this.hurtPlayer(NOVA.dmg, { x: (ex / ed) * 2, z: (ez / ed) * 2 }, { unblockable: true });
+              for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < NOVA.r + f.def.r) this.hurtFriend(f, NOVA.army);
+              this.bossGlow.material.opacity = 0; this.bossGlow.material.color.setHex(0x9cffb0);
+            }, 0xff8070);
+          }
           if (pick === 'charge') {
             // a strip on the ground shows where he will rush: step out of it (or roll through as he comes)
             const yaw = Math.atan2(dx, dz), len = Math.min(16, d + 4);
@@ -116,10 +133,17 @@ export const BossMixin = {
           this.bossGlow.material.opacity = 0;
           B.mode = 'duel'; B.cool = B.phase === 2 ? 1.4 : 2.2;
         }
+      } else if (B.mode === 'nova') {
+        // (he stands still, gathering it)
+        this.bossGlow.material.opacity = 0.8 * Math.min(1, 1 - B.t / B.wind);
+        if (B.t <= 0) { B.model.cast(); B.mode = 'duel'; B.cool = B.phase === 2 ? 1.6 : 2.4; }
       } else if (B.mode === 'slam') {
         if (B.t <= 0) {
           B.model.cast();
           const spots = [[P.x, P.z]];
+          // and one where your creatures stand thickest
+          const clump = this.armyClump?.(3, B, 16);
+          if (clump && clump.n >= 2 && Math.hypot(clump.x - P.x, clump.z - P.z) > 3) spots.push([clump.x, clump.z]);
           if (B.phase === 2) for (const a of [0, 2.1, 4.2]) spots.push([P.x + Math.cos(a + this.time) * 3.2, P.z + Math.sin(a + this.time) * 3.2]);
           for (const [x, z] of spots) {
             this.fx.warn(x, heightAt(x, z), z, 2.4, 1.25 * this.windK, () => {
@@ -189,6 +213,7 @@ export const BossMixin = {
     this.releaseSoul(B.x, B.z, 10);
     this.dialog(t('boss.name'), [t('boss.end1'), t('boss.end2'), t('boss.end3')], () => {
       this.save.beaten = true;
+      this.rivalYielded?.('morrow'); // (Morrow goes to the altar behind the ring)
       this.world.setGate(false);
       this.world.setNorthGate(true); // the bars rise: the way to Morrow's altar is open
       this.world.setDuel(false);
@@ -218,7 +243,9 @@ export const BossMixin = {
     const R = B.rival, P = this.player, glow = this[R.glow].material;
     B.ripost = Math.max(0, B.ripost - dt); B.mcool -= dt; B.guardCool -= dt; B.poiseWait -= dt; B.pcool -= dt;
     if (B.poiseWait <= 0) B.poise = Math.min(R.poise, B.poise + R.poise * 0.35 * dt);
-    const dx = P.x - B.x, dz = P.z - B.z, d = Math.hypot(dx, dz) || 1;
+    // a close move is aimed at whoever it was started on (you, or a creature)
+    const M = B.mtg?.alive && B.mtg !== P && (B.mode === 'melee' || B.mode === 'after') ? B.mtg : P;
+    const dx = M.x - B.x, dz = M.z - B.z, d = Math.hypot(dx, dz) || 1;
     if (B.held > 0) { B.held -= dt; B.model.swing = null; if (B.held <= 0) { B.mode = 'duel'; B.cool = Math.max(B.cool, 1); } return true; }
     if (B.mode === 'stagger') {
       B.st -= dt; B.model.swing = { kind: 'heavy', phase: 'rec', k: 0.2, charge: 0 }; // reeling, staff low
@@ -274,7 +301,12 @@ export const BossMixin = {
       }
     }
     // close: answer with the staff; now and then, come in to fight
-    if (d < 3.2 && B.mcool <= 0) { this.rivalMove(B); return true; }
+    if (d < 3.2 && B.mcool <= 0) { B.mtg = P; this.rivalMove(B); return true; }
+    // creatures at the rival's side (you farther off): the staff for them
+    if (B.mcool <= 0 && d > 4) {
+      const near = this.armyNear?.(B.x, B.z, 2.8) || [];
+      if (near.length) { B.mtg = near[0]; this.rivalMove(B); return true; }
+    }
     // Quill casts from afar: up close (between her blows) she does not shoot point-blank (she backs off first)
     if (R.keepAway && d < 3.2) B.cool = Math.max(B.cool, 0.3);
     if (B.cool <= 0 && B.pcool <= 0 && d < 12) {

@@ -4,6 +4,7 @@ import { sfx } from '../core/audio.js';
 import { toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { heightAt, inWater, shrineSeat, STREAM, LIB } from './world.js';
+import { SUMMON } from './army.js';
 
 // The wizard's own fight (phase 1a of the rework): a staff and two spells, paid for with stamina and magic.
 //
@@ -74,7 +75,7 @@ export const CombatMixin = {
     P.inv = Math.max(0, P.inv - dt);
     P.cd = P.cd.map((c) => Math.max(0, c - dt));
     P.parryT -= dt; P.parryCd -= dt; P.afterRoll -= dt; P.afterSprint -= dt; P.chainT -= dt;
-    P.mana = Math.min(MAGIC.max, P.mana + MAGIC.trickle * dt); // magic only trickles back by itself
+    P.mana = Math.min(MAGIC.max, P.mana + this.manaRegen(MAGIC.trickle) * dt); // magic only trickles back by itself (faster with each well you hold)
     P.stamWait -= dt;
     if (P.stamWait <= 0 && !P.sprint) P.stam = Math.min(STAM.max, P.stam + (P.block ? STAM.regenBlock : STAM.regen) * dt);
     P.manaToast -= dt;
@@ -122,6 +123,8 @@ export const CombatMixin = {
       // a flinch, a broken guard, a blow bounced off a shield: pushed back a little, no control
       if (P.reel) { P.x += P.reel.x * dt; P.z += P.reel.z * dt; P.reel.x *= 0.85; P.reel.z *= 0.85; }
     } else {
+      // a ritual (a well, an altar): kneeling; moving or doing anything else stops it (a raised guard only pauses it)
+      if (P.ritual && (ml > 0.3 || ['light', 'heavy', 'dodge', 'cast1', 'cast2', 'flask', 'summon', 'lock'].some((b) => I.pressed(b)))) this.stopRitual('moved');
       // the guard: held up (not during a blow, except its late recovery); raising it opens the parry window
       const wantBlock = I.held('block') && !P.drink && !P.cast && (!P.atk || this.atkLate(P.atk, CANCEL_AT));
       if (wantBlock && !P.block) {
@@ -137,16 +140,17 @@ export const CombatMixin = {
       // spells, the friend, the flask, a shrine
       const near = this.nearUse();
       if (I.pressed('use') && near) near.act();
-      else if (!P.atk && !P.cast && !P.drink && !P.block) {
+      else if (!P.atk && !P.cast && !P.drink && !P.block && !P.channel && !P.ritual) {
         if (I.pressed('cast1')) this.cast(0);
         else if (I.pressed('cast2')) this.cast(1);
-        else if (I.pressed('summon')) this.summon();
         else if (I.pressed('flask')) this.drinkFlask();
       }
       let sp = P.sprint ? PLAYER.speed * PLAYER.sprint / PLAYER.speed : PLAYER.speed;
       if (P.block) sp *= 0.55;
       if (P.cast) sp *= 0.3;
       if (P.drink) sp *= 0.45;
+      if (P.channel) sp *= SUMMON.slow; // calling a creature
+      if (P.ritual) sp = 0;
       if (P.atk) sp = 0; // a blow moves you by its own lunge
       if (inWater(P.x, P.z)) sp *= 0.62; // wading is slow
       P.vx = mx * sp; P.vz = mz * sp;
@@ -159,6 +163,8 @@ export const CombatMixin = {
     }
     if (P.atk) this.updateAttack(dt);
     if (P.cast) this.updateCast(dt);
+    // the summon button: a tap picks the kind, holding it calls one (only when free to)
+    this.summonInput(dt, !P.atk && !P.cast && !P.drink && !P.block && P.stun <= 0 && P.down <= 0 && P.getUp <= 0 && !(P.roll > 0) && !P.rest && !P.ritual);
     if (P.drink) {
       // the flask heals a little past halfway through the sip (a blow after that does not spill it); then the arm comes down
       P.drink -= dt;
@@ -196,6 +202,7 @@ export const CombatMixin = {
   runBuffer(dir) {
     const P = this.player, B = P.buf;
     if (!B || P.cast?.t < P.cast?.wind || P.drink) return;
+    if (P.channel) { if (B.what === 'roll') this.stopChannel(); else return; } // (a roll breaks off a call; a blow waits)
     if (B.what === 'roll') {
       if (P.atk && !this.atkLate(P.atk, CANCEL_AT)) return;
       if (P.stam <= 0) { P.buf = null; return; }
@@ -461,16 +468,16 @@ export const CombatMixin = {
       if (this.shots !== list) return; // the duel ended mid-loop (the rival yielded and the bolts were cleared)
       const s = list[i];
       // the player's bolts curve gently towards their target
-      if (s.home?.alive && s.from === 'player') {
+      if (s.home?.alive && (s.from === 'player' || s.from === 'army')) {
         const dx = s.home.x - s.x, dz = s.home.z - s.z, d = Math.hypot(dx, dz) || 1, sp = Math.hypot(s.vx, s.vz);
         s.vx += ((dx / d) * sp - s.vx) * Math.min(1, dt * 1.6); s.vz += ((dz / d) * sp - s.vz) * Math.min(1, dt * 1.6);
       }
       s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt;
       s.obj.position.set(s.x, s.y, s.z);
       let hit = false;
-      if (s.from === 'player') {
+      if (s.from === 'player' || s.from === 'army') {
         // a rival sometimes sidesteps a bolt she or he sees coming (shoot when they are busy casting)
-        for (const B of [this.boss, this.quill]) if (B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
+        for (const B of [this.boss, this.quill]) if (s.from === 'player' && B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
           s.seen = true;
           if (Math.random() < 0.3 && B.dodge <= 0) { const k = Math.random() < 0.5 ? 1 : -1, l = Math.hypot(s.vx, s.vz) || 1; B.dodge = 0.28; B.dodgeV = { x: (-s.vz / l) * k * 10, z: (s.vx / l) * k * 10 }; }
         }
@@ -479,7 +486,7 @@ export const CombatMixin = {
             // the shield: a spark and a clang, no harm
             this.fx.poof(s.x, s.y, s.z, 0xfff0c0, 8, 0.06, 3); sfx('block'); hit = true; break;
           }
-          this.hurt(e, s.dmg, { x: s.vx * 0.05, z: s.vz * 0.05 }, false, { poise: 6 });
+          this.hurt(e, s.dmg, { x: s.vx * 0.05, z: s.vz * 0.05 }, false, { poise: s.poise ?? 6, creature: s.from === 'army' });
           if (s.slow) e.slow = s.slow;
           hit = true; break;
         }
@@ -553,6 +560,7 @@ export const CombatMixin = {
         return 'block';
       }
       // the guard breaks: no stamina left to hold it; half the blow gets through and the wizard staggers
+      this.stopChannel(true); this.stopRitual('hit');
       P.stam = 0; P.stamWait = 0.9; P.block = false;
       P.hp -= Math.round(dmg * 0.5);
       this.stats.guardBreaks++;
@@ -569,6 +577,7 @@ export const CombatMixin = {
     }
     P.hp -= dmg;
     this.hits = (this.hits || 0) + 1; // tests: how often the wizard was hit
+    this.stopChannel(true); this.stopRitual('hit'); // a hit breaks a call and a ritual
     this.composer.grade.uniforms.hurt.value = 1;
     this.shake = Math.max(this.shake, 0.22 + dmg / 80);
     this.hitStop = Math.max(this.hitStop, 0.06);
@@ -618,7 +627,7 @@ export const CombatMixin = {
     if (big) { this.hitStop = Math.max(this.hitStop, 0.07); this.shake = Math.max(this.shake, 0.18); }
     const poise = o.poise ?? (big ? 30 : 4);
     if (e.boss) {
-      e.recent += o.crit ? 0 : o.staff ? dmg * 0.6 : dmg; // (pressed hard, a rival blinks away; ripostes do not count)
+      e.recent += o.crit ? 0 : o.staff ? dmg * 0.6 : o.creature ? dmg * 0.3 : dmg; // (pressed hard, a rival blinks away; ripostes do not count)
       if (e.hp <= 0) { (e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
       this.rivalHurt(e, poise);
       return 'hit';

@@ -151,7 +151,7 @@ const camps = await page.evaluate(async () => {
   const mid = (c) => [c.foes.reduce((a, f) => a + f.x, 0) / c.foes.length, c.foes.reduce((a, f) => a + f.z, 0) / c.foes.length];
   for (let i = 0; i < L.CAMPS.length; i++) for (let j = i + 1; j < L.CAMPS.length; j++) { const [ax, az] = mid(L.CAMPS[i]), [bx, bz] = mid(L.CAMPS[j]); closest = Math.min(closest, Math.hypot(ax - bx, az - bz)); }
   const per = {}; for (const c of L.CAMPS) per[c.region] = (per[c.region] || 0) + c.foes.length;
-  return { bad, max: Math.max(...sizes), closest: +closest.toFixed(1), per, spawned: game.foes.length, total: sizes.reduce((a, b) => a + b, 0) };
+  return { bad, max: Math.max(...sizes), closest: +closest.toFixed(1), per, spawned: game.foes.filter((f) => !f.guard).length, guards: game.foes.filter((f) => f.guard).length, total: sizes.reduce((a, b) => a + b, 0) };
 });
 check(camps.bad.length === 0 && camps.spawned === camps.total, `every foe stands on walkable ground outside the arenas, and all are spawned (${JSON.stringify(camps)})`);
 check(camps.max <= 3 && camps.closest > 8 && Object.values(camps.per).every((n) => n <= 12), 'camps of at most three, apart from each other, twelve at most a region (over the larger regions)');

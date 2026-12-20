@@ -69,6 +69,7 @@ export const LibraryMixin = {
     if (Q.state === 'wait' && inRead(P.x, P.z) && Math.hypot(P.x - READ.x, P.z - READ.z) < READ.r - 2) {
       Q.state = 'intro';
       this.world.setReadGate(true);
+      this.rivalDuelStart?.(Q, 'quill'); // (your creatures come in with you; with an army, Quill is tougher and brings help)
       this.world.setReadDuel(true);
       sfx('gate');
       drone('duel');
@@ -148,6 +149,9 @@ export const LibraryMixin = {
           else if (Q.mode === 'moon') {
             // moonlight falls where you stand (and round you, later): step out of the circles
             const spots = [[P.x, P.z]];
+            // and one where your creatures stand thickest
+            const clump = this.armyClump?.(3, Q, 16);
+            if (clump && clump.n >= 2 && Math.hypot(clump.x - P.x, clump.z - P.z) > 3) spots.push([clump.x, clump.z]);
             if (p2) for (const a of [0.5, 2.6, 4.7]) spots.push([P.x + Math.cos(a + this.time) * 3.2, P.z + Math.sin(a + this.time) * 3.2]);
             for (const [x, z] of spots) {
               this.fx.warn(x, heightAt(x, z), z, 2.3, 1.3 * wk, () => {
@@ -165,7 +169,13 @@ export const LibraryMixin = {
         // feathers in a fan, or your own bolts, three in a row
         Q.bt -= dt;
         if (Q.burst > 0 && Q.bt <= 0) {
-          const lead = (d / 12) * 0.6, yaw = Math.atan2(dx + P.vx * lead, dz + P.vz * lead), y = heightAt(Q.x, Q.z) + 1.5;
+          let yaw = Math.atan2(dx + P.vx * (d / 12) * 0.6, dz + P.vz * (d / 12) * 0.6);
+          const y = heightAt(Q.x, Q.z) + 1.5;
+          // every other fan of feathers goes at a creature instead (the nearest)
+          if (Q.shotKind === 'feather' && this.friends.length && (Q.fans = (Q.fans || 0) + 1) % 2 === 0) {
+            const c = this.friends.reduce((a, b) => (Math.hypot(a.x - Q.x, a.z - Q.z) < Math.hypot(b.x - Q.x, b.z - Q.z) ? a : b));
+            yaw = Math.atan2(c.x - Q.x, c.z - Q.z);
+          }
           if (Q.shotKind === 'feather') {
             const n = p2 ? 7 : 5;
             for (let i = 0; i < n; i++) {
@@ -232,6 +242,7 @@ export const LibraryMixin = {
     this.releaseSoul(Q.x, Q.z, 12);
     this.dialog(t('quill.name'), [t('quill.end1'), t('quill.end2'), t('quill.end3')], () => {
       this.save.quill = true;
+      this.rivalYielded?.('quill'); // (Quill goes to her altar in the apse behind the hall)
       this.world.setReadGate(false);
       this.world.setReadDuel(false);
       this.world.setReadWall(false);

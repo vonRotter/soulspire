@@ -3,6 +3,7 @@ import { t } from '../core/i18n.js';
 import { sfx } from '../core/audio.js';
 import { heightAt, regionAt, inLibrary, inRead, shortcutOpen } from './terrain.js';
 import { REGIONS, SPIRE } from './layout.js';
+import { wellStart } from './sacrifice.js';
 
 // The places of the connected world, on the game's side: what is drawn (only what is near), the shortcuts (opened
 // from their far side), the secrets, the region you are in (its name, its fog), and old saves.
@@ -20,6 +21,13 @@ export function migrateSave(s) {
   }
   s.open ||= {}; s.secrets ||= {};
   s.flasksFound ||= 0;
+  // the army and Sacrifice (phase 2a): no army yet, the wells as they start, and a rival already beaten waits at
+  // their altar (the friend of old saves was never kept)
+  if (!Array.isArray(s.army)) s.army = [];
+  s.pick ||= 0; s.order ||= 'follow'; s.loose ||= []; s.called ||= 0;
+  s.wells ||= wellStart(); s.altars ||= {}; s.seals ||= {};
+  if (s.beaten && !s.altars.morrow) s.altars.morrow = 'yielded';
+  if (s.quill && !s.altars.quill) s.altars.quill = 'yielded';
   return s;
 }
 
@@ -42,7 +50,7 @@ export const PlacesMixin = {
     // foes: past 75 m one is a speck deep in the fog (and inside the library's walls, nothing beyond them shows)
     const fd = walled ? 45 : FOE_DRAW;
     for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < fd;
-    for (const B of [this.boss, this.quill]) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < fd;
+    for (const B of [this.boss, this.quill]) B.obj.visible = B.state !== 'banished' && Math.hypot(B.x - c.x, B.z - c.z) < fd;
     // the fog's tint follows the region (slowly)
     const reg = title ? 'hub' : regionAt(P.x, P.z);
     const want = (fogCols[reg] ??= new THREE.Color(REGIONS[reg].fog)), fog = this.scene.fog.color;
@@ -73,7 +81,7 @@ export const PlacesMixin = {
       if (this.save.open[sc.id]) continue;
       if (Math.hypot(P.x - sc.hub[0], P.z - sc.hub[1]) < 3.2) return t('p.otherSide');
     }
-    if (Math.hypot(P.x - SPIRE.door.x, P.z - (SPIRE.door.z + 2)) < 2.6) return t('p.sealed');
+    if (Math.hypot(P.x - SPIRE.door.x, P.z - (SPIRE.door.z + 2)) < 2.6 && !this.spireOpen()) { const n = this.sealsOpen(); return n ? t('p.sealedN', { n }) : t('p.sealed'); }
     return '';
   },
 

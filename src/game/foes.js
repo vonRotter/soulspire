@@ -71,7 +71,8 @@ export const FoesMixin = {
   /** Is this foe attacking the wizard right now (winding up, leaping, hopping in to)? */
   attacksPlayer(e) { return e.alive && ATTACKING.has(e.state) && e.aimAt?.who === this.player; },
 
-  /** Who a foe goes for: a Shellguard close by draws them, else the nearer of the player and a friend. */
+  /** Who a foe goes for: a sturdy creature close by draws them (its taunt), else the nearest of the wizard and the
+   * creatures (the wizard by a metre's margin). */
   foeTarget(e) {
     const P = this.player;
     let best = { x: P.x, z: P.z, who: P, d: Math.hypot(P.x - e.x, P.z - e.z) };
@@ -161,7 +162,12 @@ export const FoesMixin = {
     if (distP < D.aggro && ahead > 0.2) rate = 2.2 * (1.4 - distP / D.aggro); // seen: quicker when close
     const loud = P.sprint || P.roll > 0 || P.atk || P.cast ? 2.2 : P.speed > 3.2 ? 1 : 0.45; // sneaking is quiet
     if (distP < D.hear * loud) rate = Math.max(rate, 3);
-    for (const f of this.friends) if (Math.hypot(f.x - e.x, f.z - e.z) < D.aggro * 0.7) rate = Math.max(rate, 3);
+    // a creature is noticed when it comes close, or is seen near in front (one that follows you keeps a few steps
+    // behind, so sneaking up for a backstab still works)
+    for (const f of this.friends) {
+      const fx = f.x - e.x, fz = f.z - e.z, fd = Math.hypot(fx, fz), ahead = (fx * Math.sin(e.face) + fz * Math.cos(e.face)) / (fd || 1);
+      if (fd < D.hear * 1.2 || (ahead > 0.2 && fd < D.aggro * 0.45)) rate = Math.max(rate, 3);
+    }
     e.notice = rate > 0 ? e.notice + rate * dt : Math.max(0, e.notice - 0.3 * dt);
     if (e.notice > 0.35) e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 3); // something there? it turns to look
     if (e.notice >= 1) this.foeAware(e);
@@ -332,7 +338,7 @@ export const FoesMixin = {
     this.scene.remove(e.obj);
     this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : 0xc06ad8, 14, 0.12, 3);
     sfx('poof');
-    if (!e.minion) this.releaseSoul(e.x, e.z, 1);
+    if (!e.minion) this.releaseSoul(e.x, e.z, Math.round((e.def.shield ? 2 : 1) * (this.stats?.soulMul ?? 1))); // (they wait on the ground)
     this.beatenCount = (this.beatenCount || 0) + 1;
     // safe moments to learn: after the first foe, the guard; after the second, magic
     if (this.beatenCount === 1) this.tipOnce('guard', t('tip.guard'));
