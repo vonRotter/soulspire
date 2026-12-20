@@ -106,7 +106,7 @@ const lv = await page.evaluate(() => {
   // the Soul Ring: a beaten foe's souls count half as much again when picked up (once); a creature's price comes back as it was
   T.fresh({ souls: 0 }); game.save.gear = [...new Set([...game.save.gear, 'soul'])]; game.save.rings = ['soul', null]; game.recomputeStats(); game.save.soulCarry = 0;
   const w = T.foe('warden', 0, -1.2); game.foeDown(w); out.dropped = game.souls.length; T.hold(40);
-  out.ring = game.save.souls; // 2 souls x 1.5
+  out.ring = game.save.souls; out.carry = game.save.soulCarry; // 3 souls x 1.5
   T.fresh({ souls: 0 }); game.save.gear = [...new Set([...game.save.gear, 'soul'])]; game.save.rings = ['soul', null]; game.recomputeStats();
   P.mana = 100; game.save.souls = 4; const cr = game.summon('coal', true); game.save.souls = 0; game.creatureTo(cr, P.x + 0.5, P.z - 1); game.hurtFriend(cr, 999); T.hold(40);
   out.refund = game.save.souls; // 4, not 6
@@ -115,7 +115,7 @@ const lv = await page.evaluate(() => {
 check(lv.s1.n === 2 && lv.s5.n === 4 && lv.s10.n === 6, `Spirit leads more creatures (Spirit 1: ${lv.s1.n}, 5: ${lv.s5.n}, 10: ${lv.s10.n})`);
 check(lv.banner.n === 3 && lv.banner.hp === 50 && lv.banner10.n === 6 && lv.s1.hp === 40, `the Banner Ring leads one more (never past six) and makes creatures tougher (a Cinderpup ${lv.s1.hp} → ${lv.banner.hp})`);
 check(lv.later[0] === 40 && lv.later[1] === 50 && lv.later[2] === 50, `a creature called before the Banner Ring is put on is that tough after the next rest (${lv.later})`);
-check(lv.dropped === 2 && lv.ring === 3 && lv.refund === 4, `the Soul Ring counts a foe's souls once, when picked up (2 on the ground, ${lv.ring} counted); a fallen creature's price comes back as it was (${lv.refund})`);
+check(lv.dropped === 3 && lv.ring === 4 && lv.carry === 0.5 && lv.refund === 4, `the Soul Ring counts a foe's souls once, when picked up (3 on the ground, ${lv.ring} counted and a half kept); a fallen creature's price comes back as it was (${lv.refund})`);
 
 // ---------- the summon button: a tap picks, holding calls (a channel), a hit breaks it ----------
 const btn = await page.evaluate(() => {
@@ -212,8 +212,8 @@ const souls = await page.evaluate(() => {
   game.store(); out.saved = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /soulspire\.v1$/.test(k)))).loose.length;
   return out;
 });
-check(souls.dropped === 3 && souls.counted === 0 && souls.ground === 3, `beaten foes leave their souls on the ground, not yet counted (a Mossling 1, a Stonewarden 2: ${souls.dropped})`);
-check(souls.walked === 3, `walking over them picks them up (${souls.walked})`);
+check(souls.dropped === 5 && souls.counted === 0 && souls.ground === 5, `beaten foes leave their souls on the ground, not yet counted (a Thornbulb 2, a Stonewarden 3: ${souls.dropped})`);
+check(souls.walked === 5, `walking over them picks them up (${souls.walked})`);
 check(souls.fetched === 3 && souls.fetchedSouls === 3 && souls.left === 0, `a creature that follows fetches souls near it (${JSON.stringify(souls)})`);
 check(souls.fall.n === 0 && souls.fall.souls === 4 && souls.fall.fell === 1 && souls.fall.counted === 0, `a fallen Coalbear leaves its 4 souls on the ground (${JSON.stringify(souls.fall)})`);
 check(souls.saved === 4, 'souls on the ground are saved');

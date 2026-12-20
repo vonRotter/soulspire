@@ -239,6 +239,15 @@ export function installBot(game, FL, plan) {
       if (worn) bot.noBack = bot.t + 90;
     }
     if (bot.unstick > bot.t) { go(Math.sin(bot.unstickA), Math.cos(bot.unstickA)); return; }
+    // off the walkable map's safe ground (a fight or a soul took it into a nook the flood does not reach): back the way
+    // it came, to where the flood last reached
+    bot.trail ||= [];
+    if (Number.isFinite(here)) { const q = bot.trail[bot.trail.length - 1]; if (!q || Math.hypot(q[0] - P.x, q[1] - P.z) > 1) { bot.trail.push([P.x, P.z]); if (bot.trail.length > 40) bot.trail.shift(); } }
+    else if (bot.trail.length) {
+      const q = bot.trail[bot.trail.length - 1];
+      if (Math.hypot(q[0] - P.x, q[1] - P.z) < 0.5 && bot.trail.length > 1) bot.trail.pop();
+      go(q[0] - P.x, q[1] - P.z); bot.offMap = (bot.offMap || 0) + 1; return;
+    }
     if (here < 1.2) { go(goal[0] - P.x, goal[1] - P.z); return; }
     const nx = fl.ahead(P.x, P.z);
     if (nx) go(nx[0] - P.x, nx[1] - P.z); else go(goal[0] - P.x, goal[1] - P.z);
@@ -248,8 +257,9 @@ export function installBot(game, FL, plan) {
 
   /** The shrine's menu, through the menu's own keys (down, up, confirm): a point at a time in the stats while the
    * souls last (Vigor and Might first), then the staff and the rings it likes best of what it has. */
-  const STATS = ['vigor', 'endurance', 'might', 'spirit'], WEIGHT = { vigor: 3, endurance: 1, might: 2, spirit: 1 };
-  bot.staffs = ['stone', 'oak']; bot.rings = ['guard', 'flask', 'breath', 'soul', 'hush', 'banner'];
+  // (a player who mixes both: health and the staff first, and Spirit for a bigger army)
+  const STATS = ['vigor', 'endurance', 'might', 'spirit'], WEIGHT = { vigor: 3, endurance: 1, might: 2, spirit: 2.5 };
+  bot.staffs = ['stone', 'oak']; bot.rings = ['banner', 'guard', 'flask', 'breath', 'soul', 'hush'];
   bot.wantStat = () => {
     const s = game.save;
     if (!(s.souls >= game.levelPrice())) return null;

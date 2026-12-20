@@ -56,6 +56,11 @@ export const FOE = {
     } },
 };
 
+/** The souls a beaten foe leaves on the ground (a rival's helpers leave none). Souls pay for levels (stats.js PRICES)
+ * and for creatures (army.js ARMY_COST): balanced together, so a player who mixes both ends near level 10 with an
+ * army of three to five. */
+export const FOE_SOULS = { small: 2, shield: 3 };
+
 export const FoesMixin = {
   makeFoe(kind, x, z, extra = {}) {
     const def = FOE[kind];
@@ -339,7 +344,7 @@ export const FoesMixin = {
     this.scene.remove(e.obj);
     this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : 0xc06ad8, 14, 0.12, 3);
     sfx('poof');
-    if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? 2 : 1); // (they wait on the ground; the Soul Ring counts when picked up)
+    if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? FOE_SOULS.shield : FOE_SOULS.small); // (they wait on the ground; the Soul Ring counts when picked up)
     this.beatenCount = (this.beatenCount || 0) + 1;
     // safe moments to learn: after the first foe, the guard; after the second, magic
     if (this.beatenCount === 1) this.tipOnce('guard', t('tip.guard'));
