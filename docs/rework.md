@@ -279,6 +279,7 @@ creatures, some of it the same souls coming back from fallen creatures; the army
 |---|---|---|
 | Before (merged, foes 1 soul, a Stonewarden 2) | 76 picked up; levels 42 (level 8); creatures 42; army 2, 2, 2 | stuck in the library (a nook): 49 picked up, level 6, army 2, 2 |
 | After (foes 2 souls, a Stonewarden 3), run 1 | 100; levels 63 (level 10); creatures 61; army 2, 3, 3 | 125; levels 88 (level 12); creatures 67; army 2, 2, 4 |
+| After, run 2 (the full `npm test`) | 109; levels 75 (level 11); creatures 55; army 2, 3, 3 | 109; levels 63 (level 10); creatures 67; army 2, 4, 4 |
 
 The level prices (the level plus 2) and the creature prices (2 to 4) stayed; the foes' souls doubled
 (`FOE_SOULS` in foes.js). What binds the army in the late fights is Spirit (the cap), not the souls.
