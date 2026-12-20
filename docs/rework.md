@@ -17,7 +17,8 @@ Decisions the owner made:
 
 1. In parallel:
    - **1a Combat** (player, foes, rivals; in the main branch).
-   - **1b World** (connected map, regions, shortcuts, and layout data; on its own branch, merged after).
+   - **1b World** (connected map, regions, shortcuts, and layout data; on its own branch, merged after). **Done**
+     on branch `soul-world`, not yet merged.
 2. **Army and Sacrifice**, after 1a and 1b are merged: summoning, orders, souls and mana, wells, altars, and the
    third rival.
 
@@ -48,6 +49,23 @@ Decisions the owner made:
   sentence. Gentle mode still softens hits and slows wind-ups.
 
 ## 1b World
+
+**Status: done on branch `soul-world`** (not yet merged with 1a). What was built, item by item:
+
+- [x] One connected map: hub with shrine, the sealed spire in the middle (door and three seal marks).
+- [x] Three regions, any order: chapel ruins (Morrow), Drowned Library (Quill, open from the start), Amber Terraces
+  (new; summit arena and altar site left for its rival).
+- [x] A shortcut per region, shut from the hub's side, opened from the far side, kept in the save: ruins gate (lever),
+  library dead tree, terraces ladder.
+- [x] A secret per region: ruins cache (6 souls), library flask (+1 flask), terraces cache (8 souls).
+- [x] Phase 2 sites as data and placeholders: 7 wells, 3 altars (`layout.js`: `WELLS`, `ALTARS`).
+- [x] Layout in one module (`src/game/layout.js`); the game reads foe camps and places from it.
+- [x] No invisible walls (checked by `tests/world.mjs`), region looks and signs, the spire as landmark.
+- [x] Slow computers: tiles and distance culling; the hub draws faster than the old landing did.
+- [ ] Walking from the hub to a region's far end at full speed is 34 to 48 s, a little short of "about a minute"
+  (with fights it takes longer: see the play-through's leg times).
+
+The plan as it was written:
 
 - **One connected map.** The landing in the Hollow Vale is the hub, with a shrine. The Soulspire stands in the middle
   and is seen from everywhere; three seals close it (one per rival altar, opened in phase 2).

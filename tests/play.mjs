@@ -38,11 +38,11 @@ for (const god of ['hearth', 'tide']) {
   await shot('end');
   console.log(`  ${god}: ${Math.round(r.t)} s, hit ${r.hits} times, faded ${r.faded} times, came unstuck ${r.stuck} times`);
   let t0 = 0;
-  for (const l of r.legs) { console.log(`    ${l.name}: ${l.t - t0} s (through ${l.regions})`); t0 = l.t; }
+  for (const l of r.legs) { console.log(`    ${l.name}: ${l.t - t0} s (through ${l.regions}${l.faded ? `, counted from the shrine in ${l.from} after fading` : ''})`); t0 = l.t; }
   check(r.leg >= r.n, `${god}: the whole plan done (${r.legs.length}/${r.n} legs: ${r.legs.map((l) => l.name).join(', ')})`);
   for (const reg of ORDER[god]) {
     const ways = r.legs.filter((l) => l.name.startsWith(reg) && !l.name.endsWith('hub'));
-    check(ways.length === 3 && ways.every((l) => l.regions.split(',').every((x) => x === 'hub' || x === reg)), `${god}: ${reg} reached and done through the hub and ${reg} alone`);
+    check(ways.length === 3 && ways.every((l) => l.regions.split(',').every((x) => x === 'hub' || x === reg || x === l.from)), `${god}: ${reg} reached and done through the hub and ${reg} alone (after fading: from the shrine you came back at)`);
   }
   check(r.rested === 'library,ruins,terraces' && ['library', 'ruins', 'terraces'].every((k) => r.lit.includes(k)), `${god}: lit and rested at the shrines of all three regions (${r.lit}; rested ${r.rested})`);
   check(r.beaten && r.boss === 'yielded', `${god}: Morrow yields`);

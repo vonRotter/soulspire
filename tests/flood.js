@@ -8,8 +8,9 @@ const STEP = 0.5, R = 0.4;
 const NX = Math.round((GRID.x1 - GRID.x0) / STEP) + 1, NZ = Math.round((GRID.z1 - GRID.z0) / STEP) + 1;
 const cx = (i) => GRID.x0 + i * STEP, cz = (j) => GRID.z0 + j * STEP;
 
-/** The cells you can stand in now (1) for the world as it is. block(x, z): more cells to leave out. */
-export function walkMask(world, block = null) {
+/** The cells you can stand in now (1) for the world as it is. block(x, z): more cells to leave out. margin: how far
+ * inside the walkable space a cell must be (the game pushes you back past R / 2; the autopilot keeps a little more). */
+export function walkMask(world, block = null, margin = R * 0.5) {
   const m = new Uint8Array(NX * NZ);
   // obstacles in 4 m buckets
   const B = new Map(), key = (x, z) => `${Math.floor(x / 4)},${Math.floor(z / 4)}`;
@@ -34,7 +35,7 @@ export function walkMask(world, block = null) {
   });
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const x = cx(i), z = cz(j);
-    if (outside(x, z) > -R * 0.5) continue;
+    if (outside(x, z) > -margin) continue;
     if (hitObstacle(x, z) || hitDoor(x, z)) continue;
     if (block && block(x, z)) continue;
     m[j * NX + i] = 1;
@@ -103,7 +104,28 @@ export function flood(m, x, z) {
     }
     return best;
   };
-  return { dist, at };
+  // the way on from (x, z): down the distances cell by cell, then the farthest point of it in a straight line over
+  // open cells (so a walker heads round obstacles, not into them)
+  const open = (px, pz) => { const i = Math.round((px - GRID.x0) / STEP), j = Math.round((pz - GRID.z0) / STEP); return i >= 0 && j >= 0 && i < NX && j < NZ && m[j * NX + i] === 1; };
+  const clear = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2); for (let q = 1; q <= n; q++) if (!open(ax + ((bx - ax) * q) / n, az + ((bz - az) * q) / n)) return false; return true; };
+  const ahead = (px, pz, steps = 12) => {
+    let c = cellNear(m, px, pz, 2);
+    if (c < 0 || !Number.isFinite(dist[c])) return null;
+    const pts = [];
+    for (let k = 0; k < steps && dist[c] > 0; k++) {
+      const i = c % NX, j = (c - i) / NX;
+      let best = c;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const q = (j + b) * NX + i + a;
+        if ((a || b) && m[q] && dist[q] < dist[best] && !(a && b && (!m[j * NX + i + a] || !m[(j + b) * NX + i]))) best = q;
+      }
+      if (best === c) break;
+      c = best; pts.push([cx(c % NX), cz((c - (c % NX)) / NX)]);
+    }
+    for (let k = pts.length - 1; k >= 0; k--) if (clear(px, pz, pts[k][0], pts[k][1])) return pts[k];
+    return pts[0] || null;
+  };
+  return { dist, at, ahead };
 }
 
 /** The open cells at the edge of the walkable space (an open cell beside one that is outside it), as points. */

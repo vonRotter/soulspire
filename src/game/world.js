@@ -824,7 +824,7 @@ export class World {
       } else if (s.kind === 'ladder') {
         // a ladder pulled up at the top of the cliff (its end sticks out over the edge); kicked, it slides down
         const [p0, p1] = s.deck.pts, len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]) + 0.8, yaw = Math.atan2(p0[0] - p1[0], p0[1] - p1[1]);
-        const lad = new THREE.Group(), wood = toon(0x6a4a30, { flat: true });
+        const lad = new THREE.Group(), wood = toon(0x8a6440, { flat: true });
         for (const sx of [-1, 1]) lad.add(mesh(AG.box(0.12, 0.12, len), wood, sx * 0.45, 0, len / 2));
         for (let i = 0; i < Math.floor(len / 0.4); i++) lad.add(mesh(AG.box(0.9, 0.07, 0.09), wood, 0, 0, 0.3 + i * 0.4));
         const pivot = new THREE.Group(); pivot.add(lad);
@@ -832,6 +832,14 @@ export class World {
         this.addLive(pivot, p1[0], p1[1], 6);
         // two posts at the top, where it hangs from
         for (const sx of [-1, 1]) { const px = p1[0] + Math.cos(yaw) * sx * 0.7, pz = p1[1] - Math.sin(yaw) * sx * 0.7; this.put(mesh(AG.cyl(0.08, 0.1, 1.2, 5), wood, 0, 0.6, 0), px, pz); }
+        // at the foot of the cliff, a lantern on a post beside where the ladder comes down (lit wood, easy to find)
+        {
+          const fx = p0[0] - 0.6, fz = p0[1] + 2.0, post = new THREE.Group();
+          post.add(mesh(AG.cyl(0.08, 0.11, 2.2, 5), wood, 0, 1.1, 0), mesh(AG.box(0.7, 0.07, 0.07), wood, 0.3, 2.1, 0));
+          const lan = paperLantern(0xffb060); lan.position.set(0.6, 1.8, 0); post.add(lan);
+          this.put(post, fx, fz, 0.4);
+          this.block(fx, fz, 0.2);
+        }
         const slope = Math.atan2(p1[2] - p0[2], Math.hypot(p1[0] - p0[0], p1[1] - p0[1]));
         Object.assign(sc, { lad, pivot, slope, len });
         this.setLadder(sc, 0);

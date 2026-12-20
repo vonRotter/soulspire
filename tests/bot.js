@@ -16,7 +16,7 @@ export function installBot(game, F, plan) {
     const L = plan[bot.leg], key = doorsKey();
     if (!field || fieldFor !== bot.leg || key !== fieldKey) {
       const [gx, gz] = goalOf(L);
-      field = F.flood(F.walkMask(game.world), gx, gz);
+      field = F.flood(F.walkMask(game.world, null, 0.4), gx, gz); // (a safe margin from the edges)
       fieldFor = bot.leg; fieldKey = key;
     }
     return field;
@@ -32,10 +32,14 @@ export function installBot(game, F, plan) {
     if (game.state !== 'play') return;
     const L = plan[bot.leg];
     if (!L) return;
+    // after fading you come back at the last shrine you rested at: the way counts from there
+    if ((game.save.faded || 0) !== (bot.fadedSeen ?? (bot.fadedSeen = game.save.faded || 0))) { bot.fadedSeen = game.save.faded || 0; bot.regions = new Set(); bot.legFaded = true; bot.fromReg = null; }
     bot.regions.add(F.regionAt(P.x, P.z));
+    if (bot.legFaded && !bot.fromReg) bot.fromReg = F.regionAt(P.x, P.z); // (where you came back)
     // the leg is done: on to the next
     if (L.done(game, bot)) {
-      bot.legs.push({ name: L.name, t: Math.round(game.time), regions: [...bot.regions].sort().join() });
+      bot.legs.push({ name: L.name, t: Math.round(game.time), regions: [...bot.regions].sort().join(), faded: !!bot.legFaded, from: bot.fromReg || null });
+      bot.legFaded = false;
       bot.regions = new Set([F.regionAt(P.x, P.z)]);
       bot.leg++; bot.best = Infinity; bot.bestT = bot.t;
       return;
@@ -118,12 +122,8 @@ export function installBot(game, F, plan) {
     }
     if (bot.unstick > bot.t) { go(Math.sin(bot.unstickA), Math.cos(bot.unstickA)); return; }
     if (here < 1.2) { go(L.to[0] - P.x, L.to[1] - P.z); return; }
-    let bx = 0, bz = 0, bd = here;
-    for (let k = 0; k < 16; k++) {
-      const a = (k / 16) * Math.PI * 2, x = P.x + Math.sin(a) * 1.0, z = P.z + Math.cos(a) * 1.0, d = fl.at(x, z, 0);
-      if (d < bd) { bd = d; bx = Math.sin(a); bz = Math.cos(a); }
-    }
-    if (bx || bz) go(bx, bz); else go(L.to[0] - P.x, L.to[1] - P.z);
+    const nx = fl.ahead(P.x, P.z);
+    if (nx) go(nx[0] - P.x, nx[1] - P.z); else go(L.to[0] - P.x, L.to[1] - P.z);
   };
   bot.run = (s, dt = 1 / 30) => { for (let k = 0; k < s / dt; k++) { bot.tick(); game.step(dt); } };
   return bot;
