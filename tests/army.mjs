@@ -16,8 +16,10 @@ const setup = async () => page.evaluate(() => {
   window.T = {
     shown: [],
     B: { x: 28, z: 2 }, // open ground in the hub (east of the spire's crag)
-    fresh({ souls = 40, at = T.B, god = null } = {}) {
+    fresh({ souls = 40, at = T.B, god = null, spirit = 10 } = {}) {
       if (god && game.save.god !== god) { game.save.god = god; game.begin(); }
+      // (Spirit 10 leads six; the levelling's own rules for the cap are checked below)
+      game.save.stats.spirit = spirit; game.save.rings = [null, null]; game.recomputeStats();
       for (const f of game.foes) { f.alive = false; game.scene.remove(f.obj); }
       game.foes = []; game.hitStop = 0; game.shake = 0; game.tips = [];
       for (const c of [...game.friends]) { game.scene.remove(c.obj); }
@@ -88,6 +90,32 @@ check(cost.pup.kind === 'pup' && cost.pup.souls === 2 && cost.pup.mana === 20 &&
 check(cost.n === 6 && cost.cap === 6 && cost.seventh === null && cost.paidSeventh === 0 && /6/.test(cost.toast || ''), `at most six creatures: the seventh is refused, nothing spent, and a toast says why ("${cost.toast}")`);
 check(cost.poor === null && cost.poorSouls === 1 && cost.tired === null && cost.tiredMana === 10 && cost.tiredSouls === 9, 'too few souls or too little magic: nothing is called and nothing spent');
 check(cost.cap3 === 3, `the stats' army cap is kept (a cap of 3: ${cost.cap3})`);
+
+// ---------- with levelling and gear: Spirit leads more, the Banner Ring one more and tougher, the Soul Ring ----------
+const lv = await page.evaluate(() => {
+  const P = game.player, out = {};
+  const lead = (spirit, rings = [null, null]) => {
+    T.fresh({ souls: 60, spirit }); game.save.gear = [...new Set([...game.save.gear, 'banner', 'soul'])]; game.save.rings = rings; game.recomputeStats();
+    for (let i = 0; i < 8; i++) { P.mana = 100; game.summon('pup', true); }
+    return { n: game.friends.length, cap: game.armyCap(), hp: game.friends[0]?.max };
+  };
+  out.s1 = lead(1); out.s5 = lead(5); out.s10 = lead(10); out.banner = lead(1, ['banner', null]); out.banner10 = lead(10, ['banner', null]);
+  // the Banner Ring put on later: whole and tougher at the next rest
+  T.fresh({ souls: 20, spirit: 3 }); game.summon('pup', true); const c = game.friends[0], before = c.max;
+  game.save.gear = [...new Set([...game.save.gear, 'banner'])]; game.equip(0, 'banner'); game.armyHome(); out.later = [before, c.max, c.hp];
+  // the Soul Ring: a beaten foe's souls count half as much again when picked up (once); a creature's price comes back as it was
+  T.fresh({ souls: 0 }); game.save.gear = [...new Set([...game.save.gear, 'soul'])]; game.save.rings = ['soul', null]; game.recomputeStats(); game.save.soulCarry = 0;
+  const w = T.foe('warden', 0, -1.2); game.foeDown(w); out.dropped = game.souls.length; T.hold(40);
+  out.ring = game.save.souls; // 2 souls x 1.5
+  T.fresh({ souls: 0 }); game.save.gear = [...new Set([...game.save.gear, 'soul'])]; game.save.rings = ['soul', null]; game.recomputeStats();
+  P.mana = 100; game.save.souls = 4; const cr = game.summon('coal', true); game.save.souls = 0; game.creatureTo(cr, P.x + 0.5, P.z - 1); game.hurtFriend(cr, 999); T.hold(40);
+  out.refund = game.save.souls; // 4, not 6
+  return out;
+});
+check(lv.s1.n === 2 && lv.s5.n === 4 && lv.s10.n === 6, `Spirit leads more creatures (Spirit 1: ${lv.s1.n}, 5: ${lv.s5.n}, 10: ${lv.s10.n})`);
+check(lv.banner.n === 3 && lv.banner.hp === 50 && lv.banner10.n === 6 && lv.s1.hp === 40, `the Banner Ring leads one more (never past six) and makes creatures tougher (a Cinderpup ${lv.s1.hp} → ${lv.banner.hp})`);
+check(lv.later[0] === 40 && lv.later[1] === 50 && lv.later[2] === 50, `a creature called before the Banner Ring is put on is that tough after the next rest (${lv.later})`);
+check(lv.dropped === 2 && lv.ring === 3 && lv.refund === 4, `the Soul Ring counts a foe's souls once, when picked up (2 on the ground, ${lv.ring} counted); a fallen creature's price comes back as it was (${lv.refund})`);
 
 // ---------- the summon button: a tap picks, holding calls (a channel), a hit breaks it ----------
 const btn = await page.evaluate(() => {
@@ -256,6 +284,46 @@ const reach = await page.evaluate(async () => {
 const far = Object.entries(reach).filter(([, v]) => !Number.isFinite(v));
 check(far.length === 0, `every well, altar and well guard can be walked to from the hub (${far.map(([k]) => k).join(', ') || Object.keys(reach).length + ' places'})`);
 
+// ---------- Tansy (the third rival): her duel takes your creatures in, her amber slows them, her well ----------
+const tansy = await page.evaluate(async () => {
+  const L = await import('/src/game/layout.js'), S = await import('/src/game/sacrifice.js');
+  const P = game.player, T3 = game.third, A = L.SUMMIT, out = {};
+  game.resetVale(); T.fresh({ souls: 40, at: { x: A.gate.x - 4, z: A.gate.z } });
+  for (const k of ['pup', 'coal', 'moth']) { P.mana = 100; game.summon(k, true); } game.armyHome(); T.hold(5);
+  const base = T3.baseMax ?? T3.max;
+  P.x = A.x - (A.r - 5); P.z = A.z; T.hold(2);
+  out.state = T3.state; out.max = T3.max; out.base = base;
+  out.inside = game.friends.filter((c) => Math.hypot(c.x - A.x, c.z - A.z) < A.r).length;
+  out.helpers = game.foes.filter((f) => f.alive && f.minion).length;
+  T.finishDialog(); out.duel = T3.state;
+  for (const f of game.foes) { f.alive = false; game.scene.remove(f.obj); } game.foes = [];
+  // a creature falling back to you: how far it gets in a second, out of the amber and in it
+  game.order('back');
+  const run = (amber) => {
+    game.clearAmber(); T3.state = 'duel';
+    const c = game.friends[0]; game.creatureTo(c, P.x, P.z + 7);
+    const x0 = c.x, z0 = c.z;
+    if (amber) { game.amberPool(c.x, c.z, 6, 99); T.hold(40, [], undefined, () => { T3.cool = 1e9; T3.t = 1e9; c.x = x0; c.z = z0; c.t3x = undefined; }); } // (the pool spreads first)
+    T.hold(20, [], undefined, () => { T3.cool = 1e9; T3.t = 1e9; T3.x = A.x + 6; T3.z = A.z + 6; });
+    return +Math.hypot(c.x - x0, c.z - z0).toFixed(2);
+  };
+  out.clear = run(false); out.amber = run(true);
+  game.clearAmber();
+  // her well on the terraces: held by her, with a guard; it can be taken
+  game.resetVale();
+  out.fallsOwner = game.save.wells['terraces-well-falls'];
+  out.fallsGuard = game.foes.filter((f) => f.guard === 'terraces-well-falls').map((f) => f.kind);
+  const w = L.WELLS.find((q) => q.id === 'terraces-well-falls');
+  T.fresh({ at: { x: w.x, z: w.z + 1 } }); P.inv = 1e9;
+  T.tap('use'); T.hold(Math.ceil(S.WELL.ritual * 30) + 5);
+  out.fallsTaken = game.save.wells['terraces-well-falls'];
+  game.resetVale();
+  return out;
+});
+check(tansy.state === 'intro' && tansy.max === Math.round(tansy.base * 1.3) && tansy.inside === 3 && tansy.helpers === 2 && tansy.duel === 'duel', `Tansy's duel takes your creatures in through her fog wall, and with three of them she has 30% more health (${tansy.base} → ${tansy.max}) and two helpers`);
+check(tansy.amber > 0 && tansy.amber < tansy.clear * 0.65, `her amber slows your creatures too (a second: ${tansy.clear} m clear, ${tansy.amber} m in amber)`);
+check(tansy.fallsOwner === 'third' && tansy.fallsGuard.length === 1 && tansy.fallsTaken === 'me', `her well on the terraces is hers at first, with a guard (${tansy.fallsGuard}), and can be taken`);
+
 // ---------- the altars ----------
 const altar = await page.evaluate(async () => {
   const L = await import('/src/game/layout.js'), S = await import('/src/game/sacrifice.js');
@@ -342,7 +410,7 @@ const loaded = await page.evaluate(() => {
   return { army: game.friends.map((c) => c.kind), order: game.save.order, pick: game.save.pick, wells: { ...game.save.wells }, held: game.wellsHeld(), altars: { ...game.save.altars }, seals: { ...game.save.seals }, loose: game.souls.length, open: game.spireOpen(), boss: game.boss.state, quill: game.quill.state, beam: game.world.wells.find((w) => w.id === 'hub-well').beam?.visible };
 });
 check(JSON.stringify(loaded.army) === JSON.stringify(saved.army) && loaded.army.length === 3 && loaded.order === 'back' && loaded.pick === 2, `the army comes back after loading (${loaded.army.join(', ')}; order ${loaded.order})`);
-check(JSON.stringify(loaded.wells) === JSON.stringify(saved.wells) && loaded.held === 2 && loaded.beam, `the wells come back (${loaded.held} held, glowing)`);
+check(JSON.stringify(loaded.wells) === JSON.stringify(saved.wells) && loaded.held === Object.values(saved.wells).filter((o) => o === 'me').length && loaded.held >= 2 && loaded.beam, `the wells come back (${loaded.held} held, glowing)`);
 check(JSON.stringify(loaded.altars) === JSON.stringify(saved.altars) && JSON.stringify(loaded.seals) === JSON.stringify(saved.seals) && loaded.open && loaded.boss === 'banished' && loaded.quill === 'banished', 'the altars, the seals and the open spire come back (the rivals stay banished)');
 check(loaded.loose === saved.loose && loaded.loose >= 2, `the souls on the ground come back (${loaded.loose})`);
 

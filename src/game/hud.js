@@ -63,8 +63,17 @@ export class Hud {
     this.hpLag.style.width = `${100 * this.hpLagK}%`;
     this.bossLagK = this.bossK >= this.bossLagK ? this.bossK : Math.max(this.bossK, this.bossLagK - dt * 0.25);
     this.bossLag.style.width = `${100 * this.bossLagK}%`;
-    this.mp.style.width = `${P.mana}%`;
-    this.st.style.width = `${P.stam}%`;
+    // the bars grow with the stats (levelling): each bar's frame is as long as its most, its fill what you have
+    const S = g.stats || {}, mm = S.maxMana ?? 100, ms = S.maxStam ?? 100;
+    const len = `${Math.round(P.maxHp)}|${mm}|${ms}`;
+    if (this.lenKey !== len) {
+      this.lenKey = len;
+      this.hp.parentNode.style.width = `${Math.min(100, 52 * P.maxHp / 100)}%`;
+      this.mp.parentNode.style.width = `${Math.min(100, 46 * mm / 100)}%`;
+      this.st.parentNode.style.width = `${Math.min(100, 40 * ms / 100)}%`;
+    }
+    this.mp.style.width = `${100 * Math.max(0, P.mana) / mm}%`;
+    this.st.style.width = `${100 * Math.max(0, P.stam) / ms}%`;
     const flasks = '<span class="flask full">●</span>'.repeat(P.flasks) + '<span class="flask">○</span>'.repeat(Math.max(0, g.maxFlasks - P.flasks));
     const wells = g.wellsHeld?.() || 0;
     const info = `<span class="flasks" title="${esc(t('hud.flask'))}">${flasks}</span>${wells ? `<span class="wells" title="${esc(t('hud.wells'))}">◉ ${wells}</span>` : ''}<span class="souls"><em>◈</em> ${g.save.souls}</span>`;

@@ -247,6 +247,7 @@ export const LibraryMixin = {
       this.world.setReadDuel(false);
       this.world.setReadWall(false);
       drone('vale');
+      this.rivalReward?.('quill'); // (her gift: gear.js)
       this.store();
       this.state = 'win';
       this.input.setMouseLook(false);

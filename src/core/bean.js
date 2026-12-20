@@ -325,44 +325,11 @@ export class Wizard {
       return { sh, el, hand };
     };
     this.armR = arm(-1); this.armL = arm(1);
-    // the staff, in the right hand: a knotted shaft, a claw head round the orb (Morrow's: a crescent)
+    // the staff, in the right hand (its look: buildStaff; the player's changes with the staff worn)
     this.staff = joint(this.armR.hand, 0, 0, 0.02);
-    const shaft = mesh(sharedGeo('wzShaft', () => new THREE.CylinderGeometry(0.03, 0.04, 1.55, 6).translate(0, 0.2, 0)), toon(WOOD, { flat: true }));
-    this.staff.add(shaft);
-    for (const y of [-0.25, 0.3, 0.7]) this.staff.add(mesh(sphere(0.045, 6, 5), toon(darken(WOOD, 0.8), { flat: true }), 0.005, y, 0));
-    this.staff.add(mesh(cyl('wrap', 0.046, 0.046, 0.14, 8), M.trim, 0, 0.02, 0));
-    this.staff.add(mesh(sharedGeo('wzSpiral', () => {
-      const pts = [];
-      for (let i = 0; i <= 40; i++) { const t = i / 40, an = t * Math.PI * 7; pts.push(new THREE.Vector3(Math.sin(an) * 0.043, 0.38 + t * 0.5, Math.cos(an) * 0.043)); }
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.011, 4);
-    }), M.trim));
-    this.tails = joint(this.staff, 0, 0.9, 0);
-    for (const sx of [-1, 1]) {
-      const tl = mesh(sharedGeo('wzTail', () => new THREE.PlaneGeometry(0.05, 0.3, 1, 3).translate(0, -0.15, 0)), M.ribbon, sx * 0.03, 0, 0.03);
-      tl.rotation.set(0.15, 0, sx * 0.25);
-      this.tails.add(tl);
-    }
     this.orbMat = toon(orb, { emissive: darken(orb, 0.55) });
-    this.orb = mesh(sphere(0.12, 14, 10), this.orbMat, 0, 1.12, 0);
-    this.staff.add(this.orb);
-    if (owl) {
-      // the moon: a pale halo round the orb, and a small crescent above
-      const halo = mesh(sharedGeo('wzHalo', () => new THREE.TorusGeometry(0.2, 0.02, 5, 20)), toon(0xd8e0f0, { metal: 0.5, rough: 0.35 }), 0, 1.12, 0);
-      const cres = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xd8e0f0, { metal: 0.5, rough: 0.4 }), 0, 1.42, 0);
-      cres.scale.setScalar(0.5); cres.rotation.z = Math.PI * 0.35;
-      this.staff.add(halo, cres);
-    } else if (rival) {
-      const moon = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xb8b0c8, { metal: 0.5, rough: 0.4 }), 0, 1.12, 0);
-      moon.rotation.z = -Math.PI * 0.15 - Math.PI / 2 + Math.PI;
-      this.staff.add(moon);
-    } else {
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        const prong = mesh(sharedGeo('wzProng', () => new THREE.ConeGeometry(0.025, 0.24, 4)), toon(WOOD, { flat: true }), Math.sin(a) * 0.1, 1.06, Math.cos(a) * 0.1);
-        prong.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
-        this.staff.add(prong);
-      }
-    }
+    this.staffLook = rival ? 'rival' : owl ? 'owl' : 'oak';
+    this.buildStaff(this.staffLook);
     // a flask in the left hand, only while drinking
     this.flask = new THREE.Group();
     this.flask.add(mesh(sphere(0.08, 10, 8), toon(0xff8a6a, { emissive: 0xc04020, glow: 2 }), 0, -0.09, 0.06), mesh(cyl('neck', 0.025, 0.03, 0.08, 6), toon(0xe8e0d0), 0, 0.0, 0.06));
@@ -424,6 +391,126 @@ export class Wizard {
     // smooth it without ever going lower: the largest of each three, then the mean of three of those
     const m = lift.map((_, i) => Math.max(lift[Math.max(0, i - 1)], lift[i], lift[Math.min(n, i + 1)]));
     return m.map((_, i) => (m[Math.max(0, i - 1)] + m[i] + m[Math.min(n, i + 1)]) / 3);
+  }
+
+  /**
+   * The staff's look, built into its own group under the hand's staff joint (this.orb and this.tails are in it).
+   * oak: the wanderer's knotted staff with a claw head; rival: Morrow's crescent; owl: Quill's moon; stone: a heavy
+   * staff with a stone block bound in iron; wand: a short willow wand in leaf with a little star of an orb; well: a
+   * driftwood staff whose orb sits in a ring of water crystals.
+   */
+  buildStaff(look) {
+    const M = this.mats, kit = new THREE.Group(), add = (...m) => kit.add(...m);
+    this.staffKit = kit;
+    this.staff.add(kit);
+    const ribbons = (y, n = 2, len = 0.3) => {
+      this.tails = joint(kit, 0, y, 0);
+      for (let i = 0; i < n; i++) {
+        const sx = n === 1 ? 0 : i * 2 - 1;
+        const tl = mesh(sharedGeo(`wzTail${len}`, () => new THREE.PlaneGeometry(0.05, len, 1, 3).translate(0, -len / 2, 0)), M.ribbon, sx * 0.03, 0, 0.03);
+        tl.rotation.set(0.15, 0, sx * 0.25);
+        this.tails.add(tl);
+      }
+    };
+    if (look === 'stone') {
+      // a thick dark shaft with iron bands, and a rough block of stone bound on top with iron straps
+      const wood = toon(darken(WOOD, 0.75), { flat: true }), iron = toon(0x5a5a62, { metal: 0.7, rough: 0.45 }), rock = toon(0xa8a090, { flat: true });
+      add(mesh(sharedGeo('wzShaftStone', () => new THREE.CylinderGeometry(0.04, 0.05, 1.5, 7).translate(0, 0.18, 0)), wood));
+      for (const y of [-0.4, 0.05, 0.6]) add(mesh(cyl('stoneBand', 0.056, 0.056, 0.06, 8), iron, 0, y, 0));
+      const block = mesh(sharedGeo('wzStoneHead', () => displace(new THREE.BoxGeometry(0.4, 0.34, 0.34, 2, 2, 2), (v) => v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 23 + v.y * 17) * Math.cos(v.z * 19)))), rock, 0, 1.04, 0);
+      block.rotation.y = 0.4;
+      add(block);
+      for (const r of [0, Math.PI / 2]) { const st = mesh(sharedGeo('wzStoneStrap', () => new THREE.TorusGeometry(0.23, 0.02, 4, 12)), iron, 0, 1.04, 0); st.rotation.set(0, r + 0.4, 0); st.rotation.x = Math.PI / 2 * (r ? 0 : 1); add(st); }
+      add(mesh(cyl('stoneNeck', 0.07, 0.05, 0.14, 8), iron, 0, 0.88, 0));
+      this.orb = mesh(sphere(0.07, 12, 8), this.orbMat, 0, 1.06, 0.18);
+      ribbons(0.82, 1, 0.22);
+    } else if (look === 'wand') {
+      // short and slim, pale willow, a few leaves, a little star of an orb
+      const wood = toon(0xc8b48a, { flat: true }), leaf = toon(0x8cc070, { flat: true });
+      add(mesh(sharedGeo('wzShaftWand', () => new THREE.CylinderGeometry(0.018, 0.028, 1.0, 6).translate(0, 0.12, 0)), wood));
+      add(mesh(cyl('wandGrip', 0.034, 0.034, 0.16, 8), M.trim, 0, 0.0, 0));
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.9, l = mesh(sharedGeo('wzLeaf', () => new THREE.SphereGeometry(0.05, 6, 4).scale(0.45, 1, 0.15)), leaf, Math.sin(a) * 0.04, 0.38 + i * 0.07, Math.cos(a) * 0.04);
+        l.rotation.set(Math.cos(a) * 0.7, a, -Math.sin(a) * 0.7);
+        add(l);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2, p = mesh(sharedGeo('wzStarPt', () => new THREE.ConeGeometry(0.018, 0.08, 4)), M.trim, Math.sin(a) * 0.08, 0.7 + Math.cos(a) * 0.08, 0);
+        p.rotation.z = -a;
+        add(p);
+      }
+      this.orb = mesh(sphere(0.06, 12, 8), this.orbMat, 0, 0.7, 0);
+      ribbons(0.6, 2, 0.24);
+    } else if (look === 'well') {
+      // a pale driftwood shaft, an open ring at the top holding the orb, and three water crystals round it
+      const wood = toon(0x9a8a76, { flat: true }), crystal = toon(0x8ae8ff, { emissive: 0x2a8aa8, rough: 0.2, metal: 0.1 }), silver = toon(0xc8d4dc, { metal: 0.6, rough: 0.35 });
+      add(mesh(sharedGeo('wzShaftWell', () => displace(new THREE.CylinderGeometry(0.028, 0.04, 1.55, 6, 6).translate(0, 0.2, 0), (v) => v.set(v.x + Math.sin(v.y * 6) * 0.012, v.y, v.z + Math.cos(v.y * 5) * 0.01))), wood));
+      add(mesh(cyl('wellWrap', 0.045, 0.045, 0.12, 8), silver, 0, 0.02, 0));
+      const ring = mesh(sharedGeo('wzWellRing', () => new THREE.TorusGeometry(0.17, 0.022, 6, 18)), silver, 0, 1.15, 0);
+      add(ring);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.5, c = mesh(sharedGeo('wzCrystal', () => new THREE.OctahedronGeometry(0.06, 0).scale(0.7, 1.8, 0.7)), crystal, Math.sin(a) * 0.17, 1.15 + Math.cos(a) * 0.17, 0);
+        c.rotation.z = -a;
+        add(c);
+      }
+      this.orb = mesh(sphere(0.1, 14, 10), this.orbMat, 0, 1.15, 0);
+      ribbons(0.92);
+    } else {
+      // the knotted shaft (the wanderer's staff, Morrow's and Quill's)
+      add(mesh(sharedGeo('wzShaft', () => new THREE.CylinderGeometry(0.03, 0.04, 1.55, 6).translate(0, 0.2, 0)), toon(WOOD, { flat: true })));
+      for (const y of [-0.25, 0.3, 0.7]) add(mesh(sphere(0.045, 6, 5), toon(darken(WOOD, 0.8), { flat: true }), 0.005, y, 0));
+      add(mesh(cyl('wrap', 0.046, 0.046, 0.14, 8), M.trim, 0, 0.02, 0));
+      add(mesh(sharedGeo('wzSpiral', () => {
+        const pts = [];
+        for (let i = 0; i <= 40; i++) { const t = i / 40, an = t * Math.PI * 7; pts.push(new THREE.Vector3(Math.sin(an) * 0.043, 0.38 + t * 0.5, Math.cos(an) * 0.043)); }
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.011, 4);
+      }), M.trim));
+      ribbons(0.9);
+      this.orb = mesh(sphere(0.12, 14, 10), this.orbMat, 0, 1.12, 0);
+      if (look === 'owl') {
+        // the moon: a pale halo round the orb, and a small crescent above
+        const halo = mesh(sharedGeo('wzHalo', () => new THREE.TorusGeometry(0.2, 0.02, 5, 20)), toon(0xd8e0f0, { metal: 0.5, rough: 0.35 }), 0, 1.12, 0);
+        const cres = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xd8e0f0, { metal: 0.5, rough: 0.4 }), 0, 1.42, 0);
+        cres.scale.setScalar(0.5); cres.rotation.z = Math.PI * 0.35;
+        add(halo, cres);
+      } else if (look === 'rival') {
+        const moon = mesh(sharedGeo('wzMoon', () => new THREE.TorusGeometry(0.2, 0.035, 6, 16, Math.PI * 1.3)), toon(0xb8b0c8, { metal: 0.5, rough: 0.4 }), 0, 1.12, 0);
+        moon.rotation.z = -Math.PI * 0.15 - Math.PI / 2 + Math.PI;
+        add(moon);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const prong = mesh(sharedGeo('wzProng', () => new THREE.ConeGeometry(0.025, 0.24, 4)), toon(WOOD, { flat: true }), Math.sin(a) * 0.1, 1.06, Math.cos(a) * 0.1);
+          prong.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
+          add(prong);
+        }
+      }
+    }
+    add(this.orb);
+    this.orb.userData.keep = true;
+  }
+
+  /** Change the staff in the hand (gear): the old one goes, the new one is merged like the rest, and the roll is
+   * measured again (a longer or shorter staff changes how high the ball must ride). */
+  setStaff(look) {
+    if (look === this.staffLook) return;
+    this.staffLook = look;
+    this.staff.remove(this.staffKit);
+    this.staffKit.traverse((o) => { if (o.isMesh && !o.geometry.userData?.shared) o.geometry.dispose?.(); });
+    this.buildStaff(look);
+    this.staffKit.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); o.castShadow = o.geometry.boundingSphere.radius > 0.2; } });
+    compact(this.staffKit, { protect: Object.values(this.mats) });
+    // measure the roll again in a plain pose (not sitting, not mid-blow), then put the pose back
+    const keys = ['seated', 'sitK', 'swing', 'guard', 'guardK', 'castT', 'drinkT', 'downT', 'downK', 'reelT', 'reelK', 'jolt', 'parryT', 'hurtT', 'kneel', 'rollBack', 'sprintK'];
+    const was = Object.fromEntries(keys.map((k) => [k, this[k]]));
+    Object.assign(this, { seated: false, sitK: 0, swing: null, guard: 0, guardK: 0, castT: 0, drinkT: 0, downT: 0, downK: 0, reelT: 0, reelK: 0, jolt: 0, parryT: 0, hurtT: 0, kneel: false, sprintK: 0 });
+    const G = this.group, pos = G.position.clone(), rot = G.rotation.clone(), scale = G.scale.x;
+    G.position.set(0, 0, 0); G.rotation.set(0, 0, 0); G.scale.setScalar(1); // (measured at the origin, as when made)
+    this.rollLift = null;
+    this.rollLift = [this.measureRoll(false), this.measureRoll(true)];
+    G.position.copy(pos); G.rotation.copy(rot); G.scale.setScalar(scale);
+    Object.assign(this, was);
+    this.update(0, 0);
   }
 
   setOutfit({ hat, band, cape, orb }) {

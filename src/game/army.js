@@ -76,7 +76,7 @@ export const ArmyMixin = {
     const why = this.summonBlock(kind);
     if (why) { if (!quiet) this.hud.toast(why); return null; }
     const c = costOf(kind);
-    this.save.souls -= c.souls; this.player.mana -= c.mana;
+    this.save.souls -= c.souls; this.player.mana -= c.mana; this.armyStats.spent = (this.armyStats.spent || 0) + c.souls;
     const P = this.player;
     const cr = this.spawnCreature(kind, P.x + Math.sin(P.face) * 1.6, P.z + Math.cos(P.face) * 1.6, P.face);
     this.fx.poof(cr.x, heightAt(cr.x, cr.z) + 0.6, cr.z, cr.d.color, 16, 0.12, 3);
@@ -90,16 +90,19 @@ export const ArmyMixin = {
   },
 
   spawnCreature(kind, x, z, face = 0) {
-    const d = CREATURES[kind], obj = d.make();
+    const d = CREATURES[kind], obj = d.make(), hp = this.creatureHp(d);
     obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const p = { x, z }; this.world.collide(p, d.r);
     obj.position.set(p.x, heightAt(p.x, p.z), p.z);
     this.scene.add(obj);
-    const cr = { kind, d, obj, x: p.x, z: p.z, hp: d.hp, max: d.hp, face, t: Math.random() * 3, alive: true, friend: true, def: { r: d.r },
+    const cr = { kind, d, obj, x: p.x, z: p.z, hp, max: hp, face, t: Math.random() * 3, alive: true, friend: true, def: { r: d.r },
       state: 'move', st: 0, cool: 0.4, tg: null, strike: 0, move: 0, flash: 0, healT: d.heal ? 1 : 0, slow: 0 };
     this.friends.push(cr);
     return cr;
   },
+
+  /** A creature's health: its kind's, times the stats' (the Banner Ring). */
+  creatureHp(d) { return Math.round(d.hp * (this.stats?.creatureHpMul ?? 1)); },
 
   saveArmy() { this.save.army = this.friends.map((c) => c.kind); this.store(); },
 
@@ -119,7 +122,7 @@ export const ArmyMixin = {
   armyHome(heal = true) {
     const P = this.player;
     this.friends.forEach((c, i) => {
-      if (heal) c.hp = c.max;
+      if (heal) { c.max = this.creatureHp(c.d); c.hp = c.max; } // (whole, and as the gear worn now has it)
       const [a, r] = SLOTS[i % SLOTS.length], ang = P.face + Math.PI + a;
       c.x = P.x + Math.sin(ang) * r; c.z = P.z + Math.cos(ang) * r; c.state = 'move'; c.tg = null; c.fetch = null;
       this.world.collide(c, c.d.r);
@@ -390,7 +393,7 @@ export const ArmyMixin = {
     if (given) return;
     this.fx.poof(c.x, y + 0.5, c.z, c.d.color, 14, 0.1, 2.5);
     sfx('poof');
-    this.releaseSoul(c.x, c.z, costOf(c.kind).souls);
+    this.releaseSoul(c.x, c.z, costOf(c.kind).souls, true); // (its price back: not more with the Soul Ring)
     this.armyStats.fallen++;
     this.tipOnce('fallen', t('tip.fallen'));
     this.saveArmy();
@@ -399,12 +402,12 @@ export const ArmyMixin = {
   // ---------- souls on the ground ----------
 
   /** n souls drop to the ground round (x, z): walk over them (or let a creature that follows you fetch them). */
-  releaseSoul(x, z, n) {
+  releaseSoul(x, z, n, raw = false) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, r = n > 1 ? 0.3 + Math.random() * Math.min(1.8, 0.25 * n) : 0;
       const p = { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r };
       this.world.collide(p, 0.3);
-      this.addSoul(p.x, p.z, heightAt(x, z) + 1);
+      this.addSoul(p.x, p.z, heightAt(x, z) + 1).raw = raw;
     }
     if (n > 0) this.tipOnce('souls', t('tip.souls'));
   },
@@ -424,7 +427,8 @@ export const ArmyMixin = {
     if (s.state === 'fly') return;
     s.state = 'fly'; s.t = 0;
     if (s.claim?.fetch === s) s.claim.fetch = null;
-    this.save.souls++; this.save.collected++;
+    if (s.raw) this.save.souls++; // (a fallen creature's price back)
+    else this.gainSoul(); // (a beaten foe's: the Soul Ring gives more, counted here once)
     if (by) this.armyStats.fetched++;
     sfx('soul');
     const k = this.pickKind();
@@ -467,11 +471,11 @@ export const ArmyMixin = {
   },
 
   /** The souls still on the ground, for the save. */
-  looseSouls() { return this.souls.filter((s) => s.state !== 'fly').slice(0, 120).map((s) => [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10]); },
+  looseSouls() { return this.souls.filter((s) => s.state !== 'fly').slice(0, 120).map((s) => [Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10, ...(s.raw ? [1] : [])]); },
   loadSouls() {
     for (const s of this.souls) this.scene.remove(s.obj);
     this.souls = [];
-    for (const [x, z] of this.save.loose || []) this.addSoul(x, z);
+    for (const [x, z, raw] of this.save.loose || []) this.addSoul(x, z).raw = !!raw;
   },
 };
 

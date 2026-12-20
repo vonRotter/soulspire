@@ -116,6 +116,55 @@ The plan as it was written:
 - Rival altars: beat a rival, then bring a creature to the rival's altar and hold the ritual while their guards
   come. The rival is banished and the seal on the spire opens.
 
+## 2b Levelling and gear
+
+**Status: done on branch `soul-gear`** (December 2026). The numbers and tables are in the README's **Levelling and
+gear** section; checks in `tests/gear.mjs`.
+
+- [x] `src/game/stats.js`: the stats, the price table (`PRICES`: the next level costs the level plus 2), the staffs
+  (`STAFFS`), the rings (`RINGS`), the rivals' gifts (`RIVAL_GEAR`), the save's fields (`gearSave`: defaults and
+  migration in one), and `computeStats`.
+- [x] `game.stats` as agreed: `maxHp`, `maxStam`, `maxMana`, `staffMul`, `poiseMul`, `spellMul`, `manaRegenMul` (1
+  from gear for now: the wells multiply it), `soulMul`, `armyCap` (Spirit 2 to 6, the Banner Ring +1, never past 6),
+  and `creatureHpMul`, `atkTime`, `atkStam`, `manaHit`, `manaCrit`, `parryWin`, `noticeMul`, `flaskHeal`,
+  `stamRegenMul`, `level`. Note: `game.stats` already held the combat counters (`blocks`, `parries`, ...: the combat
+  test reads them); they stay in the same object, and the recompute assigns into it.
+- [x] The combat code reads it: the bars' most, stamina refill, magic trickle, the parry window, the flask, a staff
+  blow's timing, stamina, damage, poise and magic back (`atkDef(id)` gives a blow's numbers for the staff worn),
+  spell damage, souls picked up (`gainSoul`), and how far foes notice you (`foes.js`).
+- [x] Levelling at a lit shrine: rest, then E / B by the fire opens the shrine's menu (Grow stronger, Gear, Done),
+  steered by the stick, the D-pad, the arrows or the mouse; big cards with icons; each stat card shows what a point
+  gives. The first rest says it in one sentence (read aloud).
+- [x] Gear: 4 staffs (the first plus 3), 6 rings, two ring slots; changed in the shrine's menu; each staff its own
+  look in the wizard's hand (`Wizard.setStaff` in `core/bean.js`, which measures the roll's lift again).
+- [x] Where: six pieces in side branches and optional places (two a region: the ruins' watchtower lookout and wall's
+  end, the library's reed pool and scriptorium, the terraces' beekeeper's hut and shelf lookout; `layout.js`
+  `GEAR_SPOTS`), and one gift per rival through `rivalReward(id)` (Morrow: Stonehead Staff, Quill: Willow Wand, the
+  third: Banner Ring). The fight code calls `this.rivalReward?.(id)` when Morrow and Quill yield (in the dialog's
+  end, next to where 2a's `rivalYielded` belongs).
+- [x] Save fields with defaults; old saves load at level 1 with the first staff.
+- [x] The autopilot levels up at every rest through the menu, takes one piece of gear in each region, and wears what
+  it likes best.
+
+Changes in shared files (for the merge):
+
+- `game.js`: imports and mixes in `GearMixin`; `recomputeStats()` after making the player and in `begin()`, then
+  `applyGear()`; `rest()` and `afterFade()` fill magic and stamina to `stats.maxMana` / `stats.maxStam`; the first
+  rest also says the levelling sentence (`levelTip`); `updateSouls` calls `gainSoul()` instead of `souls++`;
+  `nearUse()` asks `nearGear()` before `nearPlace()`; the resting prompt is `p.restMenu` with its key; the hint
+  falls back to `gearHint()`; `step()` calls `updateGear(dt)`.
+- `combat.js`: reads `this.stats` (with defaults) for the magic and stamina most and refill, the parry window, the
+  flask, staff damage, poise and magic back, spell damage; `startAttack` takes `this.atkDef(id)`; by the fire, `use`
+  opens `shrineMenu()` instead of getting up.
+- `core/bean.js`: the staff is built by `buildStaff(look)` into its own group; `setStaff(look)` swaps it.
+- `bosses.js`, `library.js`: one line each, `this.rivalReward?.('morrow' / 'quill')`.
+- `foes.js`: `foeSense` scales sight and hearing by `stats.noticeMul`.
+- `hud.js`: the bars' lengths follow their most; `style.css`: the bars' frame and the shrine menu's cards.
+- `layout.js`: `GEAR_SPOTS` (new, before `SIGNS`). New files: `stats.js`, `gear.js`, `strings-gear.js` (its words,
+  apart from `strings.js` to keep the merge simple), `tests/gear.mjs`.
+- `tests/bot.js`, `tests/play.mjs`: the menu, the gear legs, souls kept for levels (summons from what is left over,
+  or in a duel); a region now has four legs before going home (its gear leg).
+
 ## Phase 2 split (three agents in parallel, merged after)
 
 The owner added, after phase 1 started: **levelling** with souls at shrines, four stats (Vigor: health;
@@ -174,3 +223,27 @@ For the merge:
   already in `sacrifice.js` (`ALTARS`, `GUARDS.third`, `ARENAS.third`, at the summit).
 - Souls are spent by both 2a (`ARMY_COST`) and 2b (levelling): balance the two tables together.
 - The autopilot banishes Morrow and Quill; once the third rival exists it should fight it and do its altar too.
+### 2c done: Tansy, Keeper of the Amber Queen
+
+- [x] Model: `HiveWizard` (`src/game/rival3model.js`), a Wizard with a straw skep hat, net veil, honeycomb collar,
+  a crook with an amber lantern, and a ring of bees (12674 triangles, 50 draws; budget 14000 / 60).
+- [x] Fight (`src/game/rival3.js`, `ThirdMixin`): her lesson is the ground. Amber pools (walk 0.5x, roll 0.72x, at
+  most 10 loose pools; Flame Ring melts, Tide Wave washes); bees go for whoever stands in amber.
+  Close (`rivalCombat`, table `RIVAL3`): crook (gold, 0.5 s, 13) into crook2 (gold, 0.36 s, 14, sometimes held
+  0.4 s), slam (red, 0.85 s, 20, ring 3 m, leaves amber); poise 60, stagger 1.7 s. Shell when pressed (45 damage
+  within a few seconds; 0.55 s to harden, 6 s, every 10 s at most): light staff blows bounce off from any side (spells and creatures get through); a
+  charged heavy blow or a parry cracks it into a stagger. From afar: lob (0.8 s, 3 globs, 1.7 m, 12, unblockable),
+  swarm (1.0 s, 4.2 m/s, turns 2 rad/s, 7 s, 10 to you, 14 to every creature within 2.5 m of the one it reaches;
+  swatted by the staff, blocked, lost for 1 s by a roll), burst (0.5 s, 3.4 m, 18, on the biggest clump; picked
+  more often with two or more creatures out). Half health: four 60 s pools round the ring, 5 globs, 2 swarms
+  (4.8 m/s), a second burst circle on you, crook3 (gold, 0.45 s, 15), a shell at once.
+- [x] Arena: the summit ring with two fog walls (west from the climb, east to the altar stub), sealed when she
+  speaks. Meeting lines name the rivals you have beaten. Yield: kneels, 14 souls, `save.third = true`,
+  `this.rivalYielded?.('third')` and `this.rivalReward?.('third')`; the climb's camp (`t-climb`) stays away after.
+  Fading: back at the upper terrace's shrine, she resets. Gentle: 1.5x wind-ups, 0.6x damage.
+- [x] Shared files touched (small, guarded with `?.`): `combat.js` (amber slows walking and rolls via
+  `stickyAt`; Tansy in `targets()` and the bolt dodge list; the shell counts as a guard from every side; yield
+  dispatch), `bosses.js` (`mv.land?.()` after a rival's blow lands), `game.js` (mixin, `save.third`, make / reset /
+  update, `campAsleep` filter in `spawnFoes`), `places.js` (cull list), `audio.js` (`buzz`, `glob`),
+  `tests/models.mjs`, `tests/bot.js`, `tests/play.mjs`, `package.json`.
+- Tests: `tests/rival3.mjs` (in `npm test`). The autopilot beats her for both gods in the terraces leg.

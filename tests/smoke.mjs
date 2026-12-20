@@ -41,20 +41,20 @@ await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => request
 await page.keyboard.press('Escape');
 check(await until(() => game.state === 'play'), 'Esc again resumes');
 
-// calling a creature costs souls and mana (the details: tests/army.mjs)
+// calling a creature costs souls and mana; at level 1 (Spirit 1) you can lead two (the details: tests/army.mjs)
 const sum = await page.evaluate(() => {
   game.save.souls = 7; game.player.mana = 100;
   game.summon(); const a = game.friends.length, s1 = game.save.souls, m1 = Math.round(game.player.mana);
   game.summon(); game.summon(); game.summon();
   return { a, s1, m1, n: game.friends.length, s: game.save.souls, kind: game.friends[0]?.kind };
 });
-check(sum.a === 1 && sum.kind === 'crab' && sum.s1 === 5 && sum.m1 === 80 && sum.n === 3 && sum.s === 1, `a Nipper costs 2 souls and 20 magic; with 7 souls, three (${JSON.stringify(sum)})`);
+check(sum.a === 1 && sum.kind === 'crab' && sum.s1 === 5 && sum.m1 === 80 && sum.n === 2 && sum.s === 3, `a Nipper costs 2 souls and 20 magic; with 7 souls, two (Spirit 1 leads two: the third is refused) (${JSON.stringify(sum)})`);
 
 // fading: the souls stay where you fell; walk back to them to get them back
 const fade = await page.evaluate(() => {
   const P = game.player;
   P.x = 0; P.z = -30; P.inv = 0; game.save.souls = 5;
-  const army = game.friends.length * 2; // (three Nippers, 2 souls each: their souls wait in the pile too)
+  const army = game.friends.length * 2; // (two Nippers, 2 souls each: their souls wait in the pile too)
   game.hurtPlayer(500);
   const s = { state: game.state, pile: game.save.pile && game.save.pile.n - army, souls: game.save.souls, army };
   game.simulate(3.2);
@@ -67,7 +67,7 @@ const fade = await page.evaluate(() => {
   s.back = game.save.souls - army; s.pileLeft = game.save.pile;
   return s;
 });
-check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0 && fade.army === 6, 'fading leaves the souls behind (with the army\'s)');
+check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0 && fade.army === 4, 'fading leaves the souls behind (with the army\'s)');
 check(fade.after === 'play' && fade.hp === 100 && fade.home === 'landing' && fade.fromHome < 4 && fade.friends === 0, `back at the hub's shrine, whole, the army gone (${JSON.stringify(fade)})`);
 check(fade.back === 5 && !fade.pileLeft, 'walking into the pile gets the souls back');
 

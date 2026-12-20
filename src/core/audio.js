@@ -71,6 +71,8 @@ const SFX = {
   stagger: () => { [660, 520, 660, 520].forEach((f, i) => tone({ f, d: 0.08, type: 'triangle', v: 0.07, at: i * 0.07 })); },
   glint: () => { tone({ f: 2200, f2: 2600, d: 0.12, type: 'sine', v: 0.08 }); },
   notice: () => { tone({ f: 520, f2: 780, d: 0.14, type: 'triangle', v: 0.09 }); },
+  buzz: () => { tone({ f: 210, f2: 240, d: 0.45, type: 'sawtooth', v: 0.06 }); tone({ f: 420, f2: 380, d: 0.4, type: 'square', v: 0.03 }); },
+  glob: () => { tone({ f: 260, f2: 120, d: 0.2, type: 'sine', v: 0.14 }); tone({ f: 700, d: 0.12, noise: true, v: 0.06 }); },
   gate: () => { tone({ f: 200, f2: 400, d: 0.8, type: 'sine', v: 0.12 }); tone({ f: 600, d: 0.8, noise: true, v: 0.05 }); },
 };
 

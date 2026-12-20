@@ -9,7 +9,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120f16; fon
 .hud { position: fixed; inset: 0; pointer-events: none; }
 
 /* bars: thin, framed, top left */
-.bars { position: absolute; left: 22px; top: 20px; width: min(340px, 42vw); }
+.bars { position: absolute; left: 22px; top: 20px; width: min(560px, 60vw); }
 .bar { position: relative; height: 9px; margin-bottom: 5px; background: rgba(10, 8, 12, 0.7); border: 1px solid rgba(201, 164, 90, 0.5); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 .bar i, .bar b { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
 .bar.hp { height: 12px; } .bar.hp i { background: linear-gradient(#d0474f, #8e1f2c); } .bar.hp b { background: #e8c87a; opacity: 0.8; }
@@ -95,3 +95,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120f16; fon
 .god { text-align: center; } .god .emblem { font-size: 42px; filter: drop-shadow(0 0 10px var(--c)); } .god h3 { margin: 6px 0; color: var(--c); font-family: Cinzel, Georgia, serif; font-size: 19px; } .god p { font-size: 14px; font-weight: 500; opacity: 0.9; }
 .controls { margin: 0 auto; border-collapse: collapse; font-size: 15px; text-align: left; }
 .controls td, .controls th { padding: 3px 12px; } .controls tr:nth-child(even) td { background: rgba(255, 255, 255, 0.04); }
+
+/* the shrine's menus (levelling and gear): wide cards, big text, an icon each */
+.shrine .panel { width: min(680px, 94vw); }
+.shrine .items { align-items: stretch; }
+.shrine .items button { text-align: left; min-width: 0; width: 100%; padding: 10px 16px; font-size: 20px; }
+.shrine .items button.small { text-align: center; font-size: 17px; }
+.shrine .items button.sel::before { content: ''; }
+.shrine .items button.dim { opacity: 0.55; }
+.shrine .items button.dim.sel { opacity: 0.8; }
+.card { display: grid; grid-template-columns: 46px 1fr auto; gap: 2px 14px; align-items: center; }
+.card .ic { grid-row: span 2; width: 46px; height: 46px; filter: drop-shadow(0 0 6px currentColor); }
+.card .ic svg { width: 100%; height: 100%; display: block; }
+.card .nm { font-size: 22px; font-weight: 600; } .card .nm em { font-style: normal; color: var(--gold-l); margin-left: 6px; }
+.card .tag { font-size: 16px; color: var(--gold-l); }
+.card .fx { grid-column: 2 / 4; font-size: 16px; font-weight: 500; opacity: 0.9; }

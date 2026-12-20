@@ -16,6 +16,8 @@ import { SacrificeMixin, wellStart } from './sacrifice.js';
 import { CombatMixin, PLAYER, MAGIC, STAM, GENTLE, turnTo } from './combat.js';
 import { FoesMixin } from './foes.js';
 import { BossMixin } from './bosses.js';
+import { GearMixin } from './gear.js';
+import { ThirdMixin } from './rival3.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -33,7 +35,7 @@ const SAVE_KEY = 'soulspire.v1';
 // optional, which way one stands guard; else at random)
 // (the army and Sacrifice, phase 2a: army (the kinds you lead), pick (the kind the button calls), order, wells (who
 // holds each: 'me' or a rival), altars (each rival: 'yielded' or 'banished'), seals, loose (souls on the ground), called)
-export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false,
+export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false, third: false,
   world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0,
   army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false });
 
@@ -75,7 +77,7 @@ export class Game {
     this.setGfx(this.gfx);
     this.shake = 0; this.hitStop = 0; this.frameTimes = [];
     this.stats = { blocks: 0, parries: 0, ripostes: 0, backstabs: 0, guardBreaks: 0 }; // (tests and curious grown-ups)
-    this.armyStats = { summoned: 0, fallen: 0, given: 0, fetched: 0, blows: 0, taken: 0, healed: 0, broken: 0, orders: {} }; // (the same)
+    this.armyStats = { summoned: 0, fallen: 0, given: 0, fetched: 0, blows: 0, taken: 0, healed: 0, broken: 0, spent: 0, orders: {} }; // (the same)
     this.tips = [];
     this.fx = new Fx(this.scene);
     this.input = new Input(this.renderer.domElement);
@@ -87,6 +89,7 @@ export class Game {
     const prof = couchProfile();
     this.color = PLAYER_COLORS[prof?.colorIndex ?? 4]?.hex ?? 0x9b5de5;
     this.player = this.makePlayer();
+    this.recomputeStats(); // (levelling and gear: stats.js, gear.js)
     this.scene.add(this.player.model.group);
     this.foes = []; this.friends = []; this.shots = []; this.souls = []; this.pileObj = null;
     this.camYaw = 0; this.camPitch = 0.32; this.camDist = 6.4;
@@ -94,6 +97,7 @@ export class Game {
     this.time = 0;
     this.makeBoss();
     this.makeQuill();
+    this.makeThird(); // (the terraces' rival: rival3.js)
     this.buildAltarBeams();
     this.spawnFoes();
     this.placeAtShrine();
@@ -255,6 +259,8 @@ export class Game {
     this.applyWells();
     this.applySeals();
     this.endCam = false;
+    this.recomputeStats();
+    this.applyGear();
     this.resetVale();
     this.placeAtShrine();
     this.loadArmy();
@@ -293,7 +299,7 @@ export class Game {
 
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
-    this.foes = CAMPS.flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
+    this.foes = CAMPS.filter((c) => !this.campAsleep?.(c)).flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
     this.foes.push(...this.wellGuards()); // (the small guards of the wells a rival holds)
   }
 
@@ -314,6 +320,7 @@ export class Game {
     this.world.setNorthGate(this.save.beaten, true);
     this.resetQuill();
     this.resetRival(this.quill);
+    this.resetThird();
     this.placeRivals();
     this.hud.setBoss(null);
     this.player.lock = null;
@@ -358,9 +365,11 @@ export class Game {
     this.updateQuill(dt);
     if (qLock && Q.state === 'duel') { Q.face = qFace; Q.obj.rotation.y = qFace; }
     this.updateArmy(dt);
+    this.updateThird(dt); // (after the army: amber slows the creatures)
     this.updateShots(dt);
     this.updateSouls(dt);
     this.updateSites(dt);
+    this.updateGear(dt);
     this.world.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -377,6 +386,7 @@ export class Game {
     this.player.model.update(dt, 0);
     this.boss.model.update(dt, 0);
     this.quill.model.update(dt, 0);
+    this.third.model.update(dt, 0);
     this.updateCamera(dt);
     if (this.state !== 'title' && this.state !== 'god') this.hud.update(dt, this);
   }
@@ -401,16 +411,16 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return this.nearPlace() || this.nearSite(); // a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
+    return this.nearGear() || this.nearPlace() || this.nearSite(); // gear to take, a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
   }
 
   checkPlaces() {
     const n = this.nearUse();
     const R = this.player.ritual;
-    if (this.player.rest) this.hud.setPrompt(t('p.resting'), false);
+    if (this.player.rest) this.hud.setPrompt(t('p.restMenu'), this.input.usedPad ? 'B' : 'E'); // (by the fire: the shrine's menu)
     else if (R) this.hud.setPrompt(t(R.kind === 'well' ? 'p.wellRitual' : (this.altarCreature(R.site) ? 'p.altarRitual' : 'p.altarNeed')), false);
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
-    else this.hud.setPrompt(this.siteHint() || this.placeHint(), false); // a closed shortcut from the hub's side, the sealed door
+    else this.hud.setPrompt(this.siteHint() || this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
@@ -449,14 +459,14 @@ export class Game {
     P.model.seated = true;
     P.lock = null; P.cast = null; P.atk = null; P.block = false; P.buf = null; P.drink = 0;
     this.save.respawn = s.id;
-    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = MAGIC.max; P.stam = STAM.max; // resting is how magic fills up
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = this.stats.maxMana ?? MAGIC.max; P.stam = this.stats.maxStam ?? STAM.max; // resting is how magic fills up
     sfx('shrine');
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.4, s.z, 0xffd27a, 18, 0.1, 2.5);
     this.resetVale();
     this.armyHome(); // (the creatures rest too: whole again, beside you)
     this.save.rested = (this.save.rested || 0) + 1;
     this.hud.toast(t('toast.rested'), 5);
-    if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(t('toast.rested')); }
+    if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(`${t('toast.rested')} ${this.levelTip?.() ?? ''}`); } // (and, the first time, what levelling is)
     this.store();
   }
 
@@ -498,7 +508,7 @@ export class Game {
   afterFade() {
     const P = this.player;
     this.hud.menu(null);
-    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = MAGIC.max; P.stam = STAM.max; P.roll = 0; P.cast = null; P.atk = null; P.drink = 0; P.inv = 1.5;
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = this.stats.maxMana ?? MAGIC.max; P.stam = this.stats.maxStam ?? STAM.max; P.roll = 0; P.cast = null; P.atk = null; P.drink = 0; P.inv = 1.5;
     P.down = 0; P.getUp = 0; P.stun = 0; P.block = false; P.buf = null;
     this.standUp(true);
     this.resetVale();
@@ -601,4 +611,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin);

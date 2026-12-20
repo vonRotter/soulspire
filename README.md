@@ -7,6 +7,9 @@ Library, where Quill waits; and the Amber Terraces. You fight Mosslings, Thornbu
 a staff and two spells, call a small army of creatures with the souls you gather, claim mana wells, light shrines,
 open shortcuts home, and find what is hidden off the way. Each rival you beat waits at an altar: send them away
 there, and one of the three seals on the spire breaks. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
+Library, where Quill waits; and the Amber Terraces, where Tansy waits on the summit. You fight Mosslings, Thornbulbs, Inkwisps and Stonewardens with
+a staff and two spells, call a creature friend to fight beside you, light shrines, open shortcuts home, and find
+what is hidden off the way. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
 kneels and gives up. The look is dusk and fog, bonfire shrines, and old stone: moody, without skulls,
 bodies, or gore. Little reading, English and Norwegian (bokmål), optional read-aloud.
 
@@ -83,7 +86,31 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   strip (step out of it). She also throws fans of moon feathers and calls down moonlight circles. Up close she
   jabs twice with her staff (gold) or beats her wings all round (red), and she does not shoot point-blank between
   blows. At half health two small Inkwisps (20 health) join, and she throws two fans at a time.
-- Beating Quill ends the road for now (the Soulspire is still sealed).
+- Beating Quill ends the road for now in the library (the Soulspire is still sealed).
+
+## The third rival: Tansy, on the Amber Terraces (rework, phase 2c)
+
+- **Tansy, Keeper of the Amber Queen**: a patient beekeeper in a coiled straw skep hat with a net veil, a honeycomb
+  collar and a moss-green cape, with a shepherd's crook that carries a lantern of amber, and six bees circling her
+  hat. She waits in the ring of standing stones on the summit; two fog walls (the climb, and the stub to the altar)
+  shut when she speaks. She notices the rivals you have already beaten.
+- **What she teaches: the ground.** She sets sticky **amber** on the floor. In amber you walk at half speed and roll
+  about a quarter shorter, and her bees go first for whoever stands in it (you or a creature). Keep moving, fight on
+  clean ground, and clear it: Flame Ring melts the pools round you, Tide Wave washes away those in front.
+- **Up close** (the same rules as the other rivals): a crook sweep and a second sweep (gold, 0.5 s and 0.36 s
+  wind-ups: parry them; the second is sometimes held a moment) and a lantern slam all round her (red, 0.85 s: roll
+  away), which leaves amber at her feet. Pressed hard (about 45 damage in a few seconds), she **hardens in a shell
+  of amber** (0.55 s): quick staff blows bounce off it from any side for 6 s (spells and creatures still get through), but a charged heavy blow or a parry
+  cracks it, and she reels, open to a riposte. Her poise (60) breaks after about five light blows.
+- **From afar**: amber globs lobbed where you stand and round your creatures (0.8 s, circles show where they land,
+  12 each; they cannot be blocked, step out); a **swarm** that follows its target at about walking pace (swat it with
+  the staff, block it, or roll and it loses you a moment; 10 to you, and 14 to every creature round the one it
+  reaches); and a **honey burst** that lands where most of you stand together (0.5 s, 3.4 m, 18): spread out.
+- **At half health** the hive wakes: four amber pools that stay round the ring, five globs at a time, two swarms, a
+  second burst circle on you, a third crook sweep, and a shell at once.
+- Beaten, she kneels and yields, gives 14 souls, and the guards on the climb stay away after. Fading in the fight
+  brings you back at the upper terrace's shrine, and she waits again, at full health. In Gentle mode her wind-ups are
+  1.5 times as long and her hits softer.
 
 ## The connected world (rework, part 1b)
 
@@ -110,7 +137,7 @@ builds the ground from it.
 - **The Amber Terraces** (east): a lowland under the terraces, an orchard slope, two ways up to the middle terrace
   (a stone stair, or the cart track round the east), a plank bridge over a gorge (or the low way down round the
   gorge's foot), a waterfall terrace, a switchback past a shelf to the upper terrace (its shrine), and a climb past a
-  Stonewarden to a summit ring of standing stones, the arena of the rival to come, with its altar beyond. Off the
+  Stonewarden to a summit ring of standing stones, Tansy's arena, with its altar beyond. Off the
   ways: the old press house (a mana well), the beekeeper's hut, the shelf's lookout (over the low hills to the east), and a bench under a tree.
 - **Camps** stay sparse over the larger ground: 31 foes in 21 camps (11, 11 and 9 a region); some stretches (the
   far shores, the lookouts, the quiet places) have none.
@@ -172,6 +199,51 @@ builds the ground from it.
   side when you keep away. Foes notice creatures only close by, and target the nearest one that is fighting them.
 - **Teaching**: summoning, orders, souls on the ground, a fallen creature, wells (and their ritual) and altars (and
   theirs) are each explained once, when they first come up, in one sentence (read aloud if read-aloud is on).
+## Levelling and gear (rework, part 2b)
+
+Souls pay for growing stronger (and, after the army part of the rework, for creatures too: the same souls). The
+numbers are in `src/game/stats.js`; the menus, the gear in the world and the rivals' gifts in `src/game/gear.js`.
+
+- **Levelling**: rest at a lit shrine, then press E (B on a pad) by the fire: **Grow stronger** buys one point in a
+  stat for the next level's price. Each card shows what the point gives before you buy (for example "Health 120 →
+  130"). The first rest says so in one sentence (read aloud). Every stat starts at 1 and stops at 10; the level is 1
+  plus every point bought (37 at most).
+  - **Vigor**: +10 health a point (100 at 1, 190 at 10).
+  - **Endurance**: +10 stamina a point (100 to 190).
+  - **Might**: staff damage and the poise a staff blow takes off, +10% a point (a light blow 10, 11, 12 ... 19).
+  - **Spirit**: +10 magic a point (100 to 190), spells +8% a point (Ember Bolt 12 to 21 at 10), and how many
+    creatures you can lead: 2, 2, 3, 3, 4, 4, 5, 5, 6, 6.
+- **Prices** (one table, `PRICES`): the next level costs the level plus 2 souls: 3 souls for level 2, 4 for level 3,
+  ... 9 for level 8, 13 for level 12. Level 8 costs 42 souls in all, level 10 60, level 12 88.
+- **Gear** (Gear, by the fire): a staff and two rings, changed only at a shrine. Each staff looks different in the
+  wizard's hand.
+
+  | Staff | What it does | Where |
+  |---|---|---|
+  | Wanderer's Staff | the first staff: light blow 10, 14 stamina, 5 magic back a hit | you start with it |
+  | Stonehead Staff | blows take 1.2 times as long; +30% damage, +60% poise damage, +30% stamina a blow | Morrow's gift |
+  | Willow Wand | blows take 0.8 times as long; 25% less damage and poise, 25% less stamina; spells +35% | Quill's gift |
+  | Wellspring Staff | a hit gives 12 magic back (not 5; 24 for a riposte or backstab), 10% less damage | the way into the old scriptorium (library, off the north shore) |
+
+  | Ring | What it does | Where |
+  |---|---|---|
+  | Guard Ring | the parry window 0.22 → 0.34 s (Gentle 0.32 → 0.44) | the end of the old town wall (ruins, west of the plaza) |
+  | Hush Ring | foes see and hear you only 0.55 times as far | the watchtower lookout (ruins, off the ridge) |
+  | Soul Ring | 50% more souls (a half left over counts towards the next) | the reed pool (library, off the south shore) |
+  | Flask Ring | a flask heals 60, not 38 | the path out to the shelf's lookout (terraces, off the switchback) |
+  | Breath Ring | stamina comes back 1.35 times as fast (46 → 62 a second) | the beekeeper's hut (terraces, off the middle terrace) |
+  | Banner Ring | one more creature (never past 6), creatures 25% more health | the third rival's gift |
+
+  Gear in the world lies on a stone in a pool of its own light, with a faint shaft above it; a few steps away it
+  says what it is. The first piece found says how to put it on. Not every side way has something: the jetty, the
+  bench, the walled garden, the quarry, the bell isle and the north field have none.
+- **game.stats** (one object, recomputed when the level or the gear changes) holds what the rest of the game reads:
+  `maxHp`, `maxStam`, `maxMana`, `staffMul`, `poiseMul`, `spellMul`, `manaRegenMul`, `soulMul`, `armyCap`,
+  `creatureHpMul`, `atkTime`, `atkStam`, `manaHit`, `manaCrit`, `parryWin`, `noticeMul`, `flaskHeal`,
+  `stamRegenMul`, `level` (and the combat counters that were kept there before). The health, stamina and magic
+  bars grow with their most.
+- **Save**: `stats`, `level`, `gear` (what you have), `staff` and `rings` (what you wear), `soulCarry`; old saves
+  load at level 1 with the first staff.
 
 ## Combat
 
@@ -229,6 +301,8 @@ The numbers below are for the normal game.
 | Order: attack (the locked target, else the nearest) | T | D-pad right |
 | Order: hold here | X | D-pad left |
 | Light a shrine, rest at it; a well's or an altar's ritual | E | B |
+| Call a friend | R | LT |
+| Light a shrine, rest at it; by the fire: grow stronger, gear | E | B |
 | Pause (graphics, Gentle mode) | Esc or P | Start |
 
 In menus the D-pad and the left stick
@@ -247,6 +321,7 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 ```sh
 npx vite --port 5174 --strictPort &
 npm test                         # smoke test, combat rules, the world, the roll, the models, the army, then a play-through of both gods
+npm test                         # smoke test, combat rules, the world, the roll, the models, levelling and gear, Tansy, then a play-through of both gods
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from three sides, and in its action poses
 ```
@@ -261,6 +336,8 @@ and red tells, at most two attackers at once, and the leash.
 roll. `tests/models.mjs` builds each foe and creature (and checks a full army of six stays within 36000 triangles
 and 192 draws), and the three wizards (you, Morrow,
 and Quill), in a small studio (`tests/studio.js`) and checks each stays within a budget of triangles and
+roll. `tests/models.mjs` builds each foe and friend, and the four wizards (you, Morrow,
+Quill and Tansy), in a small studio (`tests/studio.js`) and checks each stays within a budget of triangles and
 draw calls, so a crowd still runs on slow computers. The shape helpers the models share are in
 `src/core/shapes.js`.
 
@@ -285,14 +362,36 @@ opens the shortcut from its far side and takes it home. It calls an army as soul
 sturdy one, two ranged and a helper), orders it to attack in fights and to follow on the way, and walks over the
 souls on the ground. It prints how
 long each leg took and how often it was hit. It fights like a child with a pad: light chains, a charged heavy blow
+`tests/gear.mjs` checks levelling and gear: the price table and the caps, what each stat point does (health,
+stamina, a staff blow's damage and poise, magic, a spell's damage, creatures), each staff (damage, poise, stamina,
+timing, magic back, spells) and ring, putting on and taking off (a staff, two ring slots, a ring moving between
+hands), the gear in the world (reachable from the hub through its region with the flood, off the main ways, taken
+once, says what it is), the rivals' gifts (also when Morrow and Quill yield in the duel), the shrine's menu by
+keyboard and by gamepad (D-pad and stick), each staff on the wizard (triangles, draw calls, the roll above the
+ground), and the save over a reload (and an old save).
+
+`tests/rival3.mjs` checks Tansy's fight: the fog walls seal the summit (and the flood finds no way out), each
+move's tell, timing and gold or red, the amber (slower walking, a shorter roll, Flame Ring melting it), the swarm
+(following, stinging, swatted, going for a creature in amber), the burst on a crowd, poise, the shell and the
+heavy blow that cracks it, the half-health change, the yield (hooks, save, walls, the guards gone), old saves,
+fading and her reset, and Gentle mode.
+
+`tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input over the connected world:
+Hearth goes ruins, library, terraces; Tide the other way round. In each region it lights and rests at the shrine,
+beats the rival (or reaches the summit), opens the shortcut from its far side and takes it home. It prints how
+long each leg took, how often it was hit and how often it faded, and how many tries Tansy took. It fights like a child with a pad: light chains, a charged heavy blow
 for shields and guards, parries (often) or blocks on gold blows, rolls from red ones, ripostes and backstabs when
-they open, and a flask when nothing is flying its way.
+they open, and a flask when nothing is flying its way. At each rest it opens the shrine's menu and levels up with
+the menu's own keys (Vigor and Might first), and puts on the staff and rings it likes best; it takes one piece of
+gear off the way in each region, and keeps its souls for levels (summoning only with what is left over, or in a duel).
 
 The code: `src/game/game.js` runs the game (shrines, souls, camera, fading); the army (creatures, summoning, orders,
 souls on the ground) is in `src/game/army.js`, the wells, altars, seals and the ending in `src/game/sacrifice.js`; the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
+The code: `src/game/game.js` runs the game (shrines, souls, friends, camera, fading); levelling and gear are in `src/game/stats.js` (the numbers) and `src/game/gear.js` (the menus, the gear in the world, the gifts), with their words in `src/game/strings-gear.js`; the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
 combat (stamina, the staff, guard and parry, lock-on, spells, getting hit) is in `src/game/combat.js`, the foes
 (their moves, awareness, turns, poise) in `src/game/foes.js`, and Morrow's duel and both rivals' close fighting in
-`src/game/bosses.js`; Quill's spells are in `src/game/library.js`. The smoke test also checks the library's open way in, the water, an Inkwisp's hop, Quill copying a spell,
+`src/game/bosses.js`; Quill's spells are in `src/game/library.js`; Tansy's fight (amber, swarms, globs, the burst, the shell, the summit's
+fog walls) is in `src/game/rival3.js` and her model in `src/game/rival3model.js`. The smoke test also checks the library's open way in, the water, an Inkwisp's hop, Quill copying a spell,
 and Gentle mode, that lighting a shrine leaves the foes as they are while resting brings them back (the wizard
 sitting by the fire until you move), and that each shrine has shelter behind and beside it, an open way in front,
 and no foe's home within its waking range.

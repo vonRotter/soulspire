@@ -159,9 +159,10 @@ export const FoesMixin = {
     const dx = P.x - e.x, dz = P.z - e.z;
     const ahead = (dx * Math.sin(e.face) + dz * Math.cos(e.face)) / (distP || 1);
     let rate = 0;
-    if (distP < D.aggro && ahead > 0.2) rate = 2.2 * (1.4 - distP / D.aggro); // seen: quicker when close
+    const hush = this.stats?.noticeMul ?? 1, aggro = D.aggro * hush; // (the Hush Ring: seen and heard from less far)
+    if (distP < aggro && ahead > 0.2) rate = 2.2 * (1.4 - distP / aggro); // seen: quicker when close
     const loud = P.sprint || P.roll > 0 || P.atk || P.cast ? 2.2 : P.speed > 3.2 ? 1 : 0.45; // sneaking is quiet
-    if (distP < D.hear * loud) rate = Math.max(rate, 3);
+    if (distP < D.hear * loud * hush) rate = Math.max(rate, 3);
     // a creature is noticed when it comes close, or is seen near in front (one that follows you keeps a few steps
     // behind, so sneaking up for a backstab still works)
     for (const f of this.friends) {
@@ -338,7 +339,7 @@ export const FoesMixin = {
     this.scene.remove(e.obj);
     this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : 0xc06ad8, 14, 0.12, 3);
     sfx('poof');
-    if (!e.minion) this.releaseSoul(e.x, e.z, Math.round((e.def.shield ? 2 : 1) * (this.stats?.soulMul ?? 1))); // (they wait on the ground)
+    if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? 2 : 1); // (they wait on the ground; the Soul Ring counts when picked up)
     this.beatenCount = (this.beatenCount || 0) + 1;
     // safe moments to learn: after the first foe, the guard; after the second, magic
     if (this.beatenCount === 1) this.tipOnce('guard', t('tip.guard'));
