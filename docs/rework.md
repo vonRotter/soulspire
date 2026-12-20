@@ -213,9 +213,9 @@ Shared rules so the three can be merged:
 - **Save**: `army`, `pick`, `order`, `wells`, `altars`, `seals`, `loose` (souls on the ground), `called`, `ended`,
   with defaults and a migration (a save where Morrow or Quill was beaten has them waiting at their altar).
 
-For the merge:
+For the merge (all done in the merge below):
 
-- `game.stats` in game.js is today the tests' counter object (blocks, parries, ripostes...). 2b's stats object
+- `game.stats` in game.js was then the tests' counter object (blocks, parries, ripostes...). 2b's stats object
   takes that name; the counters need another name (2a only reads `game.stats?.armyCap`, `manaRegenMul`, `soulMul`).
 - The third rival: 2a finds its object with `this.rivalById?.(id)` or `this.third` (for kneeling at the altar and
   hiding it when banished). Its fight code should call `this.rivalYielded?.('third')` and `this.rivalDuelStart?.(B,
@@ -247,3 +247,39 @@ For the merge:
   update, `campAsleep` filter in `spawnFoes`), `places.js` (cull list), `audio.js` (`buzz`, `glob`),
   `tests/models.mjs`, `tests/bot.js`, `tests/play.mjs`, `package.json`.
 - Tests: `tests/rival3.mjs` (in `npm test`). The autopilot beats her for both gods in the terraces leg.
+
+## Phase 2 merged: one game (branch ccr-75b43f72-qvrr8g)
+
+The three parts were merged with `git merge --no-ff soul-gear` (soul-gear already held 2b and 2c). Conflicts were
+in README.md, docs/rework.md, package.json, combat.js, foes.js, game.js, places.js, tests/bot.js, tests/models.mjs and
+tests/play.mjs; each was resolved by keeping both sides. What had to be made to work together:
+
+- **Stats**: `game.stats` is 2b's derived object (with the combat counters kept in it). The army reads `armyCap`
+  (Spirit 2 to 6, the Banner Ring +1), `creatureHpMul` (a creature's health; those already called get it at the next
+  rest), `manaRegenMul` (with the wells: (1.2 + 0.8 a well) × it), and `soulMul`.
+- **Souls**: foes' souls lie on the ground and count through `gainSoul()` when picked up (by you or a creature), so
+  the Soul Ring counts once; a fallen creature's price comes back as it was (not through the ring). The magic cap,
+  the rest and the fade fill to `stats.maxMana` / `maxStam`.
+- **Tansy**: her duel start calls `rivalDuelStart(T, 'third')` (creatures come in through her fog wall, +10% health
+  a creature, two Mosslings from two creatures; she already punishes clumps with her burst and swarms); her yield
+  calls `rivalYielded('third')` and `rivalReward('third')`; the altar finds her as `this.third`; her well (the
+  terraces' falls) starts hers with a guard; her amber slows your creatures (checked in `tests/army.mjs`).
+- **Keys**: the shrine's menu holds the game still (only the menu steers), so the D-pad's orders and the summon
+  button cannot fire under it; no other clash.
+- **Autopilot**: claims the hub's well; per region: gear, shrine, rival, altar, shortcut, hub; all three rivals
+  banished; into the open spire for the ending. It levels at every rest (Vigor 3, Might 2, Spirit 2.5, Endurance 1
+  by weight), wears the Banner Ring first, and fills its army from what is left after the next level's price once
+  it leads two (always in a duel). When a fight leaves it in a nook the walking flood does not reach, it walks back
+  along its own trail.
+
+**The souls economy**, measured with the autopilot over whole games (souls picked up; spent on levels; spent on
+creatures, some of it the same souls coming back from fallen creatures; the army as each duel began):
+
+| | Hearth | Tide |
+|---|---|---|
+| Before (merged, foes 1 soul, a Stonewarden 2) | 76 picked up; levels 42 (level 8); creatures 42; army 2, 2, 2 | stuck in the library (a nook): 49 picked up, level 6, army 2, 2 |
+| After (foes 2 souls, a Stonewarden 3), run 1 | 100; levels 63 (level 10); creatures 61; army 2, 3, 3 | 125; levels 88 (level 12); creatures 67; army 2, 2, 4 |
+
+The level prices (the level plus 2) and the creature prices (2 to 4) stayed; the foes' souls doubled
+(`FOE_SOULS` in foes.js). What binds the army in the late fights is Spirit (the cap), not the souls.
+
