@@ -225,6 +225,7 @@ export class Game {
   /** A line of dialog (the game waits for A / Enter), then next(). */
   dialog(who, lines, next) {
     this.state = 'dialog';
+    this.hud.setPrompt('', false); // (no button prompt left under the words)
     this.input.setMouseLook(false);
     let i = 0;
     const show = () => { this.hud.say(who, lines[i]); this.say(lines[i]); };
