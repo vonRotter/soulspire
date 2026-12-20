@@ -115,3 +115,30 @@ The plan as it was written:
   wells.
 - Rival altars: beat a rival, then bring a creature to the rival's altar and hold the ritual while their guards
   come. The rival is banished and the seal on the spire opens.
+
+## Phase 2 split (three agents in parallel, merged after)
+
+The owner added, after phase 1 started: **levelling** with souls at shrines, four stats (Vigor: health;
+Endurance: stamina; Might: staff damage and poise; Spirit: mana, spell power, and how many creatures you can lead,
+up to 6), and **gear**: a few staffs with different strengths and rings (two slots).
+
+- **2a Army and Sacrifice** (main checkout, branch ccr-75b43f72-qvrr8g): creatures, summoning, orders, souls,
+  one mana pool (the player's existing `P.mana`), mana wells, rival altars and the spire's seals, the ending.
+- **2b Levelling and gear** (worktree soul-gear): stats, levelling at shrines, staffs, rings, where gear is found.
+- **2c The third rival** (worktree soul-rival): the Amber Terraces' rival wizard, its model and fight.
+
+Shared rules so the three can be merged:
+
+- **Stats** live in `src/game/stats.js` (2b). It keeps `game.stats`, a plain object recomputed whenever level or
+  gear changes, with at least: `maxHp`, `maxStam`, `maxMana`, `staffMul` (staff damage), `poiseMul` (poise damage),
+  `spellMul` (spell damage), `manaRegenMul`, `soulMul` (souls gained), `armyCap` (creatures you can lead). Others
+  read it with defaults: `(game.stats?.armyCap ?? 6)`, `(game.stats?.manaRegenMul ?? 1)`, and so on.
+- **Souls** stay in the save as today; 2a and 2b both spend them. Each keeps its prices in one table so they can be
+  balanced together after the merge.
+- **Rival hooks** (all optional calls): when a rival yields, the fight code calls `this.rivalYielded?.(id)`;
+  2a implements it (the rival goes to its altar) and 2b adds `this.rivalReward?.(id)` for the gear a rival gives.
+  Rival ids: `morrow`, `quill`, `third` (2c may rename `third` in its own code but keeps that id).
+- **Save:** each adds its own fields with defaults and a migration (old saves must load).
+- **Tests:** each adds its own test file (`tests/army.mjs`, `tests/gear.mjs`, `tests/rival3.mjs`) and adds it to
+  `npm test`; each keeps the autopilot playing through.
+- **Ports:** 2a 5174, 2b 5175, 2c 5176.
