@@ -2,7 +2,7 @@
 
 A small wizard adventure for children, inspired by souls-like action games and by wizard games where
 you serve a god. You walk up the Hollow Vale, a misty valley of mossy ruins under a looming spire, as a bean wizard,
-fight Mosslings, Thornbulbs, and a Stonewarden with two spells, call a creature friend to fight beside you, light shrines, and duel a rival wizard, Morrow, in
+fight Mosslings, Thornbulbs, and a Stonewarden with a staff and two spells, call a creature friend to fight beside you, light shrines, and duel a rival wizard, Morrow, in
 the stone ring at the end. Past the ring lies the Drowned Library, where Quill waits. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
 kneels and gives up. The look is dusk and fog, bonfire shrines, and old stone: moody, without skulls,
 bodies, or gore. Little reading, English and Norwegian (bokmål), optional read-aloud.
@@ -24,9 +24,10 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 - **Souls**: each foe you beat gives a soul. A friend costs 3 souls (two friends at most). If you
   fade, your souls stay where you fell as a glowing pile: walk back to it to get them back. Fade
   again first, and that pile is gone.
-- **Foes**: Mosslings lunge and sometimes strike twice; Thornbulbs spit seeds aimed ahead of you; the
-  **Stonewarden** in the chapel blocks spells from the front with its shield. Hit it from the side,
-  or break its guard with a big spell, and back away from its heavy swing.
+- **Foes**: each kind has two to four moves (see **Combat** below). Mosslings slam, swipe twice, and leap;
+  Thornbulbs spit seeds aimed ahead of you, spray three, or lash round when you come close; the **Stonewarden** in
+  the chapel holds its shield against bolts and quick staff blows from the front. Go round it, or break its guard
+  with a charged heavy blow or a big spell.
 - **Shrines**: the landing shrine and the ruins shrine (bonfires), each in a sheltered nook off the way (the
   landing's among boulders against the east slope, the ruins' in an old masonry corner under the gatehouse's west
   tower, with a fallen slab for a roof), and no foe close enough to wake while you sit there. An unlit shrine still
@@ -34,22 +35,26 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   (saved), and the foes stay as they are. **Resting** at a lit shrine is a choice of its own: the wizard sits down by
   the fire, health, magic and flasks fill, and the vale wakes again (the foes come back; the game says so the first
   time you light one). Move to get up.
-- **Combat**: lock-on, a roll that dodges through attacks and costs stamina, magic that fills by
-  itself, and three healing flasks (drinking takes a moment: not in the middle of a fight). Every attack glows or
-  marks the ground before it lands. Hits are hard: expect to fade a few times while learning.
+- **Combat**: the staff, a guard, a roll, and spells, all paid for with stamina or magic; three healing flasks.
+  Every attack glows (gold: it can be parried; red: it cannot) or marks the ground before it lands. Hits are hard:
+  expect to fade a few times while learning. The details are in **Combat** below.
 - **The duel**: a fog wall seals the ring. Morrow throws volleys of bolts (aimed a little ahead of
   you: roll through them), slams warning circles on the ground (step out before they fill), and
-  charges along a red strip (step sideways). Morrow also sidesteps some of your bolts. At half health
-  two Mosslings join and Morrow gets faster.
+  charges along a red strip (step sideways). Morrow also sidesteps some of your bolts. Up close Morrow fights
+  with the staff (a three-blow combo, gold; a crushing overhead, red) and sometimes raises a guard that quick blows
+  glance off (a charged heavy blow breaks it). At half health two Mosslings join and Morrow gets faster.
 - **Characters**: the wizards keep the Couch bean as torso and face (the profile's colour shows there) with
   jointed arms and legs, a robe, a mantle, a belt with pouches, a cape, and a staff in the hand; Morrow has
-  a tall collar, a spiked mantle, and a crescent staff. The foes have skeletons too: the Mossling swings its
-  club overhead, the Thornbulb pulls back on its jointed stem and opens its sepals, the Stonewarden raises
-  its maul and holds its shield across its body (knocked aside when its guard breaks). Every wind-up shows
-  in the limbs as well as the glow.
+  a tall collar, a spiked mantle, and a crescent staff. The wizards swing the staff for real (each blow of the
+  chain, the heavy blow, the riposte), raise it across the body to guard, reel, and get knocked flat. The foes have
+  skeletons too, and each move has its own wind-up pose: the Mossling raises its club overhead to slam, draws it
+  back to one side and then the other to swipe, and crouches to leap; the Thornbulb pulls back on its jointed stem
+  and swells (bigger for a spray), or bends low and winds sideways to lash; the Stonewarden raises its maul, draws
+  its shield in to shove, or swings the maul far out to the side to sweep. Staggered foes rock back.
 - **No invisible walls**: the vale's edges are slopes and rocks you can see.
 - **Gentle mode** (title screen or Pause, off by default, kept in the profile's save): foes hit 40% softer,
-  every wind-up (the foes' and Morrow's) lasts 1.5 times as long, a rest fills one more flask (four), and
+  every wind-up (the foes' and the rivals') lasts 1.5 times as long, the parry window is longer (0.32 s instead of
+  0.22 s), a rest fills one more flask (four), and
   fading keeps your souls with you instead of leaving them where you fell. The normal game is unchanged.
 
 ## Milestone 2: the Drowned Library
@@ -69,11 +74,50 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
   feather tufts, in the round reading hall behind a fog wall. She reads the **last spell you cast** and
   sends it back, her staff glowing in that spell's colour first: bolts come back as three bolts, Flame Ring
   as a burst round her after she swoops in next to you (get out of the circle), Tide Wave as a wave along a
-  strip (step out of it). She also throws fans of moon feathers and calls down moonlight circles. At half
-  health two Inkwisps join, and she throws two fans at a time.
+  strip (step out of it). She also throws fans of moon feathers and calls down moonlight circles. Up close she
+  jabs twice with her staff (gold) or beats her wings all round (red), and she does not shoot point-blank between
+  blows. At half health two small Inkwisps (20 health) join, and she throws two fans at a time.
 - Beating Quill ends the road for now (the stairs to the Soulspire are still sealed).
 - The library, its lanterns, its foes, and Quill are only drawn once the gate is open and you are past the
   gatehouse, so the vale draws no more than before.
+
+## Combat
+
+Closer to the souls-like games now: every action commits you for a moment, and openings are what you look for.
+The numbers below are for the normal game.
+
+- **Stamina** (100, the green bar) pays for blows, rolls, sprinting, and blocking. It comes back at 46 a second
+  after a pause of about half a second (14 a second with the guard up). With none left you cannot strike or roll.
+- **The staff**: a light chain of three blows (10, 11, 15 damage; 14, 14, 18 stamina; the third a wide sweep),
+  each with a wind-up, the blow, and a recovery. A **heavy blow** (22 damage, 26 stamina) can be held for 0.7 s to
+  charge (34 damage) and breaks poise and shields. Sprinting into a blow is a **running attack** (14), and a blow
+  straight after a roll is a **roll attack** (12). A press during a blow waits its turn for 0.35 s; a roll cuts
+  into a blow only in the last half of its recovery.
+- **Roll** (22 stamina): through attacks for its first 0.32 s. Hold the button while moving to **sprint** (17 a second).
+- **Guard** (hold): covers the front, takes 85% of a blow off, and costs stamina by the blow's weight. With no
+  stamina left the guard breaks: you reel for a second. Raised just before a gold blow lands (a 0.22 s window), it
+  **parries**: the foe staggers, and a light blow then is a **riposte** (45 damage; you cannot be hit meanwhile).
+  Red blows, rings, and leaps cannot be parried (roll); shots can be blocked but not parried.
+- **Backstab**: walk up behind a foe that has not noticed you (or has turned its back) and strike: 50 damage. Foes
+  see you in front of them and hear you sprint, roll, or fight nearby; sneaking (walking slowly) is quiet.
+- **Poise**: blows wear a foe's poise down (Mossling 26, Thornbulb 18, Inkwisp 16, Stonewarden 70, Morrow 70,
+  Quill 55); at zero it staggers and can be riposted. It comes back after a pause. A light blow makes a small foe
+  flinch; the Stonewarden shrugs light blows off and needs a heavy one.
+- **Getting hit**: most hits make you flinch (and give 0.6 s of grace); hits of 20 or more knock you down (safe
+  while down and getting up). A flask (1.05 s) heals 38 about 0.6 s in; a hit before that spills it.
+- **Lock-on** faces the foe while you strafe round it; flick the right stick (or the mouse, or Q / Z) to switch to
+  the next foe left or right. When the locked foe is beaten, the lock moves to the next one near.
+- **Magic** (100, the blue bar) pays for spells (Ember Bolt and Bubble Shot 12, Flame Ring 30, Tide Wave 28). It
+  does not simply refill: resting fills it, each staff blow that lands gives 5 back (10 for a riposte or backstab),
+  and it trickles back at 1.2 a second. A cast has a wind-up; a hit during it stops the spell (the magic is not spent).
+- **Foes** notice you, chase, and take turns: in a group only two attack at once. Run far enough and a foe goes
+  home, healed. After each blow they leave an opening (a rest) to punish.
+- **Feel**: a short hit-stop on every blow that lands (longer for heavy blows and ripostes), sparks, a camera shake
+  on big hits, and sounds for swings, parries, guard breaks, staggers, the gold glint before a parryable blow, and
+  a foe noticing you.
+- **Teaching**: each new thing (attacking and lock-on, the guard, parrying, red blows, backstabs, ripostes, guard
+  breaks, stamina, the shield, magic, the rivals' guard) is explained once, when it first comes up, in one sentence
+  that is read aloud if read-aloud is on.
 
 ## Controls
 
@@ -81,13 +125,19 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 |---|---|---|
 | Move | WASD or arrows | Left stick |
 | Turn the view | Mouse (click to capture), Q and Z | Right stick |
-| Spell 1 / Spell 2 | Left / right mouse button, J / K | X / Y (or the triggers) |
-| Roll | Space | A |
-| Lock on | Tab, F, or middle mouse | RB or right stick click |
-| Call a friend | R | B |
-| Flask | H or C | LB |
-| Light a shrine, rest at it | E | X |
+| Light attack | Left mouse button or J | RB |
+| Heavy attack (hold to charge) | F or K | RT |
+| Guard (hold; parry by timing) | Right mouse button or L | LB |
+| Spell 1 / Spell 2 | 1 / 2, or U / I | X / Y |
+| Roll (tap), sprint (hold while moving) | Space | A |
+| Lock on / switch target | Tab or middle mouse / flick the mouse, Q or Z | Right stick click / flick the right stick |
+| Flask | H or C | D-pad down |
+| Call a friend | R | LT |
+| Light a shrine, rest at it | E | B |
 | Pause (graphics, Gentle mode) | Esc or P | Start |
+
+The D-pad's up, left and right are left free (for the army's orders, later). In menus the D-pad and the left stick
+move, A or Enter picks, and B or Esc goes back.
 
 ## Develop
 
@@ -101,10 +151,16 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 
 ```sh
 npx vite --port 5174 --strictPort &
-npm test                         # smoke test, the roll, the models, then a play-through of both gods
+npm test                         # smoke test, combat rules, the roll, the models, then a play-through of both gods
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 SHOTS_DIR=shots node tests/models.mjs # each foe, friend, and wizard from three sides, and in its action poses
 ```
+
+`tests/combat.mjs` checks the combat rules one by one on a bare field: stamina costs and the guard break, the
+light chain and the heavy blow (charged, and on a shield), the input buffer and the late roll cancel, block and the
+parry window, the riposte, the backstab and awareness, poise and stagger (foes and rivals), flinch, grace and
+knockdown, the flask's timing, lock-on and switching, magic (what refills it, an interrupted cast), the foes' gold
+and red tells, at most two attackers at once, and the leash.
 
 `tests/rollshots.mjs` checks that no part of the wizard dips below the feet during a forward or backward
 roll. `tests/models.mjs` builds each foe and friend, and the three wizards (you, Morrow,
@@ -114,7 +170,14 @@ draw calls, so a crowd still runs on slow computers. The shape helpers the model
 
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input from the landing
 stone to Morrow's surrender, then through the library to Quill's, and prints how long it took and how often
-it was hit. The smoke test also checks the north gate, the water, an Inkwisp's hop, Quill copying a spell,
+it was hit. It fights like a child with a pad: light chains, a charged heavy blow for shields and guards, parries
+(often) or blocks on gold blows, rolls from red ones, ripostes and backstabs when they open, and a flask when nothing
+is flying its way.
+
+The code: `src/game/game.js` runs the game (the world, shrines, souls, friends, camera, fading); the player's
+combat (stamina, the staff, guard and parry, lock-on, spells, getting hit) is in `src/game/combat.js`, the foes
+(their moves, awareness, turns, poise) in `src/game/foes.js`, and Morrow's duel and both rivals' close fighting in
+`src/game/bosses.js`; Quill's spells are in `src/game/library.js`. The smoke test also checks the north gate, the water, an Inkwisp's hop, Quill copying a spell,
 and Gentle mode, that lighting a shrine leaves the foes as they are while resting brings them back (the wizard
 sitting by the fire until you move), and that each shrine has shelter behind and beside it, an open way in front,
 and no foe's home within its waking range.
