@@ -31,7 +31,7 @@ export const AMBER = { slow: 0.5, roll: 0.72, r: 2.2, life: 14, life2: 20, max: 
 /** Her moves from afar, and the shell. wind: the wind-up (s; Gentle makes it 1.5 times as long). */
 export const MOVES3 = {
   lob: { wind: 0.8, n: 3, n2: 5, fall: 1.1, r: 1.7, dmg: 12 },
-  swarm: { wind: 1.0, n: 1, n2: 2, speed: 4.2, speed2: 4.8, turn: 2.0, life: 7, dmg: 10, creature: 14, splash: 2.5, r: 0.85, lost: 1.0 },
+  swarm: { wind: 1.0, n: 1, n2: 2, speed: 4.2, speed2: 4.8, turn: 2.0, life: 7, dmg: 10, creature: 14, splash: 2.5, r: 0.6, lost: 1.0 },
   burst: { wind: 0.5, fill: 1.4, r: 3.4, dmg: 18 },
   shell: { wind: 0.55, t: 6, cd: 10, pressed: 45 },
 };
@@ -368,12 +368,12 @@ export const ThirdMixin = {
     if (C?.fired && !C.t3) { C.t3 = true; this.thirdSpell(C.sp); }
     // your staff swats a swarm in reach (a wide sweep: in front or to the side)
     const A = P.atk;
-    if (A && A.t >= A.def.wind && A.t < A.def.wind + A.def.act + 0.05) {
+    if (A && A.t >= A.def.wind - 0.05 && A.t < A.def.wind + A.def.act + 0.05) {
       const fx = Math.sin(P.face), fz = Math.cos(P.face);
       for (const s of [...T.swarms]) {
         if (A.hits.has(s)) continue;
         const dx = s.x - P.x, dz = s.z - P.z, d = Math.hypot(dx, dz) || 0.01;
-        if (d < A.def.reach + 0.9 && (dx * fx + dz * fz) / d > -0.3) { A.hits.add(s); this.popSwarm(s); }
+        if (d < A.def.reach + 1.1 && (dx * fx + dz * fz) / d > -0.3) { A.hits.add(s); this.popSwarm(s); }
       }
     }
     // the swarms
