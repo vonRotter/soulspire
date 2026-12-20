@@ -153,7 +153,7 @@ export const FoesMixin = {
     this.maxAttackers = Math.max(this.maxAttackers || 0, busy); // (tests)
   },
 
-  /** An unaware foe: does it see or hear the wizard (or a friend)? Notice builds up; at 1 it comes for you. */
+  /** An unaware foe: does it see or hear the wizard (or a creature, close by)? Notice builds up; at 1 it comes for you. */
   foeSense(e, dt, distP) {
     const P = this.player, D = e.def;
     const dx = P.x - e.x, dz = P.z - e.z;

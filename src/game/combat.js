@@ -137,7 +137,7 @@ export const CombatMixin = {
         P.sprint = true; P.sprinted = true; P.stam = Math.max(0, P.stam - STAM.sprint * dt); P.stamWait = 0.35; P.afterSprint = AFTER;
       }
       this.runBuffer(ml > 0.1 ? { x: mx / ml, z: mz / ml } : null);
-      // spells, the friend, the flask, a shrine
+      // spells, the flask, a shrine (a well, an altar)
       const near = this.nearUse();
       if (I.pressed('use') && near) near.act();
       else if (!P.atk && !P.cast && !P.drink && !P.block && !P.channel && !P.ritual) {
@@ -598,7 +598,7 @@ export const CombatMixin = {
   },
 
   /**
-   * Damage a foe, a rival or a friend. push: a shove; big: a burst spell (breaks a wind-up, knocks a shield aside).
+   * Damage a foe, a rival or a creature of yours. push: a shove; big: a burst spell (breaks a wind-up, knocks a shield aside).
    * o: poise (what it takes off poise; else from big or 4), staff (a staff blow), heavy, charged, crit.
    * Returns 'deflect' (a light staff blow off the Stonewarden's shield), or 'hit'.
    */

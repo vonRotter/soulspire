@@ -142,3 +142,35 @@ Shared rules so the three can be merged:
 - **Tests:** each adds its own test file (`tests/army.mjs`, `tests/gear.mjs`, `tests/rival3.mjs`) and adds it to
   `npm test`; each keeps the autopilot playing through.
 - **Ports:** 2a 5174, 2b 5175, 2c 5176.
+
+## 2a status: the army and Sacrifice (done on branch ccr-75b43f72-qvrr8g)
+
+- **Creatures** (`src/game/army.js`, `CREATURES`): Hearth: Cinderpup (fighter), Sparkmoth (ranged), Coalbear
+  (sturdy), Wickling (helper); Tide: Nipper (fighter), Spoutfish (ranged), Shellguard (sturdy), Dewsnail (helper).
+  Six new models; a full army of six is checked within 36000 triangles and 192 draws (`tests/models.mjs`).
+- **Prices** (`ARMY_COST`, one table): fighter 2 souls 20 magic, ranged 3/25, sturdy 4/35, helper 3/30. Magic is
+  `P.mana`, shared with the spells. Cap: `min(6, game.stats?.armyCap ?? 6)`.
+- **Summon button**: tap picks the kind, hold calls (0.3 s, then a 1 s channel a hit or a roll breaks).
+- **Orders**: follow (G, D-pad up; double or long press: fall back), attack (T, D-pad right), hold (X, D-pad left).
+- **Souls** drop on the ground (creatures on follow fetch them within 8 m); fallen creatures drop their price.
+  Foes' souls go through `game.stats?.soulMul ?? 1`.
+- **Wells** (`src/game/sacrifice.js`, `WELL`): 3.5 s ritual, hits cost 1.5 s, +0.8 magic a second each on top of
+  the 1.2 trickle, times `game.stats?.manaRegenMul ?? 1`. Three start held by a rival, with a small guard.
+- **Altars** (`ALTAR`): `rivalYielded(id)` sends the rival to their altar; an 8 s ritual with a creature within 10 m,
+  two waves of guards; the creature is given up, the rival banished, a seal broken. All three: the door opens, and
+  `enterSpire()` plays the ending.
+- **Rivals with an army** (`RIVAL_ARMY`, `NOVA` in bosses.js): +10% health a creature, two helpers from two creatures,
+  Morrow's ring against crowds, slams and moons aimed at clumps, Quill's feathers at creatures.
+- **Save**: `army`, `pick`, `order`, `wells`, `altars`, `seals`, `loose` (souls on the ground), `called`, `ended`,
+  with defaults and a migration (a save where Morrow or Quill was beaten has them waiting at their altar).
+
+For the merge:
+
+- `game.stats` in game.js is today the tests' counter object (blocks, parries, ripostes...). 2b's stats object
+  takes that name; the counters need another name (2a only reads `game.stats?.armyCap`, `manaRegenMul`, `soulMul`).
+- The third rival: 2a finds its object with `this.rivalById?.(id)` or `this.third` (for kneeling at the altar and
+  hiding it when banished). Its fight code should call `this.rivalYielded?.('third')` and `this.rivalDuelStart?.(B,
+  'third')` when its duel starts (creatures come in, health per creature, helpers). Its altar, guards and arena are
+  already in `sacrifice.js` (`ALTARS`, `GUARDS.third`, `ARENAS.third`, at the summit).
+- Souls are spent by both 2a (`ARMY_COST`) and 2b (levelling): balance the two tables together.
+- The autopilot banishes Morrow and Quill; once the third rival exists it should fight it and do its altar too.

@@ -1,7 +1,7 @@
 import { t } from '../core/i18n.js';
 import { CREATURES, costOf } from './army.js';
 
-// The screen around the game: bars, souls, flasks, the two spells and the friend, prompts, tips, the boss bar, a
+// The screen around the game: bars, souls, flasks, the two spells, the summon slot and the army, prompts, tips, the boss bar, a
 // lock-on marker, the dialog box, and the menus (title, god choice, pause, controls, fade, win). Menus are lists of
 // buttons steered by the stick or keys (menu()), or clicked.
 

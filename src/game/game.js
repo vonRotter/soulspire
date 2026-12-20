@@ -21,9 +21,10 @@ import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 
 // Soulspire, milestone 1: the Hollow Vale. A bean wizard walks the vale with the spells of the god they chose,
-// turns foes into souls (no gore: they poof into sparkles), calls a friend for 3 souls, rests at shrines and duels
-// the rival wizard Morrow in the ring at the end. Fade (lose all health) and you come back at the last shrine; your
-// souls wait where you fell. Milestone 2 (library.js): past the ring, the Drowned Library and the rival Quill.
+// turns foes into souls (no gore: they poof into sparkles), rests at shrines and duels the rival wizard Morrow in the
+// ring at the end. Fade (lose all health) and you come back at the last shrine; your souls wait where you fell.
+// Milestone 2 (library.js): past the ring, the Drowned Library and the rival Quill. The rework's army (army.js: up to
+// six creatures called with souls and magic, given orders) and its wells, altars, seals and ending (sacrifice.js).
 // The rework's combat (phase 1a) lives in combat.js (the wizard: stamina, staff, guard, spells, lock-on), foes.js (the
 // foes' moves, awareness and poise) and bosses.js (Morrow's duel, and both rivals up close).
 
