@@ -74,9 +74,10 @@ export const CombatMixin = {
     P.inv = Math.max(0, P.inv - dt);
     P.cd = P.cd.map((c) => Math.max(0, c - dt));
     P.parryT -= dt; P.parryCd -= dt; P.afterRoll -= dt; P.afterSprint -= dt; P.chainT -= dt;
-    P.mana = Math.min(MAGIC.max, P.mana + MAGIC.trickle * dt); // magic only trickles back by itself
+    const ST = this.stats; // (levelling and gear: stats.js)
+    P.mana = Math.min(ST.maxMana ?? MAGIC.max, P.mana + MAGIC.trickle * (ST.manaRegenMul ?? 1) * dt); // magic only trickles back by itself
     P.stamWait -= dt;
-    if (P.stamWait <= 0 && !P.sprint) P.stam = Math.min(STAM.max, P.stam + (P.block ? STAM.regenBlock : STAM.regen) * dt);
+    if (P.stamWait <= 0 && !P.sprint) P.stam = Math.min(ST.maxStam ?? STAM.max, P.stam + (P.block ? STAM.regenBlock : STAM.regen) * (ST.stamRegenMul ?? 1) * dt);
     P.manaToast -= dt;
     if (P.buf && (P.buf.t -= dt) <= 0) P.buf = null;
     // the lock: lost when the foe is beaten (the next one close by is taken), too far, or the rival yields
@@ -113,9 +114,10 @@ export const CombatMixin = {
       P.x += (seat.x - P.x) * k; P.z += (seat.z - P.z) * k; P.vx = P.vz = 0;
       P.face = turnTo(P.face, seat.face, dt * 8);
       this.camYaw = turnTo(this.camYaw, seat.face + Math.PI + 0.75, dt * 1.5); // round to the side: you, and the fire
-      const act = ['dodge', 'light', 'heavy', 'block', 'cast1', 'cast2', 'summon', 'flask', 'lock', 'use'].some((b) => I.pressed(b));
+      const act = ['dodge', 'light', 'heavy', 'block', 'cast1', 'cast2', 'summon', 'flask', 'lock'].some((b) => I.pressed(b));
       P.buf = null;
-      if (P.rest.t > 0.6 && (ml > 0.3 || act)) this.standUp();
+      if (P.rest.t > 0.3 && I.pressed('use') && this.shrineMenu) this.shrineMenu(); // (by the fire: grow stronger, change gear)
+      else if (P.rest.t > 0.6 && (ml > 0.3 || act || I.pressed('use'))) this.standUp();
     } else if (P.getUp > 0) {
       P.getUp -= dt; // getting up off the ground: a moment before you move
     } else if (P.stun > 0) {
@@ -126,7 +128,7 @@ export const CombatMixin = {
       const wantBlock = I.held('block') && !P.drink && !P.cast && (!P.atk || this.atkLate(P.atk, CANCEL_AT));
       if (wantBlock && !P.block) {
         P.atk = null; P.block = true;
-        if (P.parryCd <= 0) { P.parryT = this.gentle ? GUARD.parryGentle : GUARD.parry; P.parryCd = GUARD.parryCd; }
+        if (P.parryCd <= 0) { P.parryT = (this.gentle ? GUARD.parryGentle : GUARD.parry) + (this.stats.parryWin ?? 0); P.parryCd = GUARD.parryCd; }
       }
       if (!wantBlock) P.block = false;
       // sprinting: the roll button held while moving
@@ -162,7 +164,7 @@ export const CombatMixin = {
     if (P.drink) {
       // the flask heals a little past halfway through the sip (a blow after that does not spill it); then the arm comes down
       P.drink -= dt;
-      if (!P.drunk && P.drink <= DRINK.after) { P.drunk = true; P.hp = Math.min(P.maxHp, P.hp + PLAYER.heal); this.fx.poof(P.x, P.y + 1, P.z, 0xffe08a, 12, 0.1, 2); sfx('soul'); }
+      if (!P.drunk && P.drink <= DRINK.after) { P.drunk = true; P.hp = Math.min(P.maxHp, P.hp + (this.stats.flaskHeal ?? PLAYER.heal)); this.fx.poof(P.x, P.y + 1, P.z, 0xffe08a, 12, 0.1, 2); sfx('soul'); }
       if (P.drink <= 0) P.drink = 0;
     }
     if (P.down > 0 || P.getUp > 0 || P.stun > 0 || P.roll > 0 || P.rest) { P.vx = 0; P.vz = 0; }
@@ -251,7 +253,7 @@ export const CombatMixin = {
   },
 
   startAttack(id, crit = null) {
-    const P = this.player, D = ATK[id];
+    const P = this.player, D = this.atkDef ? this.atkDef(id) : ATK[id]; // (the staff worn changes its timing and cost)
     P.stam = Math.max(0, P.stam - D.stam); if (D.stam) P.stamWait = STAM.wait;
     // aim: the crit's target, the lock, else a foe close in front (a little help)
     const tg = crit || P.lock || this.softTarget(4.5, 0.6);
@@ -317,7 +319,7 @@ export const CombatMixin = {
       if (d - e.def.r > D.reach) continue;
       if ((dx * fx + dz * fz) / d < D.arc && d > e.def.r + 0.35) continue;
       A.hits.add(e);
-      const dmg = D.dmgMax ? D.dmg + (D.dmgMax - D.dmg) * ck : D.dmg, poise = D.poiseMax ? D.poise + (D.poiseMax - D.poise) * ck : D.poise;
+      const ST = this.stats, dmg = (D.dmgMax ? D.dmg + (D.dmgMax - D.dmg) * ck : D.dmg) * (ST.staffMul ?? 1), poise = (D.poiseMax ? D.poise + (D.poiseMax - D.poise) * ck : D.poise) * (ST.poiseMul ?? 1);
       const push = D.crit ? 0.6 : D.heavy ? 3 : 1.4;
       const res = this.hurt(e, Math.round(dmg), { x: (dx / d) * push, z: (dz / d) * push }, false, { poise, staff: true, heavy: !!D.heavy, charged: ck > 0.95, crit: !!D.crit });
       const hx = P.x + (dx / d) * Math.min(d, 1.4), hz = P.z + (dz / d) * Math.min(d, 1.4), hy = P.y + 1.1;
@@ -330,7 +332,7 @@ export const CombatMixin = {
         if (!this.save.tips.shield) this.tipOnce('shield', t('tip.shield'));
         return;
       }
-      if (A.hits.size === 1) P.mana = Math.min(MAGIC.max, P.mana + (D.crit ? MAGIC.perCrit : MAGIC.perHit));
+      if (A.hits.size === 1) P.mana = Math.min(ST.maxMana ?? MAGIC.max, P.mana + (D.crit ? ST.manaCrit ?? MAGIC.perCrit : ST.manaHit ?? MAGIC.perHit));
       this.fx.poof(hx, hy, hz, D.crit ? 0xffd24a : 0xfff4d8, D.crit ? 18 : D.heavy ? 12 : 7, D.crit ? 0.09 : 0.06, D.crit ? 4 : 3);
       this.hitStop = Math.max(this.hitStop, D.crit ? 0.14 : D.heavy ? 0.09 : 0.05);
       if (D.crit || D.heavy) this.shake = Math.max(this.shake, D.crit ? 0.22 : 0.14);
@@ -408,7 +410,7 @@ export const CombatMixin = {
       if (sp.kind === 'bolt') {
         const a = this.aim(), l = Math.hypot(a.x, a.z) || 1;
         P.face = Math.atan2(a.x, a.z);
-        this.shoot({ from: 'player', x: P.x + (a.x / l) * 0.7, z: P.z + (a.z / l) * 0.7, y: P.y + 1.1, vx: (a.x / l) * sp.speed, vz: (a.z / l) * sp.speed, dmg: sp.dmg, r: sp.r, color: sp.color, slow: sp.slow || 0, life: 1.3, home: a.target });
+        this.shoot({ from: 'player', x: P.x + (a.x / l) * 0.7, z: P.z + (a.z / l) * 0.7, y: P.y + 1.1, vx: (a.x / l) * sp.speed, vz: (a.z / l) * sp.speed, dmg: Math.round(sp.dmg * (this.stats.spellMul ?? 1)), r: sp.r, color: sp.color, slow: sp.slow || 0, life: 1.3, home: a.target });
         sfx(sp.id === 'ember' ? 'ember' : 'bubble');
       } else this.release(sp);
       if (C.i === 0 && !this.save.tips.lock) setTimeout(() => this.tipOnce('lock', t('tip.lock')), 2500);
@@ -418,13 +420,13 @@ export const CombatMixin = {
 
   /** Flame Ring / Tide Wave go off. */
   release(sp) {
-    const P = this.player;
+    const P = this.player, dmg = Math.round(sp.dmg * (this.stats.spellMul ?? 1));
     if (sp.kind === 'ring') {
       this.fx.ring(P.x, P.y, P.z, sp.radius, sp.color, 0.4);
       sfx('ring');
       for (const e of this.targets()) {
         const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz);
-        if (d < sp.radius + e.def.r) this.hurt(e, sp.dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
+        if (d < sp.radius + e.def.r) this.hurt(e, dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
       }
     } else {
       const a = this.aim(), yaw = Math.atan2(a.x, a.z);
@@ -434,7 +436,7 @@ export const CombatMixin = {
       for (const e of this.targets()) {
         const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz);
         const da = Math.abs(angDiff(Math.atan2(dx, dz), yaw));
-        if (d < sp.radius + e.def.r && da < sp.cone + 0.15) this.hurt(e, sp.dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
+        if (d < sp.radius + e.def.r && da < sp.cone + 0.15) this.hurt(e, dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
       }
       // the wave also knocks the foes' seeds and the rivals' bolts away
       for (const s of this.shots) if (s.from !== 'player' && Math.hypot(s.x - P.x, s.z - P.z) < sp.radius) s.life = 0;

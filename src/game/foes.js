@@ -158,9 +158,10 @@ export const FoesMixin = {
     const dx = P.x - e.x, dz = P.z - e.z;
     const ahead = (dx * Math.sin(e.face) + dz * Math.cos(e.face)) / (distP || 1);
     let rate = 0;
-    if (distP < D.aggro && ahead > 0.2) rate = 2.2 * (1.4 - distP / D.aggro); // seen: quicker when close
+    const hush = this.stats?.noticeMul ?? 1, aggro = D.aggro * hush; // (the Hush Ring: seen and heard from less far)
+    if (distP < aggro && ahead > 0.2) rate = 2.2 * (1.4 - distP / aggro); // seen: quicker when close
     const loud = P.sprint || P.roll > 0 || P.atk || P.cast ? 2.2 : P.speed > 3.2 ? 1 : 0.45; // sneaking is quiet
-    if (distP < D.hear * loud) rate = Math.max(rate, 3);
+    if (distP < D.hear * loud * hush) rate = Math.max(rate, 3);
     for (const f of this.friends) if (Math.hypot(f.x - e.x, f.z - e.z) < D.aggro * 0.7) rate = Math.max(rate, 3);
     e.notice = rate > 0 ? e.notice + rate * dt : Math.max(0, e.notice - 0.3 * dt);
     if (e.notice > 0.35) e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 3); // something there? it turns to look

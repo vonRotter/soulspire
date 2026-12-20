@@ -283,6 +283,18 @@ export const ALTARS = [
   { id: 'third-altar', rival: 'third', region: 'terraces', x: 229, z: 67.3 },
 ];
 
+/** Gear to find (phase 2b, stats.js): a staff or a ring glowing on a stone, off the main ways, in some of the side
+ * branches and optional places (not all of them: the jetty, the bench, the garden and the bell isle have nothing).
+ * id: the staff or ring. The rivals give one piece each as well (stats.js RIVAL_GEAR). */
+export const GEAR_SPOTS = [
+  { id: 'hush', region: 'ruins', x: -112, z: -123.5, where: 'the watchtower lookout on the ridge' },
+  { id: 'guard', region: 'ruins', x: -69, z: -240.5, where: 'the end of the old town wall, west of the plaza' },
+  { id: 'soul', region: 'library', x: -209, z: 64, where: 'the reed pool off the south shore' },
+  { id: 'well', region: 'library', x: -186, z: -68, where: 'the old scriptorium off the north shore' },
+  { id: 'breath', region: 'terraces', x: 120.5, z: -81, where: 'the beekeeper\'s hut off the middle terrace' },
+  { id: 'flask', region: 'terraces', x: 232, z: 9.5, where: 'the shelf\'s lookout east of the switchback' },
+];
+
 /** Signs at each region's way in from the hub: a waystone with the region's light. */
 export const SIGNS = [
   { region: 'ruins', x: -12.5, z: -47, rot: 0.6, color: 0x9fd8ff },

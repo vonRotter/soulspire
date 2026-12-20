@@ -194,6 +194,7 @@ export const BossMixin = {
       this.world.setDuel(false);
       this.world.setFogWall(false);
       drone('vale');
+      this.rivalReward?.('morrow'); // (its gift: gear.js)
       this.store();
       this.state = 'win';
       this.input.setMouseLook(false);

@@ -14,6 +14,7 @@ import { makePup, makeShell, makeSoul, makeSoulPile } from './models.js';
 import { CombatMixin, PLAYER, MAGIC, STAM, GENTLE, turnTo } from './combat.js';
 import { FoesMixin } from './foes.js';
 import { BossMixin } from './bosses.js';
+import { GearMixin } from './gear.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -80,6 +81,7 @@ export class Game {
     const prof = couchProfile();
     this.color = PLAYER_COLORS[prof?.colorIndex ?? 4]?.hex ?? 0x9b5de5;
     this.player = this.makePlayer();
+    this.recomputeStats(); // (levelling and gear: stats.js, gear.js)
     this.scene.add(this.player.model.group);
     this.foes = []; this.friends = []; this.shots = []; this.souls = []; this.pileObj = null;
     this.camYaw = 0; this.camPitch = 0.32; this.camDist = 6.4;
@@ -240,6 +242,8 @@ export class Game {
     for (const s of SHRINES) this.world.setShrineLit(s.id, !!this.save.lit[s.id] || s.id === 'landing');
     this.save.lit.landing = true;
     this.applyPlaces();
+    this.recomputeStats();
+    this.applyGear();
     this.resetVale();
     this.placeAtShrine();
     this.state = 'play';
@@ -339,6 +343,7 @@ export class Game {
     this.updateFriends(dt);
     this.updateShots(dt);
     this.updateSouls(dt);
+    this.updateGear(dt);
     this.world.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -407,7 +412,7 @@ export class Game {
         o.x += (tx / (d || 1)) * v; o.y += (ty / (d || 1)) * v; o.z += (tz / (d || 1)) * v;
         if (d < 0.5) {
           this.scene.remove(s.obj); this.souls.splice(i, 1);
-          this.save.souls++; this.save.collected++;
+          this.gainSoul(); // (the Soul Ring gives more)
           sfx('soul');
           if (this.save.souls >= SUMMON_COST && this.friends.length === 0) this.tipOnce('summon', t('tip.summon', { name: t(this.god.friend.name) }));
         }
@@ -478,14 +483,14 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return this.nearPlace(); // a shortcut's lever (tree, ladder), a secret
+    return this.nearGear() || this.nearPlace(); // gear to take, a shortcut's lever (tree, ladder), a secret
   }
 
   checkPlaces() {
     const n = this.nearUse();
-    if (this.player.rest) this.hud.setPrompt(t('p.resting'), false);
+    if (this.player.rest) this.hud.setPrompt(t('p.restMenu'), this.input.usedPad ? 'B' : 'E'); // (by the fire: the shrine's menu)
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
-    else this.hud.setPrompt(this.placeHint(), false); // a closed shortcut from the hub's side, the sealed door
+    else this.hud.setPrompt(this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
@@ -524,13 +529,13 @@ export class Game {
     P.model.seated = true;
     P.lock = null; P.cast = null; P.atk = null; P.block = false; P.buf = null; P.drink = 0;
     this.save.respawn = s.id;
-    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = MAGIC.max; P.stam = STAM.max; // resting is how magic fills up
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = this.stats.maxMana ?? MAGIC.max; P.stam = this.stats.maxStam ?? STAM.max; // resting is how magic fills up
     sfx('shrine');
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.4, s.z, 0xffd27a, 18, 0.1, 2.5);
     this.resetVale();
     this.save.rested = (this.save.rested || 0) + 1;
     this.hud.toast(t('toast.rested'), 5);
-    if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(t('toast.rested')); }
+    if (!this.save.tips.rested) { this.save.tips.rested = true; this.say(`${t('toast.rested')} ${this.levelTip?.() ?? ''}`); } // (and, the first time, what levelling is)
     this.store();
   }
 
@@ -565,7 +570,7 @@ export class Game {
   afterFade() {
     const P = this.player;
     this.hud.menu(null);
-    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = MAGIC.max; P.stam = STAM.max; P.roll = 0; P.cast = null; P.atk = null; P.drink = 0; P.inv = 1.5;
+    P.hp = P.maxHp; P.flasks = this.maxFlasks; P.mana = this.stats.maxMana ?? MAGIC.max; P.stam = this.stats.maxStam ?? STAM.max; P.roll = 0; P.cast = null; P.atk = null; P.drink = 0; P.inv = 1.5;
     P.down = 0; P.getUp = 0; P.stun = 0; P.block = false; P.buf = null;
     this.standUp(true);
     this.resetVale();
@@ -666,4 +671,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, GearMixin);
