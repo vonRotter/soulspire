@@ -175,7 +175,7 @@ const souls = await page.evaluate(() => {
   // a creature on follow fetches souls near it (the wizard stands still)
   T.fresh({ souls: 10 }); game.summon('pup', true); game.armyHome(); T.hold(10);
   const f0 = game.armyStats.fetched, s0 = game.save.souls;
-  game.releaseSoul(P.x + 6, P.z - 2, 3); T.hold(150);
+  game.releaseSoul(P.x + 4.5, P.z, 3); T.hold(150); // (within the 8 m a creature looks for souls)
   out.fetched = game.armyStats.fetched - f0; out.fetchedSouls = game.save.souls - s0; out.left = game.souls.length;
   // a creature that falls leaves its souls
   T.fresh({ souls: 10 }); const c = game.summon('coal', true); const fl0 = game.armyStats.fallen, before = game.save.souls;
