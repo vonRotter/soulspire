@@ -197,8 +197,16 @@ const knock = await page.evaluate(() => {
   T.fresh(); game.hurtPlayer(10, { x: 0, z: 0.5 }, { from: { x: 0, z: -15 } }); out.flinch = P.stun > 0 && !(P.down > 0);
   T.fresh(); game.hurtPlayer(26, { x: 0, z: 0.5 }, { from: { x: 0, z: -15 } }); out.down = P.down > 0; out.safe = P.inv >= P.down + 0.4;
   out.again = game.hurtPlayer(26, null, { from: { x: 0, z: -15 } }); T.hold(40); out.up = P.down <= 0 && P.getUp <= 0;
+  // after a flinch, a moment's grace (a second feather of a fan does not hit too), longer than the flinch itself
+  T.fresh(); game.hurtPlayer(10, null, { from: { x: 0, z: -15 } }); T.hold(12); out.graceMiss = game.hurtPlayer(10, null, { from: { x: 0, z: -15 } }); out.free = P.stun <= 0;
+  T.hold(8); out.graceOver = game.hurtPlayer(10, null, { from: { x: 0, z: -15 } });
+  // the flask heals a little past halfway through the sip: a blow before that spills it, one after does not
+  T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(10); out.spill = game.hurtPlayer(5, null, { from: { x: 0, z: -15 } }); out.spilled = P.hp === 35 && P.flasks === 1;
+  T.hold(30); T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(15); out.early = P.hp; T.hold(3); out.healed = P.hp; game.hurtPlayer(5, null, { from: { x: 0, z: -15 } }); out.kept = P.hp;
   return out;
 });
+check(knock.graceMiss === 'miss' && knock.free && knock.graceOver === 'hit', `after a flinch (0.32 s) a blow cannot land again for 0.6 s (${JSON.stringify(knock)})`);
+check(knock.spill === 'hit' && knock.spilled && knock.early === 40 && knock.healed === 78 && knock.kept === 73, 'a flask heals 38 about 0.6 s into the sip; hit before that, the sip is spilled (the flask is gone)');
 check(knock.flinch && knock.down && knock.safe && knock.again === 'miss' && knock.up, `most hits make the wizard flinch; big ones knock you down, and you cannot be hit while down and getting up (${JSON.stringify(knock)})`);
 
 // ---------- lock-on and switching ----------

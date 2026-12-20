@@ -28,7 +28,7 @@ export const RIVAL = {
       combo3: { combo: true, wind: 0.5, parry: true, dmg: 16, reach: 2.5, arc: -0.1, lunge: 0.8, rest: 1.1, delay: 0.5, hold: 0.4, pose: 'l3' },
       crush: { w: 2, wind: 0.95, parry: false, dmg: 24, reach: 2.6, arc: 0.2, lunge: 1.0, rest: 1.4, weight: 60, knock: true, quake: true, pose: 'heavy' },
     } },
-  quill: { poise: 55, stagger: 1.6, guard: 0, press: 0.3, glow: 'quillGlow',
+  quill: { poise: 55, stagger: 1.6, guard: 0, press: 0.45, glow: 'quillGlow', keepAway: true,
     moves: {
       jab: { w: 3, wind: 0.45, parry: true, dmg: 12, reach: 2.3, arc: 0.35, lunge: 1.4, next: 'jab2', pose: 'run' },
       jab2: { combo: true, wind: 0.3, parry: true, dmg: 12, reach: 2.3, arc: 0.35, lunge: 1.0, rest: 1.0, delay: 0.4, hold: 0.35, pose: 'l2' },
@@ -278,6 +278,8 @@ export const BossMixin = {
     }
     // close: answer with the staff; now and then, come in to fight
     if (d < 3.2 && B.mcool <= 0) { this.rivalMove(B); return true; }
+    // Quill casts from afar: up close (between her blows) she does not shoot point-blank (she backs off first)
+    if (R.keepAway && d < 3.2) B.cool = Math.max(B.cool, 0.3);
     if (B.cool <= 0 && B.pcool <= 0 && d < 12) {
       B.pcool = 3;
       if (Math.random() < R.press) { B.mode = 'press'; B.pressT = 2.2; B.cool = 1; return true; }

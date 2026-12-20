@@ -26,7 +26,9 @@ export const MAGIC = { max: 100, trickle: 1.2, perHit: 5, perCrit: 10 };
 /** The guard: front arc (cos), the share of a blow it takes off, the parry window, how soon a new window can open. */
 export const GUARD = { arc: 0.26, absorb: 0.85, parry: 0.22, parryGentle: 0.32, parryCd: 0.55, breakStun: 1.0 };
 /** How a hit on the wizard lands: a flinch (most), a knockdown (big blows: 20 or more, or marked knock). */
-export const HURT = { flinch: 0.32, flinchInv: 0.25, knock: 20, down: 0.75, getUp: 0.45 };
+/** A flask: the whole sip (s), and how long is left of it when it heals (a hit before then spills it). */
+export const DRINK = { t: 1.05, after: 0.45 };
+export const HURT = { flinch: 0.32, flinchInv: 0.6, knock: 20, down: 0.75, getUp: 0.45 };
 /**
  * The staff moves: wind (wind-up), act (the blow), rec (recovery), in seconds; dmg and poise (what it takes off a foe's
  * poise); stam (cost); reach (from the wizard to the foe's edge) and arc (the cosine of the half angle in front);
@@ -157,7 +159,12 @@ export const CombatMixin = {
     }
     if (P.atk) this.updateAttack(dt);
     if (P.cast) this.updateCast(dt);
-    if (P.drink) { P.drink -= dt; if (P.drink <= 0) { P.drink = 0; P.hp = Math.min(P.maxHp, P.hp + PLAYER.heal); this.fx.poof(P.x, P.y + 1, P.z, 0xffe08a, 12, 0.1, 2); sfx('soul'); } }
+    if (P.drink) {
+      // the flask heals a little past halfway through the sip (a blow after that does not spill it); then the arm comes down
+      P.drink -= dt;
+      if (!P.drunk && P.drink <= DRINK.after) { P.drunk = true; P.hp = Math.min(P.maxHp, P.hp + PLAYER.heal); this.fx.poof(P.x, P.y + 1, P.z, 0xffe08a, 12, 0.1, 2); sfx('soul'); }
+      if (P.drink <= 0) P.drink = 0;
+    }
     if (P.down > 0 || P.getUp > 0 || P.stun > 0 || P.roll > 0 || P.rest) { P.vx = 0; P.vz = 0; }
     if (P.stam <= 0 && !this.save.tips.stamina) this.tipOnce('stamina', t('tip.stamina'));
     this.world.collide(P, PLAYER.r);
@@ -438,7 +445,7 @@ export const CombatMixin = {
     const P = this.player;
     if (P.flasks <= 0) { this.hud.toast(t('toast.noFlask')); return; }
     if (P.hp >= P.maxHp) return;
-    P.flasks--; P.drink = 1.05;
+    P.flasks--; P.drink = DRINK.t; P.drunk = false;
   },
 
   shoot(s) {
@@ -479,7 +486,7 @@ export const CombatMixin = {
       } else {
         const hitsP = Math.hypot(P.x - s.x, P.z - s.z) < PLAYER.r + s.r + 0.15;
         // a seed, an ink bolt or a rival's bolt: blockable from the front, never parryable
-        if (hitsP) { const res = this.hurtPlayer(s.dmg, { x: s.vx * 0.04, z: s.vz * 0.04 }, { from: { x: s.x - s.vx * 0.05, z: s.z - s.vz * 0.05 }, weight: s.dmg * 1.3 + 4 }); hit = res !== 'miss'; }
+        if (hitsP) { const res = this.hurtPlayer(s.dmg, { x: s.vx * 0.04, z: s.vz * 0.04 }, { from: { x: s.x - s.vx * 0.05, z: s.z - s.vz * 0.05, shot: s.from }, weight: s.dmg * 1.3 + 4 }); hit = res !== 'miss'; }
         else for (const f of this.friends) if (Math.hypot(f.x - s.x, f.z - s.z) < f.def.r + s.r) { this.hurtFriend(f, s.dmg); hit = true; break; }
       }
       if (heightAt(s.x, s.z) > s.y) hit = true; // into a slope

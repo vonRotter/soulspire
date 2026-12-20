@@ -21,7 +21,7 @@ export const LIB_FOES = [
   { kind: 'wisp', x: -6.2, z: -151.8 },
   { kind: 'moss', x: -1.2, z: -155.2 }, { kind: 'spit', x: 6.8, z: -155.6 },
 ];
-const QUILL = { hp: 820, speed: 3.6, r: 0.6 };
+const QUILL = { hp: 700, speed: 3.6, r: 0.6 }; // (820 before the staff: ripostes and staff blows hit harder than bolts)
 
 export const LibraryMixin = {
   // ---------- Inkwisps ----------
@@ -87,7 +87,7 @@ export const LibraryMixin = {
         this.say(t('quill.half'));
         if (!Q.minions) {
           Q.minions = true;
-          for (const s of [-1, 1]) { const x = READ.x + s * 6, z = READ.z + 1; this.foes.push(this.makeFoe('wisp', x, z, { minion: true, state: 'chase', t: 1.2 })); this.fx.poof(x, 1, z, 0xb8a8ff, 14); }
+          for (const s of [-1, 1]) { const x = READ.x + s * 6, z = READ.z + 1; this.foes.push(this.makeFoe('wisp', x, z, { minion: true, state: 'chase', t: 1.2, hp: 20, max: 20 })); this.fx.poof(x, 1, z, 0xb8a8ff, 14); }
         }
         this.quillHop();
       }
