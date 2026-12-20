@@ -7,6 +7,16 @@
 // away from red ones and from volleys, steps out of warning circles and strips, backs off to get its stamina back,
 // and casts when it has magic to spare and the foe is far. Hurt with no flask left, it goes back to the last shrine
 // it rested at for another rest.
+// The army: when no fight is near it calls creatures (a tap of the summon button picks the kind, holding it calls
+// one) up to a mix of two fighters, a sturdy one, two ranged and a helper, as souls and magic allow; it orders them to
+// attack when a fight starts and to follow when the way is clear (and to fall back when it goes back hurt), and walks
+// over the souls foes leave on the ground. At a well or an altar it starts the ritual and keeps kneeling (a guard
+// only pauses it) while its army deals with what comes; a hit breaks it, and it fights and starts again.
+import { GOD_ARMY } from '../src/game/army.js';
+
+/** The army the autopilot calls, in order (roles: 0 fighter, 1 ranged, 2 sturdy, 3 helper). */
+const WANT = [0, 2, 1, 0, 3, 1];
+
 export function installBot(game, FL, plan) {
   const I = game.input;
   I.fake = { held: new Set(), move: { x: 0, y: 0 } };
@@ -68,8 +78,8 @@ export function installBot(game, FL, plan) {
       if (!P.rest) { if (mine) bot.rested[s.id] = true; press('use'); return; }
     }
     if (P.rest && P.rest.t < 1.2) return; // sit by the fire a moment
-    // the thing to use at the end of the leg (a lever, a tree, a ladder)
-    if (L.use && Math.hypot(P.x - L.to[0], P.z - L.to[1]) < 1.4 && game.nearUse()) { press('use'); return; }
+    // the thing to use at the end of the leg (a lever, a tree, a ladder; a well or an altar comes below)
+    if (L.use && !L.site && Math.hypot(P.x - L.to[0], P.z - L.to[1]) < 1.4 && game.nearUse()) { press('use'); return; }
     const busy = P.atk || P.cast || P.roll > 0 || P.down > 0 || P.getUp > 0 || P.stun > 0 || P.drink;
     // the nearest foe close enough to matter
     // (one that would not come to grief after a long while is let be)
@@ -139,8 +149,25 @@ export function installBot(game, FL, plan) {
     const calm = !game.shots.some((s) => s.from !== 'player' && Math.hypot(s.x - P.x, s.z - P.z) < 9)
       && ![game.boss, game.quill].some((B) => B.state === 'duel' && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)));
     if (P.hp < 45 && P.flasks > 0 && !P.drink && !busy && (calm || P.hp < 20) && (!foe || fd > 5 || foe.state === 'stagger' || P.hp < 25)) { press('flask'); return; }
-    // a friend helps when souls allow
-    if (foe && fd < 14 && game.friends.length === 0 && game.save.souls >= 3 && !busy) { press('summon'); return; }
+    // ---- the army ----
+    // kneeling at a well or an altar: keep at it (the guard above only pauses it); the army deals with what comes
+    if (P.ritual) return;
+    // calling a creature: keep the button held until it comes (the dangers above may roll out of it)
+    if (P.channel || bot.hold.summon > 0) { if (!P.channel && bot.hold.summon < 30) { bot.hold.summon = 0; bot.sumRest = bot.t + 0.5; } return; }
+    const army = game.friends, fight = foe && fd < 15 && game.engaged(foe), o = game.save.order;
+    if (army.length && bot.t - (bot.orderT ?? -9) > 2) {
+      // (fall back, a long press of follow, when going back to a fire hurt; attack in a fight; follow on the way)
+      if (worn && !fight && o !== 'back') { bot.orderT = bot.t; holdFor('orderFollow', 22); return; }
+      if (fight && o !== 'attack') { bot.orderT = bot.t; press('orderAttack'); return; }
+      if (!worn && !fight && o !== 'follow' && (!foe || fd > 18)) { bot.orderT = bot.t; press('orderFollow'); return; }
+    }
+    const want = bot.wantKind();
+    if (want && !busy && !(bot.sumRest > bot.t) && (!foe || (fd > 14 && !fight) || fd > 20) && !game.summonBlock(want)) {
+      if (game.pickKind() !== want) { press('summon'); return; } // (a tap: the next kind)
+      holdFor('summon', 48); F.held.add('summon'); return;
+    }
+    // a well or an altar at the end of the leg: start the ritual once no foe is close
+    if (L.site && Math.hypot(P.x - L.to[0], P.z - L.to[1]) < 2.2 && (!foe || fd > 8) && !busy && game.nearUse()) { press('use'); return; }
     if (foe && fd < 15) {
       bot.bestT = bot.t; // (fighting is not being stuck)
       // a fight that goes nowhere (a foe out of reach on a ledge): after 25 s without hurting it, let it be a while
@@ -164,6 +191,18 @@ export function installBot(game, FL, plan) {
       return bot.fight(foe, fd, go, roll, busy);
     }
     if (P.lock) { press('lock'); return; }
+    // souls on the ground close by: walk over them (a soul it cannot get to in 6 s is let be)
+    let soul = null, sd = 10;
+    for (const q of game.souls) {
+      if (q.state !== 'ground' || (bot.ignore.get(q) ?? 0) > bot.t) continue;
+      const d = Math.hypot(q.x - P.x, q.z - P.z);
+      if (d < sd) { sd = d; soul = q; }
+    }
+    if (soul && !worn) {
+      if (bot.soul !== soul) { bot.soul = soul; bot.soulT = bot.t; }
+      if (bot.t - bot.soulT > 6) bot.ignore.set(soul, bot.t + 600);
+      else { go(soul.x - P.x, soul.z - P.z); return; }
+    }
     // on along the leg (or back to the fire): down the slope of walking distance to its goal
     const goal = worn ? home.to : L.to;
     const fl = fieldTo(goal);
@@ -248,27 +287,43 @@ export function installBot(game, FL, plan) {
   /** A heavy blow now and then on big foes and rivals (to break their poise). */
   bot.useHeavy = (foe) => (foe.boss || foe.kind === 'warden') && Math.random() < 0.08 && game.player.stam > 45;
 
+  /** The kind of creature to call next (the first of WANT the army lacks), or null. */
+  bot.wantKind = () => {
+    const list = GOD_ARMY[game.save.god] || GOD_ARMY.hearth, have = {};
+    if (game.friends.length >= game.armyCap()) return null;
+    for (const c of game.friends) have[c.kind] = (have[c.kind] || 0) + 1;
+    for (const i of WANT) { const k = list[i]; if (have[k]) have[k]--; else return k; }
+    return null;
+  };
+
   bot.run = (s, dt = 1 / 30) => { for (let k = 0; k < s / dt; k++) { bot.tick(); game.step(dt); } };
   return bot;
 }
 
-/** The plan for a play-through: the regions in the order given (ruins: Morrow, library: Quill, terraces: the summit), each one a walk from
- * the hub's shrine to the region's shrine (light it, rest once), into the rival's arena until the rival yields, to
- * the region's shortcut (opened from its far side), and back through it to the hub's shrine. */
+/** The plan for a play-through: the hub's well first (claimed), then the regions in the order given (ruins: Morrow,
+ * library: Quill, terraces: the summit), each one a walk from the hub's shrine to the region's shrine (light it, rest
+ * once), into the rival's arena until the rival yields, to the rival's altar (the ritual: the rival banished, a seal
+ * broken), to the region's shortcut (opened from its far side), and back through it to the hub's shrine. */
 export function playPlan(order, L, W) {
   const seat = (id) => { const s = W.shrineSeat(L.SHRINES.find((q) => q.id === id), 2.0); return [s.x, s.z]; };
   const near = (g, [x, z], r) => Math.hypot(g.player.x - x, g.player.z - z) < r;
-  const legs = [];
+  // a spot beside a site (a well, an altar), a little towards where you come from (the site itself may be solid)
+  const beside = (s, from, k = 1.2) => { const dx = from.x - s.x, dz = from.z - s.z, l = Math.hypot(dx, dz) || 1; return [s.x + (dx / l) * k, s.z + (dz / l) * k]; };
+  const hubWell = L.WELLS.find((w) => w.id === 'hub-well');
+  // first the hub's well (claimed: more magic back), then each region
+  const legs = [{ region: 'hub', home: seat('landing'), hub: seat('landing'), name: 'hub: well', to: beside(hubWell, { x: 0, z: 40 }), use: true, site: true, done: (g) => g.save.wells?.['hub-well'] === 'me' }];
   for (const reg of order) {
     const sc = L.SHORTCUTS.find((s) => s.region === reg);
     // (the terraces' rival comes later: for now, up to the summit's stone circle)
-    const rival = reg === 'ruins' ? { to: [L.ARENA.x, L.ARENA.z], done: (g) => g.save.beaten && g.boss.state === 'yielded' }
-      : reg === 'library' ? { to: [L.READ.x, L.READ.z], done: (g) => g.save.quill && g.quill.state === 'yielded' }
+    const rival = reg === 'ruins' ? { id: 'morrow', from: L.ARENA, to: [L.ARENA.x, L.ARENA.z], done: (g) => g.save.beaten && g.boss.state === 'yielded' }
+      : reg === 'library' ? { id: 'quill', from: L.READ, to: [L.READ.x, L.READ.z], done: (g) => g.save.quill && g.quill.state === 'yielded' }
         : { to: [L.SUMMIT.x, L.SUMMIT.z], done: (g) => near(g, [L.SUMMIT.x, L.SUMMIT.z], 2.5) };
     const at = { region: reg, home: seat(reg), hub: seat('landing') }; // (where it goes back to rest when worn)
     legs.push(
       { ...at, name: `${reg}: shrine`, to: seat(reg), shrine: reg, done: (g, b) => !!b.rested[reg] && !g.player.rest },
       { ...at, name: `${reg}: rival`, to: rival.to, done: rival.done },
+      // the rival yielded and waits at their altar: undo it there (with a creature at hand)
+      ...(rival.id ? [{ ...at, name: `${reg}: altar`, to: beside(L.ALTARS.find((a) => a.rival === rival.id), rival.from), use: true, site: true, done: (g) => g.save.altars?.[rival.id] === 'banished' }] : []),
       { ...at, name: `${reg}: shortcut`, to: [sc.use.x, sc.use.z], use: true, done: (g) => !!g.save.open[sc.id] },
       { ...at, name: `${reg}: hub`, to: seat('landing'), done: (g) => near(g, seat('landing'), 3) },
     );

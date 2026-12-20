@@ -4,8 +4,9 @@ A small wizard adventure for children, inspired by souls-like action games and b
 you serve a god. From the Hollow Vale, a misty hollow round a looming spire, you set out as a bean wizard into the
 regions around it, in any order: the chapel ruins, where the rival wizard Morrow waits in a stone ring; the Drowned
 Library, where Quill waits; and the Amber Terraces. You fight Mosslings, Thornbulbs, Inkwisps and Stonewardens with
-a staff and two spells, call a creature friend to fight beside you, light shrines, open shortcuts home, and find
-what is hidden off the way. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
+a staff and two spells, call a small army of creatures with the souls you gather, claim mana wells, light shrines,
+open shortcuts home, and find what is hidden off the way. Each rival you beat waits at an altar: send them away
+there, and one of the three seals on the spire breaks. Defeats are gentle: foes puff into sparkles and turn into souls; the rival
 kneels and gives up. The look is dusk and fog, bonfire shrines, and old stone: moody, without skulls,
 bodies, or gore. Little reading, English and Norwegian (bokmål), optional read-aloud.
 
@@ -16,6 +17,8 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 `main`; Pages must use **Settings → Pages → Source: GitHub Actions**).
 
 ## Milestone 1: one area and a boss
+
+(Milestone 1 had one creature friend at a time; the rework's part 2a below replaced it with a small army.)
 
 - **Two gods** to choose from at the start, each with two spells and a friend:
   - **Solenne, the Hearth Lantern**: Ember Bolt (fast, light damage) and Flame Ring (a burst all
@@ -128,6 +131,48 @@ builds the ground from it.
 - **Speed**: scenery is baked into 32 m tiles and only what is near is drawn (tiles to 135 m, live things to
   115 m, grass in 40 m patches, foes to 75 m, less inside the library's walls).
 
+## The army and the Sacrifice rules (rework, part 2a)
+
+- **A small army** of up to six creatures (the stats can lower the cap; levelling, later, reads `armyCap`). Each god
+  calls four kinds, one of each role:
+
+  | Role | Hearth Lantern | Tide Bell | Price | What it does |
+  |---|---|---|---|---|
+  | Fighter | **Cinderpup** (40 health, quick bites) | **Nipper**, a crab (46 health) | 2 souls, 20 magic | runs in and bites: wind-up 0.3 s, 5–6 damage, 7 poise |
+  | Ranged | **Sparkmoth** (24 health, sparks) | **Spoutfish**, in a bubble (26 health, slowing bubbles) | 3 souls, 25 magic | keeps 7 m off and shoots (11–12 m) |
+  | Sturdy | **Coalbear** (120 health) | **Shellguard** (130 health) | 4 souls, 35 magic | slow; foes within 7 m go for it; heavy blows (16–18 poise), not knocked out of them |
+  | Helper | **Wickling**, a candle (30 health) | **Dewsnail** (34 health) | 3 souls, 30 magic | heals: every 3 s, 10 to a creature or 4 to you, within 7 m |
+
+  The prices are in one table (`ARMY_COST` in `src/game/army.js`). Magic is the one pool your spells use too.
+- **Summoning**: a tap of the summon button picks the kind (shown in the HUD with its price); holding it calls one
+  after a short channel (0.3 s hold, then 1 s; you slow down). A hit or a roll breaks the channel and nothing is
+  spent.
+- **Orders** (one button each): **follow** (they fight what comes at you within 10 m, and leave sleeping camps be),
+  **attack** (your locked target, else the nearest foe within 22 m), **hold here** (they stay and fight within 7 m
+  of the spot), **fall back** (a double or long press of follow: close behind you, no fighting). The HUD shows the
+  order and a small health bar for each creature. Creatures fight by the same rules as you (the foes' poise and
+  stagger), keep out of your way, and come with you through fog walls into a rival's arena (not those holding a
+  place). A creature left far behind (a ladder, a fall) catches up.
+- **Souls on the ground**: beaten foes leave their souls where they fell (a Stonewarden 2, others 1); walk over them,
+  or let a creature that follows you fetch them. A fallen creature leaves its price in souls. If you fade, the souls
+  you carry (and your army's worth) stay as a pile where you fell, as before; your army is gone.
+- **Mana wells** (seven: one in the hub, two in each region): stand in one and press use; kneel 3.5 s while the foes
+  about notice you and two Mosslings stir (one in Gentle). A hit stops the ritual and costs it 1.5 s (0.5 in Gentle);
+  moving off starts it over; a raised guard only pauses it. A held well glows in your colour (◉ in the HUD) and gives
+  0.8 magic a second back on top of the 1.2 trickle. Three wells start held by a rival (their colour, a small guard)
+  and can be taken the same way.
+- **Altars and seals**: a rival who yields goes to their altar and kneels there. Bring a creature (within 10 m of
+  the altar) and hold the ritual 8 s while two waves of the rival's guards come; the creature is given up (it turns
+  into light, no souls), the rival is banished, and one seal on the spire's door breaks. With all three broken the
+  door swings open; going in plays a short ending (English and Norwegian).
+- **The rivals with an army**: a rival has 10% more health for each creature with you (up to six) and, from two
+  creatures, brings two helpers of their own. Morrow has a new move against crowds (a red ring, 4.5 m, 18 damage to
+  you and 24 to creatures, when two or more stand close to him) and aims his slams at where your creatures bunch;
+  Quill's moons fall on clumps and every other fan of feathers goes at a creature. Both strike a creature at their
+  side when you keep away. Foes notice creatures only close by, and target the nearest one that is fighting them.
+- **Teaching**: summoning, orders, souls on the ground, a fallen creature, wells (and their ritual) and altars (and
+  theirs) are each explained once, when they first come up, in one sentence (read aloud if read-aloud is on).
+
 ## Combat
 
 Closer to the souls-like games now: every action commits you for a moment, and openings are what you look for.
@@ -179,11 +224,14 @@ The numbers below are for the normal game.
 | Roll (tap), sprint (hold while moving) | Space | A |
 | Lock on / switch target | Tab or middle mouse / flick the mouse, Q or Z | Right stick click / flick the right stick |
 | Flask | H or C | D-pad down |
-| Call a friend | R | LT |
-| Light a shrine, rest at it | E | B |
+| Summon: tap to pick the kind, hold to call it | R | LT |
+| Order: follow (double or long press: fall back) | G | D-pad up |
+| Order: attack (the locked target, else the nearest) | T | D-pad right |
+| Order: hold here | X | D-pad left |
+| Light a shrine, rest at it; a well's or an altar's ritual | E | B |
 | Pause (graphics, Gentle mode) | Esc or P | Start |
 
-The D-pad's up, left and right are left free (for the army's orders, later). In menus the D-pad and the left stick
+In menus the D-pad and the left stick
 move, A or Enter picks, and B or Esc goes back.
 
 ## Develop
@@ -198,9 +246,9 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 
 ```sh
 npx vite --port 5174 --strictPort &
-npm test                         # smoke test, combat rules, the world, the roll, the models, then a play-through of both gods
+npm test                         # smoke test, combat rules, the world, the roll, the models, the army, then a play-through of both gods
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
-SHOTS_DIR=shots node tests/models.mjs # each foe, friend, and wizard from three sides, and in its action poses
+SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from three sides, and in its action poses
 ```
 
 `tests/combat.mjs` checks the combat rules one by one on a bare field: stamina costs and the guard break, the
@@ -210,7 +258,8 @@ knockdown, the flask's timing, lock-on and switching, magic (what refills it, an
 and red tells, at most two attackers at once, and the leash.
 
 `tests/rollshots.mjs` checks that no part of the wizard dips below the feet during a forward or backward
-roll. `tests/models.mjs` builds each foe and friend, and the three wizards (you, Morrow,
+roll. `tests/models.mjs` builds each foe and creature (and checks a full army of six stays within 36000 triangles
+and 192 draws), and the three wizards (you, Morrow,
 and Quill), in a small studio (`tests/studio.js`) and checks each stays within a budget of triangles and
 draw calls, so a crowd still runs on slow computers. The shape helpers the models share are in
 `src/core/shapes.js`.
@@ -222,14 +271,25 @@ end, that each shortcut is shut from the hub's side and opens from the far side 
 the secrets, the camps, that the spire is sealed, old saves, and that no edge of the walkable space is flat ground
 you cannot step on.
 
+`tests/army.mjs` checks the army and the Sacrifice rules: the prices and the cap, the summon button (a tap picks,
+holding calls; a hit or a roll breaks the channel), each order through its button, souls on the ground (picked up
+by you and fetched by creatures), a fallen creature's souls, the wells (the ritual, a hit, moving off, the guard,
+a rival's well, the magic they give back), that every well, altar and guard can be walked to, the altars for Morrow
+and Quill (through their own fight code) and for the third rival (through `rivalYielded('third')`), all three seals
+opening the spire and the ending, Gentle, and saving and loading all of it (and an old save).
+
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input over the connected world:
-Hearth goes ruins, library, terraces; Tide the other way round. In each region it lights and rests at the shrine,
-beats the rival (or reaches the summit), opens the shortcut from its far side and takes it home. It prints how
+first it claims the hub's well, then Hearth goes ruins, library, terraces; Tide the other way round. In each region
+it lights and rests at the shrine, beats the rival (or reaches the summit), banishes the rival at their altar,
+opens the shortcut from its far side and takes it home. It calls an army as souls and magic allow (two fighters, a
+sturdy one, two ranged and a helper), orders it to attack in fights and to follow on the way, and walks over the
+souls on the ground. It prints how
 long each leg took and how often it was hit. It fights like a child with a pad: light chains, a charged heavy blow
 for shields and guards, parries (often) or blocks on gold blows, rolls from red ones, ripostes and backstabs when
 they open, and a flask when nothing is flying its way.
 
-The code: `src/game/game.js` runs the game (shrines, souls, friends, camera, fading); the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
+The code: `src/game/game.js` runs the game (shrines, souls, camera, fading); the army (creatures, summoning, orders,
+souls on the ground) is in `src/game/army.js`, the wells, altars, seals and the ending in `src/game/sacrifice.js`; the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
 combat (stamina, the staff, guard and parry, lock-on, spells, getting hit) is in `src/game/combat.js`, the foes
 (their moves, awareness, turns, poise) in `src/game/foes.js`, and Morrow's duel and both rivals' close fighting in
 `src/game/bosses.js`; Quill's spells are in `src/game/library.js`. The smoke test also checks the library's open way in, the water, an Inkwisp's hop, Quill copying a spell,
