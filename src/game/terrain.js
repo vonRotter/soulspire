@@ -10,7 +10,7 @@ export function noise(x, z) { return Math.sin(x * 0.31 + z * 0.17) * 0.5 + Math.
 export function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 /** The grid the heights are kept on (and the ground's tiles are cut from). */
-export const GRID = { x0: -170, x1: 214, z0: -150, z1: 86, step: 1 };
+export const GRID = { x0: -330, x1: 260, z0: -270, z1: 100, step: 1 };
 const CAP = { hub: 6, ruins: 6, library: 8, terraces: 5 };
 
 // ---- shapes: each evaluates to { d: signed distance (negative inside), h: its floor there } ----

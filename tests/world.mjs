@@ -17,7 +17,7 @@ const reach = await page.evaluate(async () => {
   const W = game.world, hub = WW.shrineSeat(L.SHRINES.find((s) => s.id === 'landing'), 2.4);
   const inSummit = (x, z) => Math.hypot(x - L.SUMMIT.x, z - L.SUMMIT.z) < L.SUMMIT.r;
   const arena = (x, z) => T.inArena(x, z) || T.inRead(x, z) || inSummit(x, z);
-  const doors = { ruins: [27, -100], library: [L.READ.x, L.READ.gateZ + 2.5], terraces: [L.SUMMIT.gate.x - 2.5, L.SUMMIT.gate.z - 0.5] };
+  const doors = { ruins: [L.ARENA.gate[0] - 1.5, L.ARENA.gate[1]], library: [L.READ.x, L.READ.gateZ + 2.5], terraces: [L.SUMMIT.gate.x - 2.5, L.SUMMIT.gate.z - 0.5] };
   const out = {};
   for (const reg of ['ruins', 'library', 'terraces']) {
     const m = F.walkMask(W, (x, z) => arena(x, z) || !['hub', reg].includes(F.regionAt(x, z)));
@@ -50,7 +50,7 @@ for (const reg of ['ruins', 'library', 'terraces']) {
   const r = reach[reg];
   const ok = [r.shrine, r.door, r.secret, ...r.wells].every(Number.isFinite);
   check(ok, `${reg}: shrine, wells, secret and the rival's door reachable from the hub through the hub and ${reg} alone, no arena crossed (${JSON.stringify(r)})`);
-  check(r.altar / SPEED > 30 && r.altar / SPEED < 120, `${reg}: from the hub's shrine to the far end (the rival's altar) is a walk of ${Math.round(r.altar / SPEED)} s at full speed (${r.altar} m; the rival's door at ${Math.round(r.door / SPEED)} s)`);
+  check(r.altar / SPEED > 60 && r.altar / SPEED < 120, `${reg}: from the hub's shrine to the far end (the rival's altar) is a walk of ${Math.round(r.altar / SPEED)} s at full speed (${r.altar} m; the rival's door at ${Math.round(r.door / SPEED)} s)`);
 }
 check(Object.values(reach.hub).flat().every(Number.isFinite), `the hub: the spire's door, the hub's well and each region's sign are reachable (${JSON.stringify(reach.hub)})`);
 check(Number.isFinite(reach.third.summit) && Number.isFinite(reach.third.altar), `the third region: its summit (the arena) and the altar site are reachable (${JSON.stringify(reach.third)})`);
@@ -154,7 +154,7 @@ const camps = await page.evaluate(async () => {
   return { bad, max: Math.max(...sizes), closest: +closest.toFixed(1), per, spawned: game.foes.length, total: sizes.reduce((a, b) => a + b, 0) };
 });
 check(camps.bad.length === 0 && camps.spawned === camps.total, `every foe stands on walkable ground outside the arenas, and all are spawned (${JSON.stringify(camps)})`);
-check(camps.max <= 3 && camps.closest > 8 && Object.values(camps.per).every((n) => n <= 10), 'camps of at most three, apart from each other, ten at most a region');
+check(camps.max <= 3 && camps.closest > 8 && Object.values(camps.per).every((n) => n <= 12), 'camps of at most three, apart from each other, twelve at most a region (over the larger regions)');
 
 // ---- no invisible walls: wherever the walkable space ends, you can see why. Just beyond its edge (0.6 to 1.75 m
 // out) the ground is never flat at the height of the nearest walkable ground: it rises or falls, or a rock, wall or

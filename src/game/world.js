@@ -108,6 +108,18 @@ function makeFire(s = 1, cols = [[0xff7a2a, 3.2], [0xffb04a, 3.6], [0xffe0a0, 4]
 }
 
 /** Embers rising from a fire. */
+/** A clump of reeds (thin blades, a few brown heads). */
+function reeds(r) {
+  const g = new THREE.Group(), m = toon(0x5a6a38, { flat: true }), head = toon(0x5a4030, { flat: true });
+  for (let i = 0; i < 7; i++) {
+    const h = 1 + Math.round(r() * 4) * 0.2, x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9;
+    const b = mesh(AG.cone(0.05, h, 3), m, x, h / 2, z, false);
+    b.rotation.set((r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3);
+    g.add(b);
+    if (i % 3 === 0) g.add(mesh(AG.cyl(0.05, 0.05, 0.24, 4), head, x, h * 0.85, z, false));
+  }
+  return g;
+}
 function makeEmbers(n, spread) {
   const pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) pos.set([(Math.random() - 0.5) * spread, Math.random() * 3, (Math.random() - 0.5) * spread], i * 3);
@@ -128,10 +140,10 @@ const PAL = {
 };
 /** Worn trails across the hub (painted on the grass). */
 const TRAILS = [
-  [[5, 33], [2, 28], [0, 26]], [[-36, 2], [-24, 2], [-20, -6], [-17, -28]], [[36, 2], [24, 4], [20, -4], [20, -36]], [[-36, -15], [-22, -6]], [[37, 12], [24, 8]],
+  [[6, 46], [2, 34], [0, 26]], [[-50, 3], [-36, 4], [-30, -4], [-26, -24], [-20, -48]], [[52, 3], [38, 4], [30, -8], [24, -30], [20, -50]], [[-47, -21], [-30, -10]], [[54, 19], [36, 12]],
 ];
-const ring = (r, n = 40) => Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]);
-TRAILS.push(ring(22));
+const ring = (r, n = 48) => Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r]);
+TRAILS.push(ring(26));
 function trailDist(x, z) {
   let d = 99;
   for (const t of TRAILS) for (let i = 0; i < t.length - 1; i++) {
@@ -153,12 +165,12 @@ function groundColor(x, z, h, gi, out) {
   const g = s.ground;
   if (g === 'flag') return out.setHex(PAL.flag);
   if (g === 'stone') return out.setHex(h < -0.25 ? PAL.mud : n > 0.3 ? PAL.stone[0] : PAL.stone[1]);
-  if (s.kind === 'path' && (g === 'road' || g === 'grass' || g === 'meadow')) {
+  if (s.kind === 'path' && !s.open && (g === 'road' || g === 'grass' || g === 'meadow')) {
     s.ev(x, z, ev);
     const perp = ev.w + ev.d;
     if (perp < 1.7 || (g === 'road' && ev.w < 3)) {
       if (g === 'meadow') return out.setHex(n > 0.1 ? PAL.meadowRoad[0] : PAL.meadowRoad[1]);
-      return out.setHex(reg === 'ruins' && x > -16 ? (n > 0.2 ? PAL.paving[0] : PAL.paving[1]) : n > 0.1 ? PAL.road[0] : PAL.road[1]);
+      return out.setHex(s.paved ? (n > 0.2 ? PAL.paving[0] : PAL.paving[1]) : n > 0.1 ? PAL.road[0] : PAL.road[1]);
     }
     if (perp < 2.3 && g !== 'meadow') return out.setHex(PAL.verge);
   }
@@ -340,10 +352,10 @@ export class World {
     // far ridges round the world, beyond the cliffs (dark shapes in the haze)
     const ridge = new THREE.MeshBasicMaterial({ color: 0x4a3f4f, fog: false }), ridge2 = new THREE.MeshBasicMaterial({ color: 0x3a3242, fog: false });
     this.ridges = new THREE.Group();
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2, rr = 290 + r() * 70, x = 22 + Math.cos(a) * rr, z = -32 + Math.sin(a) * rr * 0.8;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2, rr = 400 + r() * 70, x = -20 + Math.cos(a) * rr, z = -70 + Math.sin(a) * rr * 0.72;
       const c = new THREE.Mesh(AG.dod(1), i % 2 ? ridge : ridge2);
-      c.scale.set(40 + r() * 40, 50 + r() * 60, 40 + r() * 40);
+      c.scale.set(50 + r() * 50, 60 + r() * 70, 50 + r() * 50);
       c.rotation.set(r() * 0.3, r() * 6, r() * 0.3);
       c.position.set(x, -12, z);
       this.ridges.add(c);
@@ -398,18 +410,26 @@ export class World {
     // the stair up the crag (steps) and its walls
     this.steps(WALK.find((s) => s.id === 'spire-stair'), 0x6c6676);
     // the way you came, fallen in: a collapsed archway behind the landing
-    this.put(archway(6, 4.5, 1.2, { pier: 1.2, broken: true, rand: r }), 0, 42.5, 0, heightAt(0, 42.5) - 0.3);
-    this.put(rubble(9, r, 2.6), 0, 41.6, 0, heightAt(0, 41.6) - 0.2);
-    // old trees, a few broken walls and columns, glowing mushrooms in the moss
-    for (const [x, z] of [[-30, 22], [28, -24], [33, 22], [-20, -30]]) { this.put(oldTree(1 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
-    for (const [x, z, rot] of [[-27, -10, 1.2], [26, 28, -0.6]]) {
+    this.put(archway(6, 4.5, 1.2, { pier: 1.2, broken: true, rand: r }), 0, 56.5, 0, heightAt(0, 56.5) - 0.3);
+    this.put(rubble(9, r, 2.6), 0, 55.4, 0, heightAt(0, 55.4) - 0.2);
+    // old trees (a few alone, a small grove in the west and one in the south-east), broken walls and columns of what
+    // stood round the spire, glowing mushrooms in the moss
+    for (const [x, z] of [[-40, 29], [37, -32], [44, 29], [-27, -40], [-42, -34], [-36, -40], [-30, -46], [30, 44], [36, 40], [41, 46], [-12, -50]]) { this.put(oldTree(1 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
+    for (const [x, z, rot] of [[-36, -13, 1.2], [35, 37, -0.6], [-24, 46, 0.3], [46, -8, 1.5], [10, -42, 0.1]]) {
       this.put(ruinWall(4.5, 2.4, 0.7, { rand: r, windows: 1 }), x, z, rot);
       const c = Math.cos(rot), s = Math.sin(rot);
       this.blockLine(x - c * 1.95, z + s * 1.95, x + c * 1.95, z - s * 1.95, 0.45);
     }
-    for (const [x, z] of [[-17, 32], [21, -17], [-34, -2]]) { this.put(column(3.4, 0.45, { broken: 0.4 + r() * 0.3, rand: r, moss: true }), x, z, r() * 3); this.block(x, z, 0.65); }
-    for (const [x, z] of [[-12, 34], [16, 30], [-33, 12], [30, -14], [-8, -34], [36, 16], [-23, 26]]) this.mushrooms(x, z, r);
-    for (const [x, z] of [[14, 20], [-18, -18], [-24, 6], [24, -2]]) this.put(rubble(4, r, 1.1), x, z, r() * 3);
+    for (const [x, z] of [[-23, 43], [28, -23], [-45, -3], [44, -18], [-30, 34], [20, 46]]) { this.put(column(3.4, 0.45, { broken: 0.4 + r() * 0.3, rand: r, moss: true }), x, z, r() * 3); this.block(x, z, 0.65); }
+    // a ring of fallen standing stones in the south-west of the hub (a quiet place to sit)
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2, x = -33 + Math.cos(a) * 5.2, z = 44 + Math.sin(a) * 5.2;
+      if (i === 2) { this.put(rubble(3, r, 0.8), x, z, r() * 3); continue; }
+      this.put(mesh(AG.box(0.9, 1.6 + r() * 1.1, 0.6), toon(r() < 0.5 ? 0x6c6676 : 0x5c5866, { flat: true }), 0, 0.7, 0), x, z, -a + (r() - 0.5) * 0.3, heightAt(x, z) - 0.1);
+      this.block(x, z, 0.55);
+    }
+    for (const [x, z] of [[-16, 45], [21, 40], [-44, 16], [40, -19], [-11, -45], [48, 21], [-31, 35], [-50, -10], [12, -48], [-36, -34]]) this.mushrooms(x, z, r);
+    for (const [x, z] of [[19, 27], [-24, -24], [-32, 8], [32, -3], [-16, 30], [22, -40]]) this.put(rubble(4, r, 1.1), x, z, r() * 3);
     this.buildNook(SHRINES.find((s) => s.id === 'landing'));
   }
 
@@ -456,36 +476,105 @@ export class World {
     const r = this.rand;
     // the valley: an aqueduct high across it, the stream with stepping stones and a fallen bridge, waystones
     {
-      const z = -78, c = -29.6, piers = [c - 12.5, c + 3.4, c + 12.8], top = 13 + heightAt(c, z);
+      const z = -88, piers = [-62, -49, -36, -23], base = heightAt(-44, z), top = 13 + base;
       for (let i = 0; i < piers.length - 1; i++) {
         const a = piers[i], b = piers[i + 1], span = b - a - 2;
-        this.put(archway(span, top - span * 0.87 - 1, 2.2, { pier: 2, rand: r, color: 0x7d7787 }), (a + b) / 2, z, 0, heightAt(c, z) - 1.5);
+        this.put(archway(span, top - span * 0.87 - 1, 2.2, { pier: 2, rand: r, color: 0x7d7787 }), (a + b) / 2, z, 0, base - 1.5);
+        // the deck on top (broken over the middle arch)
         const deckW = i === 1 ? span * 0.45 : span + 2;
         this.put(mesh(AG.box(1, 1.2, 2.6), toon(STONE_D, { flat: true })), a + (i === 1 ? deckW / 2 + 1 : (b - a) / 2), z, 0, top + 0.2).scale.x = deckW;
       }
-      this.block(piers[1], z, 1.3);
-      this.put(rubble(7, r, 2), piers[1] + 3, z - 1.5);
-      this.put(rubble(6, r, 1.6), -36.5, -75.5); // under the Thornbulb
+      for (const x of [-49, -36]) this.block(x, z, 1.3);
+      this.put(rubble(7, r, 2), -42.5, z - 1.5);
+      this.put(rubble(6, r, 1.6), -53.5, -89.5); // under the Thornbulb
     }
     {
-      const c = -28.3;
-      for (let i = -3; i <= 3; i++) this.put(mesh(AG.cyl(0.6, 0.7, 0.3, 7), toon(STONE, { flat: true })), c + i * 1.6 + (r() - 0.5) * 0.4, STREAM.z + (r() - 0.5) * 1.2, r() * 3, this.water.position.y - 0.02);
-      for (const s of [-1, 1]) {
-        const x = c + 6.6, z = STREAM.z + s * 3.4, stub = new THREE.Group();
+      const c = -35;
+      for (let i = -5; i <= 5; i++) this.put(mesh(AG.cyl(0.6, 0.7, 0.3, 7), toon(STONE, { flat: true })), c + i * 1.6 + (r() - 0.5) * 0.4, STREAM.z + (r() - 0.5) * 1.2, r() * 3, this.water.position.y - 0.02);
+      for (const sd of [-1, 1]) {
+        const x = c + 11, z = STREAM.z + sd * 3.4, stub = new THREE.Group();
         stub.add(mesh(AG.box(2.6, 1.6, 2.2), toon(STONE, { flat: true }), 0, 0.8, 0));
         stub.add(mesh(AG.box(0.3, 0.7, 2.2), toon(STONE_D, { flat: true }), -1.15, 1.95, 0), mesh(AG.box(0.3, 0.7, 2.2), toon(STONE_D, { flat: true }), 1.15, 1.95, 0));
         this.put(stub, x, z, 0, heightAt(x, z) - 0.4);
         this.block(x, z, 1.4);
       }
-      this.put(rubble(6, r, 1.6), c + 6.6, STREAM.z, 0, this.water.position.y - 0.3);
+      this.put(rubble(6, r, 1.6), c + 11, STREAM.z, 0, this.water.position.y - 0.3);
     }
-    for (const [x, z, rot] of [[-21.5, -40, 0.4], [-35.2, -60, -0.4], [-23.8, -71, 0.5], [-22.4, -90, 0.2]]) this.waystone(x, z, rot, 0x9fd8ff);
-    for (const [x, z] of [[-34, -48], [-22, -66], [-35, -82], [-14, -95]]) this.mushrooms(x, z, r);
-    for (const [x, z] of [[-24, -52], [-33.5, -71]]) { this.put(oldTree(1 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
-    // the hidden cleft: a pine and fallen stones half hide its mouth
-    this.put(pine(1.1, r), -36.6, -84.2, 1); this.block(-36.6, -84.2, 0.4);
-    this.put(rubble(5, r, 1.2), -37.4, -88.8, 0.4);
-
+    for (const [x, z, rot] of [[-26, -56, 0.4], [-50, -61, -0.4], [-33, -100, 0.5], [-57, -118, 0.2], [-19, -122, -0.3], [-48, -172, 0.3], [-60, -76, 0.6], [-86, -104, 0.1], [-84, -150, -0.4]]) this.waystone(x, z, rot, 0x9fd8ff);
+    for (const [x, z] of [[-40, -60], [-24, -72], [-56, -96], [-30, -104], [-72, -134], [-20, -140], [-46, -180], [-6, -220], [-34, -234], [-96, -125]]) this.mushrooms(x, z, r);
+    // trees: a few in the valley, a stand on each shore, pines along the ridge
+    for (const [x, z] of [[-34, -58], [-48, -78], [-20, -84], [-54, -104], [-74, -124], [-70, -140], [-60, -156], [-20, -110], [-18, -136], [-26, -154], [-16, -168]]) { this.put(oldTree(1 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
+    for (const [x, z] of [[-74, -80], [-92, -127], [-90, -100], [-92.5, -146], [-80, -166]]) { this.put(pine(1 + r() * 0.4, r), x, z, r() * 6, heightAt(x, z) - 0.2); this.block(x, z, 0.4); }
+    // reeds and stones at the lake's edge
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + r() * 0.2, x = -46 + Math.cos(a) * 16.5, z = -128 + Math.sin(a) * 16.5;
+      if (outside(x, z, true) > -0.3) continue;
+      if (i % 3) this.put(reeds(r), x, z, r() * 6, heightAt(x, z) - 0.1);
+      else this.put(rubble(2, r, 0.6), x, z, r() * 3);
+    }
+    // the hidden cleft: a pine and fallen stones half hide its mouth behind the aqueduct's east pier
+    this.put(pine(1.1, r), -27.2, -91.6, 1); this.block(-27.2, -91.6, 0.4);
+    this.put(rubble(5, r, 1.2), -23.2, -91.8, 0.4);
+    // the ridge: the old wall it follows, broken; at the lookout the stump of a watchtower
+    for (const [x, z, rot, w] of [[-93, -112, 1.4, 5], [-94, -136, 1.6, 6], [-86, -160, 0.6, 4.5], [-68, -78, 2.4, 3.5]]) {
+      this.put(ruinWall(w, 2.2 + r() * 1.2, 0.7, { rand: r, windows: 1 }), x, z, rot);
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      this.blockLine(x - c * (w / 2 - 0.3), z + sn * (w / 2 - 0.3), x + c * (w / 2 - 0.3), z - sn * (w / 2 - 0.3), 0.45);
+    }
+    {
+      const t = tower(4.2, 7, { rand: () => 0.1 });
+      this.put(t, -114.5, -124, 0.3, heightAt(-114.5, -124) - 0.4);
+      this.block(-114.5, -124, 2.6);
+      this.put(rubble(6, r, 1.6), -110, -119.5);
+    }
+    // the plaza: a dry fountain in the middle, broken columns round it; the town wall's last stretch west of it
+    {
+      const x = -22, z = -224, g = new THREE.Group();
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = mesh(AG.box(1.3, 0.7, 0.5), toon(i % 2 ? STONE : STONE_D, { flat: true }), Math.cos(a) * 2.6, 0.35, Math.sin(a) * 2.6); b.rotation.y = -a + Math.PI / 2; g.add(b); }
+      g.add(mesh(AG.cyl(0.5, 0.7, 2.2, 8), toon(STONE_L, { flat: true }), 0, 1.1, 0), mesh(AG.cyl(1.1, 0.5, 0.4, 10), toon(STONE, { flat: true }), 0, 2.3, 0));
+      this.put(g, x, z);
+      this.block(x, z, 3.0);
+      for (const [a, b] of [[0.6, 0], [1.9, 0.5], [2.6, 0], [3.3, 0.3], [4.2, 0.6]]) { const cx = x + Math.cos(a) * 11, cz = z + Math.sin(a) * 11; this.put(column(4.2, 0.5, { broken: b, rand: r, moss: true }), cx, cz, r() * 3); this.block(cx, cz, 0.7); }
+      for (const [wx, wz, rot, w] of [[-48, -232, 0.45, 5], [-58, -244, 0.15, 4], [-73, -238, 1.5, 4.5]]) {
+        this.put(ruinWall(w, 3 + r() * 1.5, 0.8, { rand: r, windows: 1 }), wx, wz, rot);
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        this.blockLine(wx - c * (w / 2 - 0.3), wz + sn * (w / 2 - 0.3), wx + c * (w / 2 - 0.3), wz - sn * (w / 2 - 0.3), 0.5);
+      }
+      this.put(rubble(5, r, 1.2), -66, -237);
+    }
+    // the old town: houses fallen in (two walls of each still standing), a street of paving up to the plaza
+    for (const [x, z, rot] of [[-45, -186, 0.2], [-22, -180, -0.3], [-43, -198, 1.1], [-21, -194, 0.5], [-30, -172, 1.4]]) {
+      for (const [dx, dz, w, rr] of [[0, 0, 5, 0], [2.6, 2.4, 4.2, Math.PI / 2]]) {
+        const c = Math.cos(rot), sn = Math.sin(rot), wx = x + dx * c + dz * sn, wz = z - dx * sn + dz * c, a = rot + rr;
+        this.put(ruinWall(w, 2.4 + r() * 1.6, 0.7, { rand: r, windows: 1 }), wx, wz, a);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        this.blockLine(wx - ca * (w / 2 - 0.3), wz + sa * (w / 2 - 0.3), wx + ca * (w / 2 - 0.3), wz - sa * (w / 2 - 0.3), 0.45);
+      }
+      this.put(rubble(4, r, 1.2), x + 1.4, z + 1.2, r() * 3);
+    }
+    for (const [x, z] of [[-34, -194], [-26, -188]]) this.mushrooms(x, z, r);
+    // the quarry: cut faces, blocks left where they were cut, a fallen hoist
+    {
+      for (const [x, z, w, h] of [[-4, -146, 4.5, 9], [8, -146, 5, 11], [15, -138, 4, 10], [14, -126, 4.5, 8]]) this.put(cliffRock(w, h, r, 0x6c6676), x, z, 0, heightAt(x, z) - 1.5);
+      for (const [x, z, sx, sy, sz] of [[0, -143, 2.2, 1.2, 1.4], [9, -129, 1.6, 1.0, 1.6], [7, -141, 2.4, 1.4, 1.2], [9.5, -138.5, 1.2, 2.2, 1.2], [-5, -141, 1.8, 0.9, 1.2]]) {
+        this.put(mesh(AG.box(sx, sy, sz), toon(STONE_L, { flat: true }), 0, sy / 2, 0), x, z, r() * 0.6);
+        this.block(x, z, Math.max(sx, sz) * 0.55);
+      }
+      const beam = mesh(AG.box(0.35, 0.35, 7), toon(0x4a3a2e, { flat: true }), 0, 0.3, 0);
+      this.put(beam, 4, -125.5, 1.2);
+      this.blockLine(1, -124.4, 7, -126.6, 0.35);
+    }
+    // the walled garden on the lane: low walls round it, old trees, a stone bench
+    {
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2, x = 32 + Math.cos(a) * 12.8, z = -128 + Math.sin(a) * 12.8;
+        if (Math.abs(Math.cos(a)) < 0.35 && Math.abs(Math.sin(a)) > 0.9) continue; // where the lane comes in and goes out
+        this.put(ruinWall(6.6, 1.3 + r() * 0.6, 0.6, { rand: r, windows: 2 }), x, z, -a + Math.PI / 2);
+      }
+      for (const [x, z] of [[27, -133], [38, -122], [26, -121]]) { this.put(oldTree(0.9 + r() * 0.2, r), x, z, r() * 6); this.block(x, z, 0.45); }
+      this.put(mesh(AG.box(2.2, 0.45, 0.6), toon(STONE, { flat: true }), 0, 0.22, 0), 38, -133, 0.8); this.block(38, -133, 0.9);
+      this.mushrooms(35, -137, r);
+    }
     // ---- the ruined chapel (the old frame: the road ran -z; now it runs east) ----
     for (const [z, broken] of [[-61, false], [-84, true]]) {
       this.rput(archway(7, 4.6, 1.1, { pier: 1.1, broken, rand: r }), 0, z);
@@ -564,15 +653,15 @@ export class World {
     }
     // Morrow's altar terrace past the back gate: a low parapet round it (the altar itself is a site, buildSites)
     for (let i = 0; i < 9; i++) {
-      const a = -1.9 + (i / 8) * 3.8, x = 71 + Math.cos(a) * 5.2, z = -100 + Math.sin(a) * 5.2;
+      const a = -1.9 + (i / 8) * 3.8, x = 83 + Math.cos(a) * 5.2, z = -234 + Math.sin(a) * 5.2;
       this.put(rubble(3, r, 0.7), x, z, r() * 3);
     }
     // the lane back to the hub: an old gateway at its top, the gate (live) near its foot (buildSites)
-    this.put(archway(4.4, 3.6, 1.0, { pier: 0.9, broken: true, rand: r }), 17.2, -91.5, 0.1);
-    this.block(17.2 - 3.0, -91.6, 0.6); this.block(17.2 + 3.0, -91.2, 0.6);
-    for (const [x, z] of [[21.5, -72], [22.5, -60]]) this.put(rubble(3, r, 0.8), x + 2.2, z, r() * 3);
+    this.put(archway(4.4, 3.6, 1.0, { pier: 0.9, broken: true, rand: r }), 29.2, -225.5, 0.1);
+    this.block(29.2 - 3.0, -225.6, 0.6); this.block(29.2 + 3.0, -225.2, 0.6);
+    for (const [x, z] of [[33.5, -206], [35, -178], [30.5, -104], [26.5, -86]]) this.put(rubble(3, r, 0.8), x + 2.4, z, r() * 3);
     // light shafts slanting through the chapel and the aqueduct (live)
-    this.shaftSpots = [[...ruinsXZ(-2, -66), 3, 16], [...ruinsXZ(3, -77), 2.4, 14], [-33, -78, 3.5, 18]];
+    this.shaftSpots = [[...ruinsXZ(-2, -66), 3, 16], [...ruinsXZ(3, -77), 2.4, 14], [-44, -90, 3.5, 18], [-30, -126, 3, 16]];
   }
 
   waystone(x, z, rot, color) {
@@ -675,8 +764,11 @@ export class World {
     this.lput(archway(2.6, 3.4, 1.0, { pier: 0.9, rand: r }), 0, -179.9, 0, 0.1);
     this.buildNook(SHRINES.find((q) => q.id === 'library'));
     // the hidden reading room behind the broken shelf: a desk, a lamp, books
-    this.put(lectern(), -122.4, -29.2, 0.6, 0.08);
-    for (let i = 0; i < 5; i++) { const a = 0.8 + i * 0.9, x = -121.2 + Math.cos(a) * 2.9, z = -27.4 + Math.sin(a) * 2.9; this.put(bookshelf(2.0, 3.0, { rand: r, d: 0.5 }), x, z, -Math.PI / 2 - a, 0.05); }
+    {
+      const [rx, rz] = libXZ(-17.2, -145.4);
+      this.put(lectern(), rx - 1.2, rz - 1.8, 0.6, 0.08);
+      for (let i = 0; i < 5; i++) { const a = 0.8 + i * 0.9, x = rx + Math.cos(a) * 2.9, z = rz + Math.sin(a) * 2.9; this.put(bookshelf(2.0, 3.0, { rand: r, d: 0.5 }), x, z, -Math.PI / 2 - a, 0.05); }
+    }
     // the rock behind the library, high and dark (not where the side door and the hidden room are)
     for (let i = 0; i < 14; i++) {
       const z = z0 - 2 - i * 3.4 - r(), sx = i % 2 ? 1 : -1, x = sx * (W + 5 + r() * 3);
@@ -685,28 +777,87 @@ export class World {
       this.put(cliffRock(4 + r() * 2.5, 9 + r() * 6, r, 0x433f4c), wx, wz, 0, heightAt(wx, wz) - 2);
     }
     // the flooded quarter: sunken houses (their walls stand in the water), stepping stones, a fallen column
-    for (const [x, z, w, rot] of [[-105.8, 12.2, 5, 0.1], [-108.2, 6, 4, 1.5], [-88.6, 12.6, 4.5, -0.2], [-103.6, -4.6, 3.2, 0.05]]) {
+    for (const [x, z, w, rot] of [[-297, 22, 5, 0.1], [-301, 12, 4, 1.5], [-271, 23, 4.5, -0.2], [-294, -2.5, 3.2, 0.05], [-288, 25, 4, 0.3], [-269, 14, 3.6, 1.3], [-280, 21, 3, -0.4]]) {
       this.put(ruinWall(w, 2.6 + r() * 1.4, 0.7, { rand: r, windows: 1 }), x, z, rot);
-      const c = Math.cos(rot), s = Math.sin(rot);
-      this.blockLine(x - c * (w / 2 - 0.3), z + s * (w / 2 - 0.3), x + c * (w / 2 - 0.3), z - s * (w / 2 - 0.3), 0.45);
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      this.blockLine(x - c * (w / 2 - 0.3), z + sn * (w / 2 - 0.3), x + c * (w / 2 - 0.3), z - sn * (w / 2 - 0.3), 0.45);
     }
-    this.put(rubble(6, r, 1.4), -104.5, 10.5); // the Thornbulb's perch
-    for (const [x, z] of [[-91.5, 6], [-90.6, 8.8], [-92.2, 11.4]]) this.put(mesh(AG.cyl(0.55, 0.65, 0.3, 7), toon(STONE, { flat: true })), x, z, r() * 3, LIB.water - 0.02);
-    // the causeway: arches under the deck across the hollow, a low parapet on each side
-    for (let i = 0; i < 3; i++) {
-      const x = -60 - i * 5.6;
-      const a = archway(4.2, 2.4, 3.6, { pier: 1.4, rand: r, color: 0x6e6878 });
-      this.put(a, x, 4, Math.PI / 2, -2.2);
+    this.put(rubble(6, r, 1.4), -296.5, 19); // the Thornbulb's perch
+    for (const [x, z] of [[-276, 12.5], [-275, 15.5], [-276.6, 18.2], [-287.5, 15], [-288.4, 18], [-273, 2.6], [-271.4, 5.2]]) this.put(mesh(AG.cyl(0.55, 0.65, 0.3, 7), toon(STONE, { flat: true })), x, z, r() * 3, LIB.water - 0.02);
+    {
+      const g = new THREE.Group();
+      for (let i = 0; i < 3; i++) { const d = mesh(AG.cyl(0.42, 0.45, 1.2, 8), toon(STONE, { flat: true }), 0, 0.42, i * 1.25 - 1.25); d.rotation.x = Math.PI / 2 + (r() - 0.5) * 0.1; g.add(d); }
+      this.put(g, -282, -5, 1.1); this.blockLine(-283.1, -4.4, -280.9, -5.6, 0.5);
     }
-    for (const sx of [-1, 1]) for (let x = -56.5; x > -75; x -= 2.4) {
-      if (r() < 0.18) continue; // gaps where the parapet fell
-      this.put(mesh(AG.box(2.2, 0.55, 0.35), toon(STONE_D, { flat: true }), 0, 0.27, 0), x, 4 + sx * 2.25, 0, 2.6);
+    // the causeway: arches under the decks across the mere, a low parapet on each side; the headlands' gateways
+    for (const d of DECKS.filter((q) => q.id.startsWith('l-causeway'))) {
+      const [[x0, z, y], [x1]] = d.pts, dir = Math.sign(x1 - x0), n = Math.round(Math.abs(x1 - x0) / 5.6);
+      for (let i = 0; i < n; i++) this.put(archway(4.2, 2.4, 3.6, { pier: 1.4, rand: r, color: 0x6e6878 }), x0 + dir * (2.8 + i * 5.6), z, Math.PI / 2, -2.2);
+      for (const sd of [-1, 1]) for (let x = x0 + dir * 1.2; (x1 - x) * dir > 0.6; x += dir * 2.4) {
+        if (r() < 0.18) continue; // gaps where the parapet fell
+        this.put(mesh(AG.box(2.2, 0.55, 0.35), toon(STONE_D, { flat: true }), 0, 0.27, 0), x, z + sd * 2.25, 0, y);
+      }
+    }
+    for (const [x, rot] of [[-117, Math.PI / 2], [-239, Math.PI / 2]]) {
+      this.put(archway(4.0, 3.6, 1.2, { pier: 1.0, rand: r, broken: x < -150 }), x, 6, rot, 2.6);
+      for (const sd of [-1, 1]) this.block(x, 6 + sd * 2.6, 0.7);
+    }
+    // the island: a ring of broken columns round a sunken lantern (a quiet place on the high way)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2, x = -160 + Math.cos(a) * 5.6, z = 6 + Math.sin(a) * 5.6;
+      if (Math.abs(Math.cos(a)) > 0.85) continue; // the causeway runs through east to west
+      this.put(column(3.6, 0.42, { broken: r() < 0.5 ? 0.3 + r() * 0.4 : 0, rand: r, moss: true }), x, z, r() * 3, 2.6);
+      this.block(x, z, 0.6);
+    }
+    this.put(rubble(4, r, 1), -158, 9.5, 0, 2.6);
+    // the bell isle: the stump of a bell tower, its bell fallen beside it
+    {
+      const t = tower(3.6, 6, { rand: () => 0.2 });
+      this.put(t, -207, 0.5, 0.4, 2.4); this.block(-207, 0.5, 2.3);
+      const bell = mesh(AG.cyl(0.6, 1.0, 1.3, 10), toon(0x5a6a5a, { metal: 0.5, rough: 0.6 }), 0, 0.5, 0);
+      bell.rotation.z = 1.3;
+      this.put(bell, -203, 10.5, 0.6, 2.6); this.block(-203, 10.5, 0.9);
+      this.put(rubble(5, r, 1.3), -211, 10, 0, 2.6);
+    }
+    // the jetty off the south shore: planks on posts, a moored skiff at its end
+    {
+      const d = DECKS.find((q) => q.id === 'l-jetty'), [[x, z0, y], [, z1]] = d.pts, wood = toon(0x5e4a36, { flat: true }), dark = toon(0x3e3024, { flat: true });
+      for (let zz = z0 + 0.3; zz > z1 - 0.2; zz -= 0.55) this.put(mesh(AG.box(2.3, 0.1, 0.48), r() < 0.2 ? dark : wood, 0, -0.05, 0), x + (r() - 0.5) * 0.06, zz, (r() - 0.5) * 0.04, y);
+      for (let zz = z0; zz > z1 - 0.1; zz -= 3) for (const sd of [-1, 1]) this.put(mesh(AG.cyl(0.1, 0.12, 2.4, 5), dark, 0, -0.7, 0), x + sd * 1.1, zz, 0, y);
+      const boat = new THREE.Group();
+      boat.add(mesh(AG.box(1.2, 0.4, 3.4), wood, 0, 0.2, 0), mesh(AG.box(1.0, 0.1, 0.3), dark, 0, 0.42, 0.6));
+      this.put(boat, x + 2.2, z1 + 1, 0.15, -1.25);
+    }
+    // the south shore's reed meadows; a reed pool in a hollow off them, two lanterns on poles (a quiet place)
+    for (const [x, z] of [[-110, 30], [-130, 33], [-146, 36], [-168, 38], [-188, 36], [-216, 32], [-240, 34], [-182, 56], [-170, 46], [-120, 44], [-210, 60], [-204, 66]]) this.put(reeds(r), x, z, r() * 6, heightAt(x, z) - 0.1);
+    for (const [x, z] of [[-136, 48], [-196, 46], [-164, 58]]) { this.put(oldTree(0.9 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
+    for (const [x, z] of [[-211, 64], [-205, 59]]) {
+      const post = new THREE.Group(), wood = toon(0x5e4a36, { flat: true });
+      post.add(mesh(AG.cyl(0.07, 0.1, 2.2, 5), wood, 0, 1.1, 0), mesh(AG.box(0.6, 0.06, 0.06), wood, 0.25, 2.1, 0));
+      this.put(post, x, z); this.block(x, z, 0.2);
+    }
+    this.put(mesh(AG.box(1.8, 0.4, 0.55), toon(STONE, { flat: true }), 0, 0.2, 0), -208, 66.5, 0.2); this.block(-208, 66.5, 0.8);
+    // the north shore: old trees, a fallen boundary wall, the scriptorium's broken walls, desks and shelves
+    for (const [x, z] of [[-262, -40], [-230, -40], [-200, -40], [-170, -20], [-144, -44], [-118, -44], [-104, -36], [-190, -36], [-132, -34]]) { this.put(oldTree(1 + r() * 0.3, r), x, z, r() * 6); this.block(x, z, 0.45); }
+    for (const [x, z, w, rot] of [[-186, -59, 6, 0.2], [-176, -70, 5, 1.4], [-189, -70, 4, 1.7], [-174, -58, 3.5, 0.9]]) {
+      this.put(ruinWall(w, 3.4 + r() * 1.6, 0.8, { rand: r, windows: 2 }), x, z, rot);
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      this.blockLine(x - c * (w / 2 - 0.3), z + sn * (w / 2 - 0.3), x + c * (w / 2 - 0.3), z - sn * (w / 2 - 0.3), 0.5);
+    }
+    for (const [x, z, a] of [[-185, -64, 0.3], [-179, -62, -0.4]]) { this.put(lectern(), x, z, a); this.block(x, z, 0.5); }
+    this.put(bookshelf(2.6, 2.4, { rand: r, broken: true }), -182, -71.5, 0.1); this.blockLine(-183.2, -71.5, -180.8, -71.3, 0.5);
+    this.put(rubble(5, r, 1.3), -176, -66);
+    for (const [x, z] of [[-188, -64], [-174, -64]]) this.mushrooms(x, z, r);
+    this.put(archway(3, 2.8, 0.9, { pier: 0.8, broken: true, rand: r }), -268, -34.5, Math.PI / 2 + 0.25);
+    this.put(rubble(4, r, 1), -96, -40);
+    // reeds round the mere
+    for (let i = 0; i < 56; i++) {
+      const x = -176 + (r() - 0.5) * 116, z = 8 + (r() < 0.5 ? -1 : 1) * (19 + r() * 6);
+      if (outside(x, z, true) > -0.2 || outside(x, z, true) < -2.5) continue;
+      this.put(reeds(r), x, z, r() * 6, heightAt(x, z) - 0.1);
     }
     this.steps(WALK.find((s) => s.id === 'l-road'));
     this.steps(WALK.find((s) => s.id === 'l-steps'));
-    // the way back: rubble and a fallen arch along the side path, ferns by the channel
-    this.put(archway(3, 2.8, 0.9, { pier: 0.8, broken: true, rand: r }), -80, -37.6, Math.PI / 2 + 0.15);
-    this.put(rubble(4, r, 1), -70, -39.2);
     this.shaftSpots.push([...libXZ(-3, -142), 3, 15], [...libXZ(4, -152), 2.6, 14]);
   }
 
@@ -990,18 +1141,26 @@ export class World {
     this.setReadDuel(false);
     // paper lanterns drifting over the water, each with a soft glow on the water below it
     this.lanterns = [];
-    for (const [lx, lz, y] of [[-6.5, -138, 3.8], [6.8, -141.5, 4.2], [-6, -150.5, 3.6], [5.6, -148.8, 4.0], [-4.4, -144.2, 4.6], [7.2, -155, 3.8], [-7.8, -155.6, 4.4], [4.6, -136.8, 4.8], [-12, -122, 3.4], [10, -116, 3.0], [-2, -110, 4.0]]) {
-      const [x, z] = libXZ(lx, lz), l = paperLantern(); l.position.set(x, y, z);
-      const pool = lightPool(1.6, 0xffb060, 0.16); pool.position.set(x, LIB.water + 0.02, z);
+    const lanterns = [[-6.5, -138, 3.8], [6.8, -141.5, 4.2], [-6, -150.5, 3.6], [5.6, -148.8, 4.0], [-4.4, -144.2, 4.6], [7.2, -155, 3.8], [-7.8, -155.6, 4.4], [4.6, -136.8, 4.8], [8, -118, 3.4], [22, -112, 3.0], [12, -100, 4.0], [26, -104, 3.6]].map(([lx, lz, y]) => [...libXZ(lx, lz), y, LIB.water]);
+    // and a few over the mere, along the causeway (their glow on the water)
+    for (const [x, z, y] of [[-132, 13, 3.4], [-146, -1, 3.8], [-176, 13, 3.6], [-190, 0, 3.2], [-150, 24, 2.6], [-220, 12, 3.6], [-230, 0, 3.2]]) lanterns.push([x, z, y, -1.2]);
+    for (const [x, z, y, wy] of lanterns) {
+      const l = paperLantern(); l.position.set(x, y, z);
+      const pool = lightPool(1.6, 0xffb060, 0.16); pool.position.set(x, wy + 0.02, z);
       this.addLive(l, x, z, 1); this.addLive(pool, x, z, 1);
       this.lanterns.push({ l, x, y, z, ph: x * 1.7 + z });
     }
     // grass tufts on the floors (off the roads), one patch per region, drawn when near
-    this.grass = [
-      this.makeGrass(900, [-40, -42, 40, 42], 'hub', [0x6a8a4c, 0x7a9050, 0x8a9256, 0x5f7f4a]),
-      this.makeGrass(1100, [-42, -104, 30, -30], 'ruins', [0x6a8a4c, 0x7a9050, 0x8a9256, 0x5f7f4a]),
-      this.makeGrass(1200, [36, -40, 170, 48], 'terraces', [0xb08a3c, 0xc09a48, 0x9a7a38, 0xa88440]),
-    ];
+    // (in patches of 40 m, so only the ones near are drawn)
+    const green = [0x6a8a4c, 0x7a9050, 0x8a9256, 0x5f7f4a], amber = [0xb08a3c, 0xc09a48, 0x9a7a38, 0xa88440];
+    this.grass = [];
+    for (const [rect, region, cols, dens] of [[[-64, -66, 66, 66], 'hub', green, 0.2], [[-100, -250, 44, -44], 'ruins', green, 0.24], [[48, -100, 236, 80], 'terraces', amber, 0.16]]) {
+      const [x0, z0, x1, z1] = rect, P = 40;
+      for (let z = z0; z < z1; z += P) for (let x = x0; x < x1; x += P) {
+        const g = this.makeGrass(Math.round(P * P * dens), [x, z, Math.min(x1, x + P), Math.min(z1, z + P)], region, cols);
+        if (g) this.grass.push(g);
+      }
+    }
     // light shafts slanting through the ruins, the library and the terraces
     this.shafts = [];
     for (const [x, z, w, h] of this.shaftSpots) {
@@ -1014,23 +1173,15 @@ export class World {
   }
 
   makeGrass(n, [x0, z0, x1, z1], region, colors) {
-    const r = seeded(11 + n);
-    const blade = new THREE.BufferGeometry();
-    const pos = [], col = [];
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI, c = Math.cos(a), s = Math.sin(a), w = 0.16, w2 = 0.07, h = 0.26, lean = 0.06;
-      pos.push(-c * w, 0, -s * w, c * w, 0, s * w, c * w2 + lean, h * 0.75, s * w2,
-        -c * w, 0, -s * w, c * w2 + lean, h * 0.75, s * w2, -c * w2 + lean, h, -s * w2);
-      col.push(0.7, 0.75, 0.6, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 1.3, 1.3, 1.1);
-    }
-    blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    blade.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    blade.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
-    const im = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }), n);
+    const r = seeded(11 + Math.abs(Math.round(x0 * 31 + z0 * 7)));
+    // one blade (and one material) for all the patches
+    if (!this.blade) this.blade = this.makeBlade();
+    const blade = this.blade;
+    const im = new THREE.InstancedMesh(blade, this.grassMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }), n);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
     const gi = {}, tmp = { d: 0, h: 0, w: 0 };
     let k = 0;
-    for (let tries = 0; k < n && tries < n * 8; tries++) {
+    for (let tries = 0; tries < n; tries++) {
       const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
       if (outside(x, z, true) > -0.3) continue;
       groundAt(x, z, gi);
@@ -1047,11 +1198,27 @@ export class World {
       im.setColorAt(k, c.setHex(colors[Math.floor(r() * colors.length)]));
       k++;
     }
+    if (k === 0) { im.dispose(); return null; }
     im.count = k;
     im.receiveShadow = true;
     im.computeBoundingSphere();
     this.addLive(im, (x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2);
     return im;
+  }
+
+  makeBlade() {
+    const blade = new THREE.BufferGeometry();
+    const pos = [], col = [];
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI, c = Math.cos(a), s = Math.sin(a), w = 0.16, w2 = 0.07, h = 0.26, lean = 0.06;
+      pos.push(-c * w, 0, -s * w, c * w, 0, s * w, c * w2 + lean, h * 0.75, s * w2,
+        -c * w, 0, -s * w, c * w2 + lean, h * 0.75, s * w2, -c * w2 + lean, h, -s * w2);
+      col.push(0.7, 0.75, 0.6, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 1.3, 1.3, 1.1);
+    }
+    blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    blade.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
+    return blade;
   }
 
   setShrineLit(id, lit) {

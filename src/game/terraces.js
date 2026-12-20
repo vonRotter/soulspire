@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { toon } from '../core/palette.js';
-import { mesh, AG, STONE, STONE_D, STONE_L, rubble, cliffRock, column, archway } from './arch.js';
+import { mesh, AG, STONE, STONE_D, STONE_L, rubble, cliffRock, column, archway, ruinWall } from './arch.js';
 import { heightAt } from './terrain.js';
 import { WALK, SHRINES, SUMMIT } from './layout.js';
 import { canvasTex, lightPool } from './look.js';
 
-// The Amber Terraces (east of the hub): old orchard terraces climbing a warm hillside, drystone walls, a gorge with a
-// plank bridge, a waterfall with a ledge behind it, a switchback up to the upper terrace (its shrine, and the ladder
-// back down to the hub's lane), and a ring of standing stones on the summit, where the third rival will wait.
+// The Amber Terraces (east of the hub): old orchard terraces climbing a warm hillside over a lowland, drystone walls,
+// two ways up to the middle terrace (a stair, a cart track), a gorge with a plank bridge (or the low way round its
+// foot), a waterfall with a ledge behind it, a switchback past a shelf up to the upper terrace (its shrine, and the
+// ladder back down to the lane), and a ring of standing stones on the summit, where the third rival will wait. Off the
+// ways: the old press house, the beekeeper's hut, the shelf's lookout and a bench under a tree.
 
 function seeded(s) { return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 const WOOD = 0x6a4a30, WOOD_D = 0x4a3424, ROCK = 0x6a4c40;
@@ -52,37 +54,83 @@ export function buildTerraces(W) {
     W.put(dryWall(len, r, h), x, z, rot, heightAt(x, z) - 0.05);
     W.blockLine(x0, z0, x1, z1, 0.4);
   };
-  // the way in from the hub: two old gateposts and a lantern on a pole (the sign by the hub is a waystone)
-  for (const sx of [-1, 1]) { W.put(column(2.2, 0.35, { rand: r, moss: true }), 50.5, 3 + sx * 3.9, 0); W.block(50.5, 3 + sx * 3.9, 0.5); }
-  // the lower orchard: amber trees in rows, a wall along its rim
-  for (const [x, z] of [[66, -8], [70, 5], [78, 3], [80, -6], [67, 1.5], [75, -10]]) { W.put(amberTree(1 + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); }
-  wall(64.5, 7.2, 72, 8.6); wall(79.6, 5, 81.4, -2.5);
-  for (const [x, z] of [[70, -9], [76, 7]]) W.put(rubble(3, r, 0.8), x, z, r() * 3);
+  const near = (x, z, pts, d) => pts.some(([ax, az], i) => {
+    if (i === pts.length - 1) return false;
+    const [bx, bz] = pts[i + 1], lx = bx - ax, lz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * lx + (z - az) * lz) / (lx * lx + lz * lz)));
+    return Math.hypot(x - ax - lx * t, z - az - lz * t) < d;
+  });
+  const tree = (x, z, s = 1) => { W.put(amberTree(s + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); };
+  // the way in from the hub: two old gateposts (the sign by the hub is a waystone)
+  for (const sx of [-1, 1]) { W.put(column(2.2, 0.35, { rand: r, moss: true }), 62, 3 + sx * 5.1, 0); W.block(62, 3 + sx * 5.1, 0.5); }
+  // the lowland under the terraces: a few trees, a broken cart, the lane along its south side
+  for (const [x, z] of [[78, 8], [74, 21], [94, 26], [86, 6]]) tree(x, z, 0.9);
+  {
+    const cart = new THREE.Group(), wood = toon(WOOD, { flat: true }), dark = toon(WOOD_D, { flat: true });
+    cart.add(mesh(AG.box(1.8, 0.5, 3.2), wood, 0, 0.7, 0));
+    const wheel = mesh(AG.cyl(0.6, 0.6, 0.15, 10), dark, 1.0, 0.45, -0.8); wheel.rotation.z = Math.PI / 2; cart.add(wheel);
+    const fallen = mesh(AG.cyl(0.6, 0.6, 0.15, 10), dark, -1.3, 0.1, 0.6); cart.add(fallen);
+    cart.rotation.z = 0.12;
+    W.put(cart, 90, 14, 0.6); W.blockLine(89.4, 12.6, 90.6, 15.4, 1.0);
+  }
+  // the orchard: amber trees in rows (gaps where the ways run), drystone walls along its rim
+  const ways = [[[88, 2], [106, -4], [114, -20]], [[106, -4], [118, -14]], [[106, -4], [122, 4], [128, 8]], [[90, 12], [106, -4]]];
+  for (let z = -20; z <= 12; z += 6.5) for (let x = 90; x <= 124; x += 6.8) {
+    const tx = x + (r() - 0.5) * 1.4 + (Math.round(z) % 2 ? 2.5 : 0), tz = z + (r() - 0.5) * 1.2;
+    if (Math.hypot(tx - 106, tz + 4) > 19.5 || ways.some((w) => near(tx, tz, w, 3.4))) continue;
+    tree(tx, tz, 0.85);
+  }
+  wall(92, -18.5, 99, -23.5); wall(121, 8.5, 116, 13.5); wall(95, 12.5, 101, 15.5);
+  for (const [x, z] of [[100, -20], [123, -8]]) W.put(rubble(3, r, 0.8), x, z, r() * 3);
   W.steps(WALK.find((s) => s.id === 't-stair'), 0x7a6a5c);
-  // the middle terrace: a broken wall the Thornbulb stands behind, a ruined hut
-  wall(98, -34.5, 103, -31.5, 1.2);
-  W.put(archway(2.4, 2.4, 0.8, { pier: 0.7, broken: true, rand: r, color: 0x8a7a6a }), 90, -31, 0.9);
-  W.block(90 + Math.cos(0.9) * 1.55, -31 - Math.sin(0.9) * 1.55, 0.5); W.block(90 - Math.cos(0.9) * 1.55, -31 + Math.sin(0.9) * 1.55, 0.5);
-  for (const [x, z] of [[94, -18.5], [101, -21]]) { W.put(amberTree(0.9 + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); }
+  // the old press house: broken walls, the great millstone, barrels
+  {
+    for (const [x, z, w, rot] of [[128.5, 16.5, 5, 0.6], [137.5, 16, 4.5, -0.5], [139.5, 8, 3.5, 1.5]]) {
+      W.put(ruinWall(w, 2.6 + r(), 0.6, { rand: r, windows: 1 }), x, z, rot);
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      W.blockLine(x - c * (w / 2 - 0.3), z + sn * (w / 2 - 0.3), x + c * (w / 2 - 0.3), z - sn * (w / 2 - 0.3), 0.45);
+    }
+    const mill = mesh(AG.cyl(1.4, 1.4, 0.5, 14), toon(0x8a7c70, { flat: true }), 0, 0.25, 0);
+    W.put(mill, 131, 9); W.block(131, 9, 1.5);
+    for (const [x, z] of [[136.5, 6.5], [137.3, 7.6]]) { W.put(mesh(AG.cyl(0.42, 0.38, 0.9, 8), toon(WOOD, { flat: true }), 0, 0.45, 0), x, z); W.block(x, z, 0.45); }
+  }
+  // the middle terrace: a broken wall the Thornbulb stands behind, a ruined arch, trees
+  wall(138, -58.5, 143, -55.5, 1.2);
+  W.put(archway(2.4, 2.4, 0.8, { pier: 0.7, broken: true, rand: r, color: 0x8a7a6a }), 128, -54, 0.9);
+  W.block(128 + Math.cos(0.9) * 1.55, -54 - Math.sin(0.9) * 1.55, 0.5); W.block(128 - Math.cos(0.9) * 1.55, -54 + Math.sin(0.9) * 1.55, 0.5);
+  for (const [x, z] of [[122, -47], [133, -34], [139, -64]]) tree(x, z, 0.9);
+  // the cart track: a dry wall along its outer edge
+  wall(142, -15.5, 149, -22); wall(153, -27, 154.5, -34);
+  // the beekeeper's hut at the end of its path: a fallen hut, skeps on a bench
+  {
+    W.put(ruinWall(3.5, 2.0, 0.5, { rand: r, windows: 1 }), 118, -83.2, 0.2); W.blockLine(116.4, -82.8, 119.6, -83.5, 0.4);
+    W.put(mesh(AG.box(2.6, 0.4, 0.6), toon(WOOD, { flat: true }), 0, 0.5, 0), 122.5, -82, 0.8); W.block(122.5, -82, 0.9);
+    for (const dx of [-0.8, 0, 0.8]) W.put(mesh(AG.cone(0.32, 0.6, 7), toon(0xb08a4a, { flat: true }), 0, 1.0, 0), 122.5 + dx * 0.7, -82 - dx * 0.7, 0);
+    tree(116, -78, 0.8);
+  }
   // the plank bridge over the gorge: planks, posts, rope rails
   {
-    const x0 = 103, x1 = 121, z = -27, y = 6, n = Math.round((x1 - x0) / 0.5), wood = toon(WOOD, { flat: true }), dark = toon(WOOD_D, { flat: true });
+    const x0 = 163, x1 = 184, z = -50, y = 6, n = Math.round((x1 - x0) / 0.5), wood = toon(WOOD, { flat: true }), dark = toon(WOOD_D, { flat: true });
     for (let i = 0; i < n; i++) { const p = mesh(AG.box(0.44, 0.12, 3.1), i % 3 ? wood : dark, 0, -0.06, 0); const g = new THREE.Group(); g.add(p); W.put(g, x0 + (i + 0.5) * 0.5, z + (r() - 0.5) * 0.05, (r() - 0.5) * 0.04, y); }
     for (const sx of [-1, 1]) {
-      for (let x = x0; x <= x1 + 0.1; x += 4.5) W.put(mesh(AG.cyl(0.09, 0.11, 1.4, 5), dark, 0, 0.5, 0), x, z + sx * 1.6, 0, y);
+      for (let x = x0; x <= x1 + 0.1; x += 4.2) W.put(mesh(AG.cyl(0.09, 0.11, 1.4, 5), dark, 0, 0.5, 0), x, z + sx * 1.6, 0, y);
       const rope = mesh(AG.box(x1 - x0, 0.05, 0.05), toon(0x9a8a6a), 0, 0, 0, false);
       W.put(rope, (x0 + x1) / 2, z + sx * 1.6, 0, y + 1.05);
     }
     // beams under it, and the gorge's walls of rust rock
-    for (const x of [107.5, 116.5]) W.put(mesh(AG.box(0.4, 3.5, 3.0), dark, 0, -1.8, 0), x, z, 0, y);
-    for (let zz = -50; zz < -8; zz += 5) for (const sx of [-1, 1]) {
-      if (Math.abs(zz + 27) < 3) continue;
-      W.put(cliffRock(2.5 + r() * 1.5, 7 + r() * 5, r, r() < 0.5 ? ROCK : 0x5c4036), 112 + sx * (5.6 + r()), zz + r() * 2, 0, -8);
+    for (const x of [167.5, 176.5]) W.put(mesh(AG.box(0.4, 3.5, 3.0), dark, 0, -1.8, 0), x, z, 0, y);
+    for (let zz = -74; zz < -12; zz += 5) for (const sx of [-1, 1]) {
+      if (Math.abs(zz - z) < 3) continue;
+      const gx = 172 - (zz + 48) * (zz > -48 ? 2 / 36 : 0);
+      W.put(cliffRock(2.5 + r() * 1.5, 7 + r() * 5, r, r() < 0.5 ? ROCK : 0x5c4036), gx + sx * (7 + r()), zz + r() * 2, 0, -8);
     }
   }
+  // the gorge's foot (the low way): boulders and ferns along it
+  for (const [x, z, w, hh] of [[160, -90, 2.4, 3], [182, -103, 3, 3.5], [210, -96, 2.6, 3], [228, -76, 3, 4]]) { W.put(cliffRock(w, hh, r, r() < 0.5 ? ROCK : 0x5c4036), x, z, 0, heightAt(x, z) - 0.6); }
+  for (const [x, z] of [[176, -91], [200, -101], [218, -88]]) W.put(fern(r), x, z, r() * 6);
+  W.put(rubble(4, r, 1), 196, -95);
   // the waterfall: a sheet of falling water down the cliff into the pool; a ledge runs behind it to a grotto
   {
-    const x = 131, z = -46.6, top = 24, bottom = 5.1, h = top - bottom;
+    const x = 196, z = -75.6, top = 24, bottom = 5.1, h = top - bottom;
     const tex = canvasTex(64, (g, s) => {
       g.fillStyle = 'rgba(200,230,240,0.55)'; g.fillRect(0, 0, s, s);
       for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.5})`; g.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 2, 6 + Math.random() * 14); }
@@ -96,22 +144,34 @@ export function buildTerraces(W) {
     W.addLive(foam, x, z, 4);
     W.anim.push((dt, t) => { if (sheet.parent.visible) { tex.offset.y = (t * 1.4) % 1; foam.scale.setScalar(1 + Math.sin(t * 5) * 0.06); } });
     // the cliff it falls from, and rocks round the pool
-    for (const [rx, rz, w, hh] of [[126, -52, 4.5, 19], [136.5, -52.5, 4.5, 20], [131, -55, 6, 24], [140, -51, 3.4, 14], [122, -48, 3, 13]]) W.put(cliffRock(w, hh, r, r() < 0.5 ? ROCK : 0x5c4036), rx, rz, 0, heightAt(rx, rz) - 2);
+    for (const [rx, rz, w, hh] of [[191, -81, 4.5, 19], [201.5, -81.5, 4.5, 20], [196, -84, 6, 24], [205, -80, 3.4, 14], [187, -77, 3, 13]]) W.put(cliffRock(w, hh, r, r() < 0.5 ? ROCK : 0x5c4036), rx, rz, 0, heightAt(rx, rz) - 2);
     // ferns and a boulder half hiding the ledge's start
-    W.put(cliffRock(1.6, 2.2, r, 0x5c4036), 121.2, -34.8, 0, heightAt(121.2, -34.8) - 0.4); W.block(121.2, -34.8, 1.0);
-    for (const [fx, fz] of [[124.8, -31.6], [122.4, -36.8]]) W.put(fern(r), fx, fz, r() * 6);
+    W.put(cliffRock(1.6, 2.2, r, 0x5c4036), 186.2, -63.8, 0, heightAt(186.2, -63.8) - 0.4); W.block(186.2, -63.8, 1.0);
+    for (const [fx, fz] of [[189.8, -60.6], [187.4, -65.8]]) W.put(fern(r), fx, fz, r() * 6);
   }
-  // the falls terrace: trees and a fallen column
-  for (const [x, z] of [[124, -20], [139, -31], [137, -18]]) { W.put(amberTree(1 + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); }
+  // the falls terrace: trees
+  for (const [x, z] of [[188, -40], [210, -46], [183, -57]]) tree(x, z);
+  // the switchback and the shelf: a dry wall on the shelf's east rim, a cairn at the lookout, a bench of stone
+  wall(212, -4, 213.5, 3.5); wall(208.5, 10.5, 202, 11.5);
+  for (const [x, z] of [[198, -2], [209, 6]]) tree(x, z, 0.9);
+  {
+    const cairn = rubble(6, r, 0.7);
+    W.put(cairn, 233.5, 9.5); W.block(233.5, 9.5, 0.9);
+    W.put(mesh(AG.box(1.8, 0.45, 0.55), toon(0x8a7c70, { flat: true }), 0, 0.22, 0), 230, 12, 0.2); W.block(230, 12, 0.9);
+  }
   // the upper terrace: the shrine's nook, trees, a wall along the drop to the lane
   W.buildNook(SHRINES.find((s) => s.id === 'terraces'));
-  for (const [x, z] of [[108, 7.5], [104, 22.5], [111, 14]]) { W.put(amberTree(1.1 + r() * 0.3, r), x, z, r() * 6); W.block(x, z, 0.4); }
-  for (const [x, z] of [[98, 7]]) W.put(rubble(3, r, 0.8), x, z, r() * 3);
-  wall(96.4, 6.2, 93.4, 9.8, 0.8); wall(93.4, 9.8, 92.5, 13.6, 0.8); // (the ladder's top is left open, north of it)
+  for (const [x, z] of [[144, 26], [155, 25.5]]) tree(x, z, 1.1);
+  W.put(rubble(3, r, 0.8), 147, 32, r() * 3);
+  wall(137, 27.2, 134, 30.8, 0.8); wall(134, 30.8, 133.1, 34.6, 0.8); // (the ladder's top is left open, north of it)
+  W.put(cliffRock(2.2, 3.5, r, ROCK), 131.8, 41.4, 0, heightAt(131.8, 41.4) - 1); W.block(131.8, 41.4, 1.0); // (the cliff's foot north of the ladder)
   W.steps(WALK.find((s) => s.id === 't-climb'), 0x7a6a5c);
-  // the lane below: a fence of posts along it, trees; at its end the cliff with the ladder (live: buildSites)
-  for (let x = 48; x < 86; x += 3.1) { const z = laneZ(x) - 2.4; W.put(mesh(AG.cyl(0.08, 0.1, 1.1, 5), toon(WOOD_D, { flat: true }), 0, 0.55, 0), x, z); }
-  for (const [x, z] of [[56, 22], [70, 22], [82, 21]]) { W.put(amberTree(0.9 + r() * 0.3, r), x, z, r() * 6); }
+  // off it, north: an old bench under a tree, looking out (a quiet place)
+  tree(146, 73, 1.2);
+  W.put(mesh(AG.box(2.0, 0.42, 0.55), toon(WOOD, { flat: true }), 0, 0.45, 0), 149.5, 71.5, 0.1); W.block(149.5, 71.5, 0.9);
+  // the lane below: a fence of posts along its narrow part, trees
+  for (let x = 102; x < 125; x += 3.1) { const z = laneZ(x) - 2.4; W.put(mesh(AG.cyl(0.08, 0.1, 1.1, 5), toon(WOOD_D, { flat: true }), 0, 0.55, 0), x, z); }
+  for (const [x, z] of [[98, 41], [110, 45.5], [121, 43.5]]) W.put(amberTree(0.9 + r() * 0.3, r), x, z, r() * 6);
   // the summit: a ring of standing stones (open west, where you come up, and east, to the altar)
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + 0.1, ca = Math.cos(a);
@@ -132,8 +192,8 @@ export function buildTerraces(W) {
     W.put(mesh(AG.box(1.1, 5.6, 1.1), toon(0x7a6c62, { flat: true }), 0, 2.8, 0), px, pz, yaw);
     W.block(px, pz, 0.7);
   }
-  for (const [x, z] of [[164.5, 41.5], [165, 32.6], [171.5, 40.4], [172, 34]]) W.put(rubble(3, r, 0.6), x, z, r() * 3);
-  W.shaftSpots.push([100, -24, 3, 14], [132, -22, 3.2, 16]);
+  for (const [x, z] of [[224.5, 71.5], [225, 62.6], [231.5, 70.4], [232, 64]]) W.put(rubble(3, r, 0.6), x, z, r() * 3);
+  W.shaftSpots.push([140, -46, 3, 14], [197, -44, 3.2, 16], [106, -6, 3, 14]);
 }
 
 function laneZ(x) {
