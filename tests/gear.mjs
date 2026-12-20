@@ -189,9 +189,9 @@ const world = await page.evaluate(async () => {
   const P = game.player;
   for (const sp of L.GEAR_SPOTS) {
     // walking only in the hub and the spot's own region, with no arena crossed
-    const m = F.walkMask(game.world, (x, z) => TR.inArena(x, z) || TR.inRead(x, z) || inSummit(x, z) || !['hub', sp.region].includes(F.regionAt(x, z)));
-    const f = F.flood(m, hub.x, hub.z);
-    const r = { id: sp.id, kind: S.GEAR_KIND(sp.id), reach: Math.round(f.at(sp.x, sp.z)), off: +routeD(sp.x, sp.z).toFixed(1), region: F.regionAt(sp.x, sp.z) === sp.region };
+    const m = F.walkMask(game.world, (x, z) => TR.inArena(x, z) || TR.inRead(x, z) || inSummit(x, z) || !['hub', sp.region].includes(F.regionAt(x, z)), 0.4); // (with the autopilot's wider margin: no squeezing through)
+    const f = F.flood(m, hub.x, hub.z), back = F.flood(m, sp.x, sp.z); // (both ways: from the hub to it, and from it home)
+    const r = { id: sp.id, home: Math.round(back.at(hub.x, hub.z)), kind: S.GEAR_KIND(sp.id), reach: Math.round(f.at(sp.x, sp.z)), off: +routeD(sp.x, sp.z).toFixed(1), region: F.regionAt(sp.x, sp.z) === sp.region };
     r.shown = game.gearSpots.find((q) => q.id === sp.id).g.visible;
     for (const [dx, dz] of [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5]]) { // (a few steps away, on walkable ground)
       P.x = sp.x + dx; P.z = sp.z + dz; game.step(1 / 30);
@@ -210,7 +210,7 @@ const world = await page.evaluate(async () => {
   out.regions = [...new Set(L.GEAR_SPOTS.map((s) => s.region))].sort().join();
   return out;
 });
-for (const r of world.spots) check(Number.isFinite(r.reach) && r.region && r.off > 5 && r.shown && /glows/.test(r.hint) && !!r.label && r.got && r.gone && !r.again && r.toast, `${r.id} (${r.kind}): reachable from the hub through its region (${r.reach} m), ${r.off} m off the main ways, glows and says what it is, taken once (${JSON.stringify(r)})`);
+for (const r of world.spots) check(Number.isFinite(r.reach) && Number.isFinite(r.home) && r.region && r.off > 5 && r.shown && /glows/.test(r.hint) && !!r.label && r.got && r.gone && !r.again && r.toast, `${r.id} (${r.kind}): reachable from the hub through its region (${r.reach} m), ${r.off} m off the main ways, glows and says what it is, taken once (${JSON.stringify(r)})`);
 check(world.spots.length === 6 && world.kinds.filter((k) => k === 'staff').length === 1 && world.regions === 'library,ruins,terraces', `six pieces in the world (a staff and five rings), two in each region (${world.kinds.join(', ')})`);
 check(world.tip && /Rest at a shrine/.test(world.tipText), `the first gear found says how to put it on (${world.tipText})`);
 
@@ -363,7 +363,7 @@ if (SHOTS) {
     const s = game.world.shrines.find((q) => q.id === 'landing'), P = game.player;
     game.save.souls = 42; P.x = s.x; P.z = s.z + 2; game.rest(s); game.simulate(1.5);
     for (const id of ['stone', 'wand', 'guard', 'hush']) game.giveGear(id);
-    game.hud.toast('', 0); game.hud.tip('', 0); game.tips = [];
+    game.hud.toast('', 0); game.hud.tip('', 0); game.tips = []; game.hud.bannerT = 0.01; game.regionT = game.time;
     game.shrineMenu(); game.levelMenu(2);
   });
   await page.waitForTimeout(600);
@@ -379,10 +379,11 @@ if (SHOTS) {
     await page.evaluate((look) => {
       const P = game.player, M = P.model;
       game.save.gear = ['oak', 'stone', 'wand', 'well']; game.equip('staff', look);
-      P.x = 28; P.z = 2; P.face = 0.6; M.group.position.set(P.x, P.y = 0, P.z); M.group.rotation.y = P.face; M.swing = null; M.update(0.5, 0);
+      P.x = 28; P.z = 2; P.face = 0.6; game.step(1 / 30); M.group.position.set(P.x, P.y, P.z); M.group.rotation.y = P.face; M.swing = null; M.update(0.5, 0);
       game.hud.show(false);
-      game.camera.position.set(P.x + Math.sin(P.face) * 3.4 + 0.6, 1.5, P.z + Math.cos(P.face) * 3.4);
-      game.camera.lookAt(P.x, 1.05, P.z);
+      const a = P.face - 0.75; // (from the front, on the staff's side)
+      game.camera.position.set(P.x + Math.sin(a) * 2.9, M.group.position.y + 1.45, P.z + Math.cos(a) * 2.9);
+      game.camera.lookAt(P.x - Math.cos(P.face) * 0.3, M.group.position.y + 1.15, P.z + Math.sin(P.face) * 0.3);
       game.render();
     }, look);
     await page.screenshot({ path: `${SHOTS}/staff-${look}.png` });

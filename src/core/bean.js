@@ -414,15 +414,15 @@ export class Wizard {
     };
     if (look === 'stone') {
       // a thick dark shaft with iron bands, and a rough block of stone bound on top with iron straps
-      const wood = toon(darken(WOOD, 0.75), { flat: true }), iron = toon(0x5a5a62, { metal: 0.7, rough: 0.45 }), rock = toon(0x8a8478, { flat: true });
+      const wood = toon(darken(WOOD, 0.75), { flat: true }), iron = toon(0x5a5a62, { metal: 0.7, rough: 0.45 }), rock = toon(0xa8a090, { flat: true });
       add(mesh(sharedGeo('wzShaftStone', () => new THREE.CylinderGeometry(0.04, 0.05, 1.5, 7).translate(0, 0.18, 0)), wood));
       for (const y of [-0.4, 0.05, 0.6]) add(mesh(cyl('stoneBand', 0.056, 0.056, 0.06, 8), iron, 0, y, 0));
-      const block = mesh(sharedGeo('wzStoneHead', () => displace(new THREE.BoxGeometry(0.34, 0.3, 0.3, 2, 2, 2), (v) => v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 23 + v.y * 17) * Math.cos(v.z * 19)))), rock, 0, 1.04, 0);
+      const block = mesh(sharedGeo('wzStoneHead', () => displace(new THREE.BoxGeometry(0.4, 0.34, 0.34, 2, 2, 2), (v) => v.multiplyScalar(1 + 0.12 * Math.sin(v.x * 23 + v.y * 17) * Math.cos(v.z * 19)))), rock, 0, 1.04, 0);
       block.rotation.y = 0.4;
       add(block);
-      for (const r of [0, Math.PI / 2]) { const st = mesh(sharedGeo('wzStoneStrap', () => new THREE.TorusGeometry(0.2, 0.018, 4, 12)), iron, 0, 1.04, 0); st.rotation.set(0, r + 0.4, 0); st.rotation.x = Math.PI / 2 * (r ? 0 : 1); add(st); }
+      for (const r of [0, Math.PI / 2]) { const st = mesh(sharedGeo('wzStoneStrap', () => new THREE.TorusGeometry(0.23, 0.02, 4, 12)), iron, 0, 1.04, 0); st.rotation.set(0, r + 0.4, 0); st.rotation.x = Math.PI / 2 * (r ? 0 : 1); add(st); }
       add(mesh(cyl('stoneNeck', 0.07, 0.05, 0.14, 8), iron, 0, 0.88, 0));
-      this.orb = mesh(sphere(0.07, 12, 8), this.orbMat, 0, 1.06, 0.16);
+      this.orb = mesh(sphere(0.07, 12, 8), this.orbMat, 0, 1.06, 0.18);
       ribbons(0.82, 1, 0.22);
     } else if (look === 'wand') {
       // short and slim, pale willow, a few leaves, a little star of an orb

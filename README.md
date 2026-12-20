@@ -128,6 +128,52 @@ builds the ground from it.
 - **Speed**: scenery is baked into 32 m tiles and only what is near is drawn (tiles to 135 m, live things to
   115 m, grass in 40 m patches, foes to 75 m, less inside the library's walls).
 
+## Levelling and gear (rework, part 2b)
+
+Souls pay for growing stronger (and, after the army part of the rework, for creatures too: the same souls). The
+numbers are in `src/game/stats.js`; the menus, the gear in the world and the rivals' gifts in `src/game/gear.js`.
+
+- **Levelling**: rest at a lit shrine, then press E (B on a pad) by the fire: **Grow stronger** buys one point in a
+  stat for the next level's price. Each card shows what the point gives before you buy (for example "Health 120 →
+  130"). The first rest says so in one sentence (read aloud). Every stat starts at 1 and stops at 10; the level is 1
+  plus every point bought (37 at most).
+  - **Vigor**: +10 health a point (100 at 1, 190 at 10).
+  - **Endurance**: +10 stamina a point (100 to 190).
+  - **Might**: staff damage and the poise a staff blow takes off, +10% a point (a light blow 10, 11, 12 ... 19).
+  - **Spirit**: +10 magic a point (100 to 190), spells +8% a point (Ember Bolt 12 to 21 at 10), and how many
+    creatures you can lead: 2, 2, 3, 3, 4, 4, 5, 5, 6, 6.
+- **Prices** (one table, `PRICES`): the next level costs the level plus 2 souls: 3 souls for level 2, 4 for level 3,
+  ... 9 for level 8, 13 for level 12. Level 8 costs 42 souls in all, level 10 60, level 12 88.
+- **Gear** (Gear, by the fire): a staff and two rings, changed only at a shrine. Each staff looks different in the
+  wizard's hand.
+
+  | Staff | What it does | Where |
+  |---|---|---|
+  | Wanderer's Staff | the first staff: light blow 10, 14 stamina, 5 magic back a hit | you start with it |
+  | Stonehead Staff | blows take 1.2 times as long; +30% damage, +60% poise damage, +30% stamina a blow | Morrow's gift |
+  | Willow Wand | blows take 0.8 times as long; 25% less damage and poise, 25% less stamina; spells +35% | Quill's gift |
+  | Wellspring Staff | a hit gives 12 magic back (not 5; 24 for a riposte or backstab), 10% less damage | the way into the old scriptorium (library, off the north shore) |
+
+  | Ring | What it does | Where |
+  |---|---|---|
+  | Guard Ring | the parry window 0.22 → 0.34 s (Gentle 0.32 → 0.44) | the end of the old town wall (ruins, west of the plaza) |
+  | Hush Ring | foes see and hear you only 0.55 times as far | the watchtower lookout (ruins, off the ridge) |
+  | Soul Ring | 50% more souls (a half left over counts towards the next) | the reed pool (library, off the south shore) |
+  | Flask Ring | a flask heals 60, not 38 | the path out to the shelf's lookout (terraces, off the switchback) |
+  | Breath Ring | stamina comes back 1.35 times as fast (46 → 62 a second) | the beekeeper's hut (terraces, off the middle terrace) |
+  | Banner Ring | one more creature (never past 6), creatures 25% more health | the third rival's gift |
+
+  Gear in the world lies on a stone in a pool of its own light, with a faint shaft above it; a few steps away it
+  says what it is. The first piece found says how to put it on. Not every side way has something: the jetty, the
+  bench, the walled garden, the quarry, the bell isle and the north field have none.
+- **game.stats** (one object, recomputed when the level or the gear changes) holds what the rest of the game reads:
+  `maxHp`, `maxStam`, `maxMana`, `staffMul`, `poiseMul`, `spellMul`, `manaRegenMul`, `soulMul`, `armyCap`,
+  `creatureHpMul`, `atkTime`, `atkStam`, `manaHit`, `manaCrit`, `parryWin`, `noticeMul`, `flaskHeal`,
+  `stamRegenMul`, `level` (and the combat counters that were kept there before). The health, stamina and magic
+  bars grow with their most.
+- **Save**: `stats`, `level`, `gear` (what you have), `staff` and `rings` (what you wear), `soulCarry`; old saves
+  load at level 1 with the first staff.
+
 ## Combat
 
 Closer to the souls-like games now: every action commits you for a moment, and openings are what you look for.
@@ -180,7 +226,7 @@ The numbers below are for the normal game.
 | Lock on / switch target | Tab or middle mouse / flick the mouse, Q or Z | Right stick click / flick the right stick |
 | Flask | H or C | D-pad down |
 | Call a friend | R | LT |
-| Light a shrine, rest at it | E | B |
+| Light a shrine, rest at it; by the fire: grow stronger, gear | E | B |
 | Pause (graphics, Gentle mode) | Esc or P | Start |
 
 The D-pad's up, left and right are left free (for the army's orders, later). In menus the D-pad and the left stick
@@ -198,7 +244,7 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 
 ```sh
 npx vite --port 5174 --strictPort &
-npm test                         # smoke test, combat rules, the world, the roll, the models, then a play-through of both gods
+npm test                         # smoke test, combat rules, the world, the roll, the models, levelling and gear, then a play-through of both gods
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 SHOTS_DIR=shots node tests/models.mjs # each foe, friend, and wizard from three sides, and in its action poses
 ```
@@ -222,14 +268,24 @@ end, that each shortcut is shut from the hub's side and opens from the far side 
 the secrets, the camps, that the spire is sealed, old saves, and that no edge of the walkable space is flat ground
 you cannot step on.
 
+`tests/gear.mjs` checks levelling and gear: the price table and the caps, what each stat point does (health,
+stamina, a staff blow's damage and poise, magic, a spell's damage, creatures), each staff (damage, poise, stamina,
+timing, magic back, spells) and ring, putting on and taking off (a staff, two ring slots, a ring moving between
+hands), the gear in the world (reachable from the hub through its region with the flood, off the main ways, taken
+once, says what it is), the rivals' gifts (also when Morrow and Quill yield in the duel), the shrine's menu by
+keyboard and by gamepad (D-pad and stick), each staff on the wizard (triangles, draw calls, the roll above the
+ground), and the save over a reload (and an old save).
+
 `tests/play.mjs` uses an autopilot (`tests/bot.js`) that plays through the real input over the connected world:
 Hearth goes ruins, library, terraces; Tide the other way round. In each region it lights and rests at the shrine,
 beats the rival (or reaches the summit), opens the shortcut from its far side and takes it home. It prints how
 long each leg took and how often it was hit. It fights like a child with a pad: light chains, a charged heavy blow
 for shields and guards, parries (often) or blocks on gold blows, rolls from red ones, ripostes and backstabs when
-they open, and a flask when nothing is flying its way.
+they open, and a flask when nothing is flying its way. At each rest it opens the shrine's menu and levels up with
+the menu's own keys (Vigor and Might first), and puts on the staff and rings it likes best; it takes one piece of
+gear off the way in each region, and keeps its souls for levels (summoning only with what is left over, or in a duel).
 
-The code: `src/game/game.js` runs the game (shrines, souls, friends, camera, fading); the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
+The code: `src/game/game.js` runs the game (shrines, souls, friends, camera, fading); levelling and gear are in `src/game/stats.js` (the numbers) and `src/game/gear.js` (the menus, the gear in the world, the gifts), with their words in `src/game/strings-gear.js`; the map's placements are in `src/game/layout.js` and its places (shortcuts, secrets, the save's migration) in `src/game/places.js`; the player's
 combat (stamina, the staff, guard and parry, lock-on, spells, getting hit) is in `src/game/combat.js`, the foes
 (their moves, awareness, turns, poise) in `src/game/foes.js`, and Morrow's duel and both rivals' close fighting in
 `src/game/bosses.js`; Quill's spells are in `src/game/library.js`. The smoke test also checks the library's open way in, the water, an Inkwisp's hop, Quill copying a spell,

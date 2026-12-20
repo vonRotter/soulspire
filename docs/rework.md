@@ -116,6 +116,55 @@ The plan as it was written:
 - Rival altars: beat a rival, then bring a creature to the rival's altar and hold the ritual while their guards
   come. The rival is banished and the seal on the spire opens.
 
+## 2b Levelling and gear
+
+**Status: done on branch `soul-gear`** (December 2026). The numbers and tables are in the README's **Levelling and
+gear** section; checks in `tests/gear.mjs`.
+
+- [x] `src/game/stats.js`: the stats, the price table (`PRICES`: the next level costs the level plus 2), the staffs
+  (`STAFFS`), the rings (`RINGS`), the rivals' gifts (`RIVAL_GEAR`), the save's fields (`gearSave`: defaults and
+  migration in one), and `computeStats`.
+- [x] `game.stats` as agreed: `maxHp`, `maxStam`, `maxMana`, `staffMul`, `poiseMul`, `spellMul`, `manaRegenMul` (1
+  from gear for now: the wells multiply it), `soulMul`, `armyCap` (Spirit 2 to 6, the Banner Ring +1, never past 6),
+  and `creatureHpMul`, `atkTime`, `atkStam`, `manaHit`, `manaCrit`, `parryWin`, `noticeMul`, `flaskHeal`,
+  `stamRegenMul`, `level`. Note: `game.stats` already held the combat counters (`blocks`, `parries`, ...: the combat
+  test reads them); they stay in the same object, and the recompute assigns into it.
+- [x] The combat code reads it: the bars' most, stamina refill, magic trickle, the parry window, the flask, a staff
+  blow's timing, stamina, damage, poise and magic back (`atkDef(id)` gives a blow's numbers for the staff worn),
+  spell damage, souls picked up (`gainSoul`), and how far foes notice you (`foes.js`).
+- [x] Levelling at a lit shrine: rest, then E / B by the fire opens the shrine's menu (Grow stronger, Gear, Done),
+  steered by the stick, the D-pad, the arrows or the mouse; big cards with icons; each stat card shows what a point
+  gives. The first rest says it in one sentence (read aloud).
+- [x] Gear: 4 staffs (the first plus 3), 6 rings, two ring slots; changed in the shrine's menu; each staff its own
+  look in the wizard's hand (`Wizard.setStaff` in `core/bean.js`, which measures the roll's lift again).
+- [x] Where: six pieces in side branches and optional places (two a region: the ruins' watchtower lookout and wall's
+  end, the library's reed pool and scriptorium, the terraces' beekeeper's hut and shelf lookout; `layout.js`
+  `GEAR_SPOTS`), and one gift per rival through `rivalReward(id)` (Morrow: Stonehead Staff, Quill: Willow Wand, the
+  third: Banner Ring). The fight code calls `this.rivalReward?.(id)` when Morrow and Quill yield (in the dialog's
+  end, next to where 2a's `rivalYielded` belongs).
+- [x] Save fields with defaults; old saves load at level 1 with the first staff.
+- [x] The autopilot levels up at every rest through the menu, takes one piece of gear in each region, and wears what
+  it likes best.
+
+Changes in shared files (for the merge):
+
+- `game.js`: imports and mixes in `GearMixin`; `recomputeStats()` after making the player and in `begin()`, then
+  `applyGear()`; `rest()` and `afterFade()` fill magic and stamina to `stats.maxMana` / `stats.maxStam`; the first
+  rest also says the levelling sentence (`levelTip`); `updateSouls` calls `gainSoul()` instead of `souls++`;
+  `nearUse()` asks `nearGear()` before `nearPlace()`; the resting prompt is `p.restMenu` with its key; the hint
+  falls back to `gearHint()`; `step()` calls `updateGear(dt)`.
+- `combat.js`: reads `this.stats` (with defaults) for the magic and stamina most and refill, the parry window, the
+  flask, staff damage, poise and magic back, spell damage; `startAttack` takes `this.atkDef(id)`; by the fire, `use`
+  opens `shrineMenu()` instead of getting up.
+- `core/bean.js`: the staff is built by `buildStaff(look)` into its own group; `setStaff(look)` swaps it.
+- `bosses.js`, `library.js`: one line each, `this.rivalReward?.('morrow' / 'quill')`.
+- `foes.js`: `foeSense` scales sight and hearing by `stats.noticeMul`.
+- `hud.js`: the bars' lengths follow their most; `style.css`: the bars' frame and the shrine menu's cards.
+- `layout.js`: `GEAR_SPOTS` (new, before `SIGNS`). New files: `stats.js`, `gear.js`, `strings-gear.js` (its words,
+  apart from `strings.js` to keep the merge simple), `tests/gear.mjs`.
+- `tests/bot.js`, `tests/play.mjs`: the menu, the gear legs, souls kept for levels (summons from what is left over,
+  or in a duel); a region now has four legs before going home (its gear leg).
+
 ## Phase 2 split (three agents in parallel, merged after)
 
 The owner added, after phase 1 started: **levelling** with souls at shrines, four stats (Vigor: health;

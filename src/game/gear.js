@@ -70,6 +70,9 @@ export const GearMixin = {
     return whole;
   },
 
+  /** The souls the next level costs (Infinity at the top). */
+  levelPrice() { return priceOf(this.stats.level); },
+
   /** One point in a stat, for the next level's price in souls. Returns whether it was bought. */
   buyStat(id) {
     const s = this.save, v = s.stats?.[id];
@@ -156,7 +159,7 @@ export const GearMixin = {
           gem.position.y = 0.19;
           item.add(band, gem);
         }
-        item.position.y = 1.25;
+        item.position.y = 1.25; item.scale.setScalar(1.5); // (big enough to see what it is from a few steps)
         g.add(item);
         // a soft pool of the gear's light on the ground and a faint shaft above it, seen from afar
         const pool = lightPool(1.6, col, 0.45); pool.position.y = 0.05; g.add(pool);
@@ -206,7 +209,7 @@ export const GearMixin = {
     this.state = 'shrine';
     this.input.setMouseLook(false);
     const S = this.stats, souls = this.save.souls, price = priceOf(S.level);
-    this.hud.menu({ cls: 'shrine', title: t('shrine.title'), text: esc(t('shrine.head', { l: S.level, n: souls })), index, items: [
+    this.hud.menu({ kind: 'shrine', cls: 'shrine', title: t('shrine.title'), text: esc(t('shrine.head', { l: S.level, n: souls })), index, items: [
       { html: card({ ic: 'spirit', color: '#f0d28a', name: t('shrine.level'), tag: Number.isFinite(price) ? `◈ ${price}` : '', fx: STAT_IDS.map((k) => `${t(`stat.${k}`)} ${this.save.stats[k]}`).join(' · ') }), cls: souls >= price ? '' : 'dim', act: () => this.levelMenu() },
       { html: card({ ic: 'ring', color: '#f0d28a', name: t('shrine.gear'), fx: [this.save.staff, ...this.save.rings.filter(Boolean)].map(gearName).join(' · ') }), act: () => this.gearMenu() },
       { label: t('shrine.done'), cls: 'small', act: () => this.closeShrine() },
@@ -245,7 +248,7 @@ export const GearMixin = {
     });
     items.push({ label: t('gear.back'), cls: 'small', act: () => this.shrineMenu(0) });
     const head = `${t('lvl.head', { l: S.level, n: s.souls })} · ${Number.isFinite(price) ? t('lvl.price', { p: price }) : t('lvl.top')}`;
-    this.hud.menu({ cls: 'shrine', title: t('lvl.title'), text: esc(head), index, items, back: () => this.shrineMenu(0) });
+    this.hud.menu({ kind: 'level', cls: 'shrine', title: t('lvl.title'), text: esc(head), index, items, back: () => this.shrineMenu(0) });
   },
 
   /** Gear: the staff and the two rings worn; choosing one lists what you have for it. */
@@ -260,22 +263,22 @@ export const GearMixin = {
       ring(0), ring(1),
       { label: t('gear.back'), cls: 'small', act: () => this.shrineMenu(1) },
     ];
-    this.hud.menu({ cls: 'shrine', title: t('gear.title'), index, items, back: () => this.shrineMenu(1) });
+    this.hud.menu({ kind: 'gear', cls: 'shrine', title: t('gear.title'), index, items, back: () => this.shrineMenu(1) });
   },
 
   /** Choose what goes in a slot ('staff', 0 or 1) from the gear you have. */
   gearChoice(slot) {
     const s = this.save, back = () => this.gearMenu(slot === 'staff' ? 0 : slot + 1);
-    let items, at = 0;
+    let items, at = 0, ids;
     if (slot === 'staff') {
-      const ids = s.gear.filter((id) => STAFFS[id]);
+      ids = s.gear.filter((id) => STAFFS[id]);
       at = Math.max(0, ids.indexOf(s.staff));
       items = ids.map((id) => ({
         html: card({ ...gearIcon(id), name: gearName(id), tag: s.staff === id ? t('gear.worn') : '', fx: `${t(`gear.${id}.text`)} · ${t('gear.hit', { n: lightHit(computeStats({ ...s, staff: id })) })}` }),
         act: () => { this.equip('staff', id); back(); },
       }));
     } else {
-      const ids = s.gear.filter((id) => RINGS[id]);
+      ids = s.gear.filter((id) => RINGS[id]);
       at = s.rings[slot] ? ids.indexOf(s.rings[slot]) + 1 : 0;
       items = [{ html: card({ ic: 'none', color: '#a89880', name: t('gear.none'), fx: t('gear.noneText'), tag: s.rings[slot] ? '' : t('gear.worn') }), act: () => { this.equip(slot, null); back(); } },
         ...ids.map((id) => ({
@@ -283,7 +286,8 @@ export const GearMixin = {
           act: () => { this.equip(slot, id); back(); },
         }))];
     }
+    if (slot !== 'staff') ids = [null, ...ids];
     items.push({ label: t('gear.back'), cls: 'small', act: back });
-    this.hud.menu({ cls: 'shrine', title: t(slot === 'staff' ? 'gear.pickStaff' : 'gear.pickRing'), index: at, items, back });
+    this.hud.menu({ kind: 'pick', slot, ids, cls: 'shrine', title: t(slot === 'staff' ? 'gear.pickStaff' : 'gear.pickRing'), index: at, items, back });
   },
 };
