@@ -17,7 +17,7 @@ import { WELLS, ALTARS, SPIRE, ARENA, READ, SUMMIT } from './layout.js';
 /** Wells: the ritual (s), how close you stand, the mana a held well adds a second, and the foes it stirs up. */
 export const WELL = { ritual: 3.5, r: 2.2, regen: 0.8, stir: 2, wake: 26, lose: 1.5, loseGentle: 0.5 };
 /** Altars: the ritual (s), how close you stand, how close a creature must be, the guards' waves (when, s in). */
-export const ALTAR = { ritual: 8, r: 3.4, creatureR: 7, waves: [0, 4], lose: 1.5, loseGentle: 0.5 };
+export const ALTAR = { ritual: 8, r: 3.4, creatureR: 10, waves: [0, 4], lose: 1.5, loseGentle: 0.5 };
 /** Wells that start held by a rival (with a small guard: kind and where, off the well). */
 export const WELL_HELD = {
   'ruins-well-quarry': { rival: 'morrow', guard: [['moss', 3, 1.5], ['spit', -2.5, 3]] },

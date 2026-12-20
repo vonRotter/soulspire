@@ -133,9 +133,9 @@ export const ArmyMixin = {
     if (I.held('summon')) P.sumHold = (P.sumHold || 0) + dt;
     if (P.channel) {
       if (!I.held('summon')) this.stopChannel(); // let go too soon: nothing is spent
-    } else if (I.held('summon') && P.sumHold >= SUMMON.hold && !P.sumUsed) {
-      P.sumUsed = true;
-      if (free) this.startChannel(this.pickKind());
+    } else if (I.held('summon') && P.sumHold >= SUMMON.hold && !P.sumUsed && free) {
+      P.sumUsed = true; // (held through a blow or a sip: it starts once you are free)
+      this.startChannel(this.pickKind());
     }
     if (!I.held('summon')) {
       if (I.released('summon') && (P.sumHold || 0) < SUMMON.hold && !P.sumUsed) this.cycleKind();
