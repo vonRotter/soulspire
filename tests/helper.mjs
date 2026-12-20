@@ -1,4 +1,4 @@
-// Headless Chromium against the dev server. Start it first: npx vite --port 5174 --strictPort
+// Headless Chromium against the dev server. Start it first: npx vite --port 5174 --strictPort (SPIRE_URL sets another)
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 let pw;
@@ -15,6 +15,9 @@ export async function open({ width = 1280, height = 720, query = '' } = {}) {
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push(m.text()); });
   page.on('pageerror', (e) => page.errors.push(String((e && e.stack) || e)));
   await page.goto(BASE + query);
+  await page.waitForFunction(() => !!window.game, null, { timeout: 30000 });
+  // the dev server may still reload the page once just after a file changed: settle, then wait for the game again
+  await page.waitForTimeout(800);
   await page.waitForFunction(() => !!window.game, null, { timeout: 30000 });
   page.browser = browser;
   return page;

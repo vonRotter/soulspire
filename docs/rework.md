@@ -17,7 +17,10 @@ Decisions the owner made:
 
 1. In parallel:
    - **1a Combat** (player, foes, rivals; in the main branch).
-   - **1b World** (connected map, regions, shortcuts, and layout data; on its own branch, merged after).
+   - **1b World** (connected map, regions, shortcuts, and layout data; on its own branch, merged after). **Done**
+     on branch `soul-world`, and merged with 1a (the foe camps in `layout.js` carry 1a's `face`; Morrow waits at
+     `ARENA.wait` in `bosses.js`; the combat tests stand on open ground in the hub; the autopilot fights with 1a's
+     staff, guard and rolls and finds its way over the map with 1b's flood of walking distances).
 2. **Army and Sacrifice**, after 1a and 1b are merged: summoning, orders, souls and mana, wells, altars, and the
    third rival.
 
@@ -55,6 +58,38 @@ easier to fit the staff (Morrow 760 to 620 health, Quill 820 to 700).
   sentence. Gentle mode still softens hits and slows wind-ups. *Done* (Gentle also widens the parry window).
 
 ## 1b World
+
+**Status: done on branch `soul-world`**, merged with 1a. What was built, item by item:
+
+- [x] One connected map: hub with shrine, the sealed spire in the middle (door and three seal marks).
+- [x] Three regions, any order: chapel ruins (Morrow), Drowned Library (Quill, open from the start), Amber Terraces
+  (new; summit arena and altar site left for its rival).
+- [x] A shortcut per region, shut from the hub's side, opened from the far side, kept in the save: ruins gate (lever),
+  library dead tree, terraces ladder.
+- [x] A secret per region: ruins cache (6 souls), library flask (+1 flask), terraces cache (8 souls).
+- [x] Phase 2 sites as data and placeholders: 7 wells, 3 altars (`layout.js`: `WELLS`, `ALTARS`).
+- [x] Layout in one module (`src/game/layout.js`); the game reads foe camps and places from it.
+- [x] No invisible walls (checked by `tests/world.mjs`), region looks and signs, the spire as landmark.
+- [x] Slow computers: tiles and distance culling; the hub draws faster than the old landing did.
+- [x] Walking from the hub's shrine to a region's far end at full speed: ruins 72 s (390 m), library 71 s (386 m),
+  terraces 77 s (414 m); each rival's door at 64 to 69 s (checked by `tests/world.mjs`, which wants 60 to 120 s).
+- [x] Second pass (the owner: "the world can be bigger", "narrow corridors", "branches that lead nowhere"):
+  - Bigger: the map is about 650 x 370 m. Walkable ground per region: ruins about 11,100 m² (was 2,800),
+    library about 12,600 m² (was 1,800), terraces about 8,900 m² (was 2,600), hub about 9,900 m² (was 5,100).
+  - Open ground instead of corridors: meadows, a lake with a shore on each side, an old town and a plaza, a mere with
+    a south shore and a north shore, orchards and broad terraces. Several ways to the same place: the ruins' west
+    shore, east shore or ridge (a high way); the library's causeway (high) or south shore (low), and the north shore
+    back; the terraces' stair or cart track, and the bridge or the gorge's foot.
+  - Side ways that end in a view, a ruin, a dead end or a quiet place: the ruins' watchtower lookout, wall's end and
+    cleft; the library's jetty and reed pool; the terraces' shelf lookout, beekeeper's hut and bench.
+  - More optional areas: the ruins' quarry (a well), walled garden and old town; the library's scriptorium (a well),
+    bell isle and north field; the terraces' press house (a well).
+  - Camps: 21 camps of 31 foes (ruins 11, library 11, terraces 9), at most three a camp.
+  - Slow computers: the hub still draws faster than the old landing (about 155 against 195 ms a frame in the
+    software renderer on high, 98 against 130 on low); the library hall is about 5 to 10% slower than before the
+    rework, as it was after the first pass.
+
+The plan as it was written:
 
 - **One connected map.** The landing in the Hollow Vale is the hub, with a shrine. The Soulspire stands in the middle
   and is seen from everywhere; three seals close it (one per rival altar, opened in phase 2).

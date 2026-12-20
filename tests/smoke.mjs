@@ -1,5 +1,6 @@
-// Smoke test: the game loads, menus work, both gods, fading and getting the souls back, shrines, the save.
-// Needs the dev server: npx vite --port 5174 --strictPort
+// Smoke test: the game loads, menus work, both gods, fading and getting the souls back, shrines, the save, the library.
+// The connected world (regions, shortcuts, secrets, the spire) is tested in world.mjs.
+// Needs the dev server: npx vite --port 5174 --strictPort (or SPIRE_URL=...)
 import { open, close, check, done } from './helper.mjs';
 
 const page = await open();
@@ -25,7 +26,7 @@ const z0 = await page.evaluate(() => game.player.z);
 await page.keyboard.down('w');
 const walked = await page.waitForFunction((z0) => game.player.z < z0 - 1, z0, { timeout: 10000 }).then(() => true, () => false);
 await page.keyboard.up('w');
-check(walked, 'W walks up the vale');
+check(walked, 'W walks from the hub shrine towards the spire');
 
 // the save is under the profile's key
 const keys = await page.evaluate(() => Object.keys(localStorage));
@@ -58,13 +59,15 @@ const fade = await page.evaluate(() => {
   game.simulate(3.2);
   s.after = game.state; s.hp = P.hp; s.at = [Math.round(P.x), Math.round(P.z)];
   s.friends = game.friends.length;
+  const home = game.world.shrines.find((q) => q.id === game.save.respawn);
+  s.home = home.id; s.fromHome = +Math.hypot(P.x - home.x, P.z - home.z).toFixed(1);
   P.x = game.save.pile.x; P.z = game.save.pile.z; P.inv = 2;
   game.simulate(0.2);
   s.back = game.save.souls; s.pileLeft = game.save.pile;
   return s;
 });
 check(fade.state === 'fade' && fade.pile === 5 && fade.souls === 0, 'fading leaves the souls behind');
-check(fade.after === 'play' && fade.hp === 100 && Math.abs(fade.at[1]) < 10 && fade.friends === 0, 'back at the shrine, whole, friends gone');
+check(fade.after === 'play' && fade.hp === 100 && fade.home === 'landing' && fade.fromHome < 4 && fade.friends === 0, `back at the hub's shrine, whole, friends gone (${JSON.stringify(fade)})`);
 check(fade.back === 5 && !fade.pileLeft, 'walking into the pile gets the souls back');
 
 // Gentle mode: off by default; on, blows are softer, wind-ups slower, one more flask, and souls stay on fading
@@ -215,28 +218,31 @@ const spells = await page.evaluate(async () => {
 });
 for (const s of spells) check(s.hurt > 0, `${s.g}: both spells hurt a foe (${s.hurt})`);
 
-// milestone 2: the north gate holds until Morrow yields; past it, wading is slow, Inkwisps hop, and Quill reads the
-// last spell you cast and sends it back
+// the Drowned Library: open from the start (no gate behind Morrow any more); wading is slow, Inkwisps hop, and Quill
+// reads the last spell you cast and sends it back
 const lib = await page.evaluate(async () => {
   const W = await import('/src/game/world.js');
+  const L = await import('/src/game/layout.js');
   const P = game.player, I = game.input, out = {};
-  game.save.god = 'hearth'; game.save.beaten = false; game.begin();
-  P.x = 0; P.z = -127; game.world.collide(P, 0.4); out.held = P.z > W.NGATE.z;
-  game.save.beaten = true; game.resetVale();
-  P.x = 0; P.z = -127; game.world.collide(P, 0.4); out.open = P.z < -126.5;
-  out.foes = game.foes.filter((f) => f.kind === 'wisp').length;
+  game.save.god = 'hearth'; game.save.beaten = false; game.save.quill = false; game.begin();
+  // where the old north gate stood (the hall's way in): nothing holds you there, Morrow beaten or not
+  const [gx, gz] = L.libXZ(0, -127);
+  P.x = gx; P.z = gz; game.world.collide(P, 0.4); out.free = Math.hypot(P.x - gx, P.z - gz) < 0.01;
+  const camp = L.CAMPS.filter((c) => c.region === 'library').flatMap((c) => c.foes).filter((f) => f.kind === 'wisp').length;
+  out.foes = game.foes.filter((f) => f.kind === 'wisp').length; out.camp = camp;
   // the same walk on stone and in the water
-  const walk = (x, z) => { P.x = x; P.z = z; P.face = Math.PI; game.camYaw = 0; P.inv = 9; P.stun = 0; game.hitStop = 0; I.fake = { held: new Set(), move: { x: 0, y: 1 } }; for (let i = 0; i < 15; i++) game.step(1 / 30); I.fake = null; return z - P.z; };
+  const walk = ([x, z]) => { P.x = x; P.z = z; P.face = Math.PI; game.camYaw = 0; P.inv = 9; P.stun = 0; game.hitStop = 0; I.fake = { held: new Set(), move: { x: 0, y: 1 } }; for (let i = 0; i < 15; i++) game.step(1 / 30); I.fake = null; return z - P.z; };
   for (const f of game.foes) f.alive = false;
-  out.dry = walk(0, -137.5); out.wet = walk(-7.2, -140.8); // (between two rows of shelves)
-  out.inWater = W.inWater(-7, -141.5) && !W.inWater(0, -140);
+  out.dry = walk(L.libXZ(0, -137.5)); out.wet = walk(L.libXZ(-7.2, -140.8)); // (between two rows of shelves)
+  out.inWater = W.inWater(...L.libXZ(-7, -141.5)) && !W.inWater(...L.libXZ(0, -140));
   // an Inkwisp hops (it comes up somewhere else)
   game.resetVale();
-  const w = game.foes.find((f) => f.kind === 'wisp'); P.x = w.x + 4; P.z = w.z + 3;
+  const w = game.foes.find((f) => f.kind === 'wisp'); P.x = w.x + 4; P.z = w.z + 3; w.face = Math.atan2(P.x - w.x, P.z - w.z); // (facing you: it sees you)
   const x0 = w.x, z0 = w.z;
   for (let i = 0; i < 90; i++) { P.inv = 9; game.step(1 / 30); }
   out.hop = Math.hypot(w.x - x0, w.z - z0) > 2;
-  // Quill: the duel starts in the reading hall; she copies the last spell
+  // Quill: the duel starts in the reading hall (Morrow not beaten: the regions are taken in any order); she copies the last spell
+  for (const f of game.foes) f.alive = false;
   P.x = W.READ.x; P.z = W.READ.z + 4; game.step(1 / 30);
   out.intro = game.quill.state === 'intro';
   for (let i = 0; i < 4 && game.state === 'dialog'; i++) game.dialogNext?.();
@@ -250,17 +256,17 @@ const lib = await page.evaluate(async () => {
   for (let i = 0; i < 60; i++) { P.inv = 9; game.step(1 / 30); out.bolts = Math.max(out.bolts, game.shots.filter((s) => s.from === 'boss' && s.color === game.god.spells[0].color).length); }
   game.quill.hp = 1; game.hurt(game.quill, 5);
   for (let i = 0; i < 4 && game.state === 'dialog'; i++) game.dialogNext?.();
-  out.won = game.save.quill && game.state === 'win';
+  out.won = game.save.quill && !game.save.beaten;
   game.resume();
   return out;
 });
-check(lib.held && lib.open, `the north gate holds until Morrow yields, then opens (${JSON.stringify(lib)})`);
-check(lib.foes === 3, 'three Inkwisps in the library');
+check(lib.free, `the library's way in is open before Morrow yields (${JSON.stringify(lib)})`);
+check(lib.foes === lib.camp && lib.foes >= 2, 'the Inkwisps of the library camps are there');
 check(lib.inWater && lib.wet < lib.dry * 0.75, 'wading through the water is slower');
 check(lib.hop, 'an Inkwisp hops');
-check(lib.intro && lib.duel, 'the duel with Quill starts in the reading hall');
+check(lib.intro && lib.duel, 'the duel with Quill starts in the reading hall, Morrow not yet beaten');
 check(lib.mirror && lib.bolts >= 1, 'Quill copies the last spell (Ember Bolts come back)');
-check(lib.won, 'Quill yields, and the win is saved');
+check(lib.won, 'Quill yields first, and that is saved');
 
 // Norwegian
 await page.evaluate(() => game.showTitle());

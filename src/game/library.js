@@ -3,24 +3,19 @@ import { t } from '../core/i18n.js';
 import { sfx, drone } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { couch } from '../couch.js';
-import { heightAt, outside, inRead, READ, LIB } from './world.js';
+import { heightAt, outside, inRead, READ } from './world.js';
+import { CAMPS } from './layout.js';
 import { makeInkwisp } from './models.js';
 
-// Milestone 2: the Drowned Library, past the ring's north gate (it opens when Morrow yields). Inkwisps hop about
+// Milestone 2: the Drowned Library, west of the hub (layout.js). Inkwisps hop about
 // (they shrink into a blot, pop up a few steps away and wind up an ink bolt), and Quill, the Moon Owl's reader, waits
 // in the round reading hall behind a fog wall. Quill reads the last spell you cast and sends it back: bolts come back
 // as bolts, Flame Ring as a burst round her after she swoops in, Tide Wave as a wave along a strip. Her staff glows in
 // the colour of the spell she is about to copy.
 
 export const WISP = { hp: 34, speed: 0, aggro: 11, leash: 12, wind: 0.8, reach: 14, dmg: 12, rest: 1.3, r: 0.45, make: makeInkwisp, blink: true, shot: 10, color: 0x8a7aff };
-/** The library's foes (absolute x): an Inkwisp alone to learn the hop on, then a Mossling with one, then a Mossling
- * and a Thornbulb on the north landing with a last Inkwisp in the shallows. */
-export const LIB_FOES = [
-  { kind: 'wisp', x: -6.4, z: -141.6 },
-  { kind: 'moss', x: 0.6, z: -146.8 }, { kind: 'wisp', x: 6.4, z: -147.4 },
-  { kind: 'wisp', x: -6.2, z: -151.8 },
-  { kind: 'moss', x: -1.2, z: -155.2 }, { kind: 'spit', x: 6.8, z: -155.6 },
-];
+/** The library's foes (their camps are in layout.js, with everyone else's). */
+export const LIB_FOES = CAMPS.filter((c) => c.region === 'library').flatMap((c) => c.foes);
 const QUILL = { hp: 700, speed: 3.6, r: 0.6 }; // (820 before the staff: ripostes and staff blows hit harder than bolts)
 
 export const LibraryMixin = {
@@ -71,7 +66,7 @@ export const LibraryMixin = {
     const Q = this.quill, P = this.player;
     Q.t -= dt; Q.cool -= dt; Q.recent = Math.max(0, Q.recent - dt * 12); Q.flash -= dt;
     // the duel starts when you walk into the reading hall
-    if (Q.state === 'wait' && this.save.beaten && inRead(P.x, P.z) && Math.hypot(P.x - READ.x, P.z - READ.z) < READ.r - 2) {
+    if (Q.state === 'wait' && inRead(P.x, P.z) && Math.hypot(P.x - READ.x, P.z - READ.z) < READ.r - 2) {
       Q.state = 'intro';
       this.world.setReadGate(true);
       this.world.setReadDuel(true);
@@ -250,24 +245,6 @@ export const LibraryMixin = {
     });
   },
 
-  /** The library is drawn only once its gate is open and you are past the gatehouse (fewer draws in the vale). */
-  cullLibrary() {
-    const near = this.save.beaten && this.player.z < -96 && this.state !== 'title' && this.state !== 'god';
-    if (near === this.libNear) return;
-    this.libNear = near;
-    this.world.showLibrary(near);
-    this.quill.obj.visible = near;
-    for (const f of this.foes) if (f.hz < -120) f.obj.visible = near;
-  },
-
-  /** The first steps into the library: its name, and a word about the water. */
-  libraryNotes() {
-    const P = this.player;
-    if (P.z < LIB.z0 - 1 && !this.save.tips.library) {
-      this.hud.banner(t('banner.library'), 'kindled', 3);
-      this.tipOnce('library', t('tip.water'));
-    }
-  },
 };
 
 const PLAYER_R = 0.4;

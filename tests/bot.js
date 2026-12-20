@@ -1,18 +1,28 @@
-// A simple autopilot for the tests, run inside the page: walks up the vale, fights what it meets, lights the
-// ruins shrine (and rests there once), duels the rival, then goes on through the north gate, lights the library
-// shrine (rests once) and duels Quill. It plays through the real input (input.fake), like a child with a pad: it
-// fights with the staff (light chains, a heavy blow for shields and guards, ripostes and backstabs when they open),
-// raises its guard against gold blows (just in time, to parry, more often than not), rolls away from red ones and
-// from volleys, steps out of warning circles and strips, backs off to get its stamina back, and casts when it has
-// magic to spare and the foe is far.
-export function installBot(game, W) {
+// A simple autopilot for the tests, run inside the page. It follows a plan of legs (go to a shrine and light it and
+// rest once; go into a rival's arena and fight until the rival yields; go to a shortcut's far side and open it; go
+// back to the hub's shrine), finding its way over the connected world with a flood of walking distances from the
+// leg's goal (tests/flood.js), and fights what it meets on the way. It plays through the real input (input.fake),
+// like a child with a pad: it fights with the staff (light chains, a heavy blow for shields and guards, ripostes and
+// backstabs when they open), raises its guard against gold blows (just in time, to parry, more often than not), rolls
+// away from red ones and from volleys, steps out of warning circles and strips, backs off to get its stamina back,
+// and casts when it has magic to spare and the foe is far. Hurt with no flask left, it goes back to the last shrine
+// it rested at for another rest.
+export function installBot(game, FL, plan) {
   const I = game.input;
   I.fake = { held: new Set(), move: { x: 0, y: 0 } };
   let tap = null; // a button let go, pressed for one step, then let go again (with a move throughout)
-  const bot = { log: [], lastState: null, goal: 'ruins', hold: {}, parryLuck: 0.7 };
+  const bot = { log: [], legs: [], lastState: null, leg: 0, rested: {}, regions: new Set(), ignore: new Map(), best: Infinity, bestT: 0, hold: {}, parryLuck: 0.7 };
   const press = (n, move = null) => { tap = { n, move, step: 0 }; };
   /** Hold a button for n steps (a guard, a heavy blow's charge). */
   const holdFor = (n, steps) => { bot.hold[n] = Math.max(bot.hold[n] || 0, steps); };
+  const doorsKey = () => game.world.doors.map((d) => (d.closed() ? 1 : 0)).join('') + Object.keys(game.save.open).sort().join();
+  let field = null, fieldKey = '';
+  /** The walking distances to a goal (FL: tests/flood.js) (made again when the goal changes or a door opens or shuts). */
+  const fieldTo = ([gx, gz]) => {
+    const key = `${gx},${gz};${doorsKey()}`;
+    if (!field || key !== fieldKey) { field = FL.flood(FL.walkMask(game.world, null, 0.4), gx, gz); fieldKey = key; } // (a safe margin from the edges)
+    return field;
+  };
   bot.tick = () => {
     const P = game.player, F = I.fake;
     bot.t = (bot.t || 0) + 1 / 30;
@@ -29,24 +39,47 @@ export function installBot(game, W) {
     if (game.hud.menuState) { bot.hold = {}; if (game.state === 'win') press('confirm'); return; }
     if (game.state === 'dialog') { bot.hold = {}; press('confirm'); return; }
     if (game.state !== 'play') return;
+    const L = plan[bot.leg];
+    if (!L) return;
+    // after fading you come back at the last shrine you rested at: the way counts from there
+    if ((game.save.faded || 0) !== (bot.fadedSeen ?? (bot.fadedSeen = game.save.faded || 0))) { bot.fadedSeen = game.save.faded || 0; bot.regions = new Set(); bot.legFaded = true; bot.fromReg = null; }
+    bot.regions.add(FL.regionAt(P.x, P.z));
+    if (bot.legFaded && !bot.fromReg) bot.fromReg = FL.regionAt(P.x, P.z); // (where you came back)
+    // the leg is done: on to the next
+    if (L.done(game, bot)) {
+      bot.legs.push({ name: L.name, t: Math.round(game.time), regions: [...bot.regions].sort().join(), faded: !!bot.legFaded, from: bot.fromReg || null });
+      bot.legFaded = false;
+      bot.regions = new Set([FL.regionAt(P.x, P.z)]);
+      bot.leg++; bot.best = Infinity; bot.bestT = bot.t;
+      return;
+    }
     const { f, r } = game.camBasis();
     const dirOf = (dx, dz) => { const l = Math.hypot(dx, dz) || 1; return { x: (dx * r.x + dz * r.z) / l, y: (dx * f.x + dz * f.z) / l }; };
     const go = (dx, dz) => { F.move = dirOf(dx, dz); };
     const roll = (dx, dz) => { bot.hold = {}; F.held.clear(); press('dodge', dirOf(dx, dz)); bot.rolls = (bot.rolls || 0) + 1; };
-    const ruins = game.world.shrines.find((s) => s.id === 'ruins'), lib = game.world.shrines.find((s) => s.id === 'library');
-    // light the shrine, then rest at it once (lighting no longer heals: resting does, and wakes the foes again)
-    bot.rested = bot.rested || {};
-    const worn = P.hp < 55 && P.flasks === 0 && !(bot.t < bot.noBack); // hurt with no flask left: back to the fire for a rest
-    for (const s of [ruins, lib]) {
-      if ((bot.rested[s.id] && !worn) || Math.hypot(P.x - s.x, P.z - s.z) >= 2) continue;
+    // light the leg's shrine, then rest at it once (lighting no longer heals: resting does, and wakes the foes again);
+    // hurt with no flask left, back to a fire for another rest: the region's shrine once rested at, else the hub's
+    const worn = P.hp < 55 && P.flasks === 0 && !(bot.t < bot.noBack);
+    const home = bot.rested[L.region] ? { id: L.region, to: L.home } : { id: 'landing', to: L.hub };
+    for (const s of game.world.shrines) {
+      const mine = L.shrine === s.id && !bot.rested[s.id], back = worn && home.id === s.id;
+      if ((!mine && !back) || Math.hypot(P.x - s.x, P.z - s.z) >= 2.2) continue;
       if (!s.lit) { press('use'); return; }
-      if (!P.rest) { bot.rested[s.id] = true; press('use'); return; }
+      if (!P.rest) { if (mine) bot.rested[s.id] = true; press('use'); return; }
     }
     if (P.rest && P.rest.t < 1.2) return; // sit by the fire a moment
+    // the thing to use at the end of the leg (a lever, a tree, a ladder)
+    if (L.use && Math.hypot(P.x - L.to[0], P.z - L.to[1]) < 1.4 && game.nearUse()) { press('use'); return; }
     const busy = P.atk || P.cast || P.roll > 0 || P.down > 0 || P.getUp > 0 || P.stun > 0 || P.drink;
     // the nearest foe close enough to matter
+    // (one that would not come to grief after a long while is let be)
     let foe = null, fd = Infinity;
-    for (const e of game.targets()) { const d = Math.hypot(e.x - P.x, e.z - P.z); if (d < fd) { fd = d; foe = e; } }
+    for (const e of game.targets()) {
+      const ig = bot.ignore.get(e);
+      if (ig && ig > bot.t) continue;
+      const d = Math.hypot(e.x - P.x, e.z - P.z);
+      if (d < fd) { fd = d; foe = e; }
+    }
     // ---- dangers first ----
     // warning circles: step out (roll if deep inside)
     for (const q of game.fx.list) {
@@ -109,12 +142,17 @@ export function installBot(game, W) {
     // a friend helps when souls allow
     if (foe && fd < 14 && game.friends.length === 0 && game.save.souls >= 3 && !busy) { press('summon'); return; }
     if (foe && fd < 15) {
+      bot.bestT = bot.t; // (fighting is not being stuck)
+      // a fight that goes nowhere (a foe out of reach on a ledge): after 25 s without hurting it, let it be a while
+      if (bot.fightWith !== foe) { bot.fightWith = foe; bot.fightT = bot.t; bot.fightHp = foe.hp; }
+      if (foe.hp < bot.fightHp) { bot.fightHp = foe.hp; bot.fightT = bot.t; }
+      if (!foe.boss && bot.t - bot.fightT > 25) { bot.ignore.set(foe, bot.t + 40); bot.fightWith = null; if (P.lock) press('lock'); return; }
       // lock on (every other step, so a lock that finds nothing does not stall), then fight what is locked
       if (!P.lock && (bot.lockTry = (bot.lockTry || 0) + 1) % 2) { press('lock'); return; }
       if (P.lock) {
         // locked on to one much farther than the nearest: switch (at most every 1.5 s)
         const ld = Math.hypot(P.lock.x - P.x, P.lock.z - P.z);
-        if (ld > fd + 4 && bot.t - (bot.relock ?? -9) > 1.5) { bot.relock = bot.t; press('lock'); return; }
+        if ((ld > fd + 4 || (bot.ignore.get(P.lock) ?? 0) > bot.t) && bot.t - (bot.relock ?? -9) > 1.5) { bot.relock = bot.t; press('lock'); return; }
         // a small foe close by while a rival is locked: flick the lock over to it (it would hit from the side)
         if (P.lock.boss && (fd < 5 || (ld > 6 && fd < 9)) && !foe.boss && bot.t - (bot.relock ?? -9) > 1.5) {
           bot.relock = bot.t;
@@ -126,22 +164,22 @@ export function installBot(game, W) {
       return bot.fight(foe, fd, go, roll, busy);
     }
     if (P.lock) { press('lock'); return; }
-    // walk up the path (to the ruins shrine first, then the ring; then the library shrine and the reading hall)
-    const home = lib.lit ? lib : ruins.lit ? ruins : null;
-    const target = worn && home ? { x: home.x, z: home.z } : !ruins.lit ? { x: ruins.x, z: ruins.z } : !game.save.beaten ? { x: W.ARENA.x, z: W.ARENA.z }
-      : !lib.lit ? { x: lib.x, z: lib.z } : { x: W.READ.x, z: W.READ.z };
-    // stuck (a closed gate, a wall): give up going back for a while, and step aside a moment
-    if (!bot.pin || Math.hypot(P.x - bot.pin.x, P.z - bot.pin.z) > 2) bot.pin = { x: P.x, z: P.z, t: bot.t };
-    else if (bot.t - bot.pin.t > 8) {
+    // on along the leg (or back to the fire): down the slope of walking distance to its goal
+    const goal = worn ? home.to : L.to;
+    const fl = fieldTo(goal);
+    const here = fl.at(P.x, P.z, 2);
+    if (bot.goalKey !== goal.join()) { bot.goalKey = goal.join(); bot.best = Infinity; bot.bestT = bot.t; }
+    if (here < bot.best - 0.5) { bot.best = here; bot.bestT = bot.t; }
+    if (bot.t - (bot.bestT ?? bot.t) > 5) { // no nearer for a while: a little shake to come free (and, going back, give up on that a while)
+      bot.bestT = bot.t; bot.unstick = bot.t + 0.6; bot.unstickA = Math.random() * Math.PI * 2; bot.stuck = (bot.stuck || 0) + 1;
       if (worn) bot.noBack = bot.t + 90;
-      bot.pin = null; bot.wiggle = { t: bot.t + 1, x: Math.random() - 0.5, z: Math.random() - 0.5 };
     }
-    if (bot.wiggle && bot.t < bot.wiggle.t) { go(bot.wiggle.x, bot.wiggle.z); return; }
-    const ahead = target.z < P.z ? Math.max(target.z, P.z - 6) : Math.min(target.z, P.z + 6); // (back down the path, too)
-    const tx = Math.abs(ahead - target.z) < 0.1 ? target.x : W.pathX(ahead);
-    go(tx - P.x, ahead - P.z);
-    // sprint on the open path (the roll button held a good while: let go quickly, it would roll)
-    if (P.stam > 60 && !P.sprint) holdFor('dodge', 12);
+    if (bot.unstick > bot.t) { go(Math.sin(bot.unstickA), Math.cos(bot.unstickA)); return; }
+    if (here < 1.2) { go(goal[0] - P.x, goal[1] - P.z); return; }
+    const nx = fl.ahead(P.x, P.z);
+    if (nx) go(nx[0] - P.x, nx[1] - P.z); else go(goal[0] - P.x, goal[1] - P.z);
+    // sprint on the way (the roll button held a good while: let go quickly, it would roll)
+    if (P.stam > 60 && !P.sprint && here > 8) holdFor('dodge', 12);
   };
 
   /** The blow coming soonest at the wizard: { e, t (s until it lands), mv, d }. */
@@ -212,4 +250,28 @@ export function installBot(game, W) {
 
   bot.run = (s, dt = 1 / 30) => { for (let k = 0; k < s / dt; k++) { bot.tick(); game.step(dt); } };
   return bot;
+}
+
+/** The plan for a play-through: the regions in the order given (ruins: Morrow, library: Quill, terraces: the summit), each one a walk from
+ * the hub's shrine to the region's shrine (light it, rest once), into the rival's arena until the rival yields, to
+ * the region's shortcut (opened from its far side), and back through it to the hub's shrine. */
+export function playPlan(order, L, W) {
+  const seat = (id) => { const s = W.shrineSeat(L.SHRINES.find((q) => q.id === id), 2.0); return [s.x, s.z]; };
+  const near = (g, [x, z], r) => Math.hypot(g.player.x - x, g.player.z - z) < r;
+  const legs = [];
+  for (const reg of order) {
+    const sc = L.SHORTCUTS.find((s) => s.region === reg);
+    // (the terraces' rival comes later: for now, up to the summit's stone circle)
+    const rival = reg === 'ruins' ? { to: [L.ARENA.x, L.ARENA.z], done: (g) => g.save.beaten && g.boss.state === 'yielded' }
+      : reg === 'library' ? { to: [L.READ.x, L.READ.z], done: (g) => g.save.quill && g.quill.state === 'yielded' }
+        : { to: [L.SUMMIT.x, L.SUMMIT.z], done: (g) => near(g, [L.SUMMIT.x, L.SUMMIT.z], 2.5) };
+    const at = { region: reg, home: seat(reg), hub: seat('landing') }; // (where it goes back to rest when worn)
+    legs.push(
+      { ...at, name: `${reg}: shrine`, to: seat(reg), shrine: reg, done: (g, b) => !!b.rested[reg] && !g.player.rest },
+      { ...at, name: `${reg}: rival`, to: rival.to, done: rival.done },
+      { ...at, name: `${reg}: shortcut`, to: [sc.use.x, sc.use.z], use: true, done: (g) => !!g.save.open[sc.id] },
+      { ...at, name: `${reg}: hub`, to: seat('landing'), done: (g) => near(g, seat('landing'), 3) },
+    );
+  }
+  return legs;
 }

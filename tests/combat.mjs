@@ -10,15 +10,17 @@ await page.evaluate(() => {
   localStorage.clear();
   game.save = { ...game.save, god: 'hearth' };
   game.begin();
-  // a bare field: no foes but the ones a test sets up, the wizard on open ground below the first shrine
+  // a bare field: no foes but the ones a test sets up, the wizard on open ground in the hub (east of the spire's crag,
+  // flat and clear for 9 m to each side, 17 m ahead and 27 m behind)
   const I = game.input;
   window.T = {
+    B: { x: 28, z: 2 },
     fresh(kinds = []) {
       for (const f of game.foes) { f.alive = false; game.scene.remove(f.obj); }
       game.foes = []; game.hitStop = 0; game.shake = 0; game.tips = [];
       for (const k of Object.keys(game.save.tips)) delete game.save.tips[k];
       const P = game.player;
-      Object.assign(P, { x: 0, z: -14, face: Math.PI, hp: 100, stam: 100, stamWait: 0, mana: 100, atk: null, buf: null, cast: null, roll: 0, stun: 0, down: 0, getUp: 0, inv: 0, block: false, parryT: 0, parryCd: 0, drink: 0, lock: null, chainT: 0, afterRoll: 0, afterSprint: 0, rest: null });
+      Object.assign(P, { x: T.B.x, z: T.B.z, face: Math.PI, hp: 100, stam: 100, stamWait: 0, mana: 100, atk: null, buf: null, cast: null, roll: 0, stun: 0, down: 0, getUp: 0, inv: 0, block: false, parryT: 0, parryCd: 0, drink: 0, lock: null, chainT: 0, afterRoll: 0, afterSprint: 0, rest: null });
       game.camYaw = 0; // the camera looks along -z (where the wizard faces)
       I.fake = { held: new Set(), move: { x: 0, y: 0 } };
       return kinds.map(([kind, dx, dz, extra]) => { const e = game.makeFoe(kind, P.x + dx, P.z + dz, extra || {}); game.foes.push(e); return e; });
@@ -194,15 +196,15 @@ check(poise.b1 !== 'stagger' && poise.b2 === 'stagger' && poise.bRip, 'a rival s
 // ---------- flinch and knockdown ----------
 const knock = await page.evaluate(() => {
   const P = game.player, out = {};
-  T.fresh(); game.hurtPlayer(10, { x: 0, z: 0.5 }, { from: { x: 0, z: -15 } }); out.flinch = P.stun > 0 && !(P.down > 0);
-  T.fresh(); game.hurtPlayer(26, { x: 0, z: 0.5 }, { from: { x: 0, z: -15 } }); out.down = P.down > 0; out.safe = P.inv >= P.down + 0.4;
-  out.again = game.hurtPlayer(26, null, { from: { x: 0, z: -15 } }); T.hold(40); out.up = P.down <= 0 && P.getUp <= 0;
+  T.fresh(); game.hurtPlayer(10, { x: 0, z: 0.5 }, { from: { x: T.B.x, z: T.B.z - 1 } }); out.flinch = P.stun > 0 && !(P.down > 0);
+  T.fresh(); game.hurtPlayer(26, { x: 0, z: 0.5 }, { from: { x: T.B.x, z: T.B.z - 1 } }); out.down = P.down > 0; out.safe = P.inv >= P.down + 0.4;
+  out.again = game.hurtPlayer(26, null, { from: { x: T.B.x, z: T.B.z - 1 } }); T.hold(40); out.up = P.down <= 0 && P.getUp <= 0;
   // after a flinch, a moment's grace (a second feather of a fan does not hit too), longer than the flinch itself
-  T.fresh(); game.hurtPlayer(10, null, { from: { x: 0, z: -15 } }); T.hold(12); out.graceMiss = game.hurtPlayer(10, null, { from: { x: 0, z: -15 } }); out.free = P.stun <= 0;
-  T.hold(8); out.graceOver = game.hurtPlayer(10, null, { from: { x: 0, z: -15 } });
+  T.fresh(); game.hurtPlayer(10, null, { from: { x: T.B.x, z: T.B.z - 1 } }); T.hold(12); out.graceMiss = game.hurtPlayer(10, null, { from: { x: T.B.x, z: T.B.z - 1 } }); out.free = P.stun <= 0;
+  T.hold(8); out.graceOver = game.hurtPlayer(10, null, { from: { x: T.B.x, z: T.B.z - 1 } });
   // the flask heals a little past halfway through the sip: a blow before that spills it, one after does not
-  T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(10); out.spill = game.hurtPlayer(5, null, { from: { x: 0, z: -15 } }); out.spilled = P.hp === 35 && P.flasks === 1;
-  T.hold(30); T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(15); out.early = P.hp; T.hold(3); out.healed = P.hp; game.hurtPlayer(5, null, { from: { x: 0, z: -15 } }); out.kept = P.hp;
+  T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(10); out.spill = game.hurtPlayer(5, null, { from: { x: T.B.x, z: T.B.z - 1 } }); out.spilled = P.hp === 35 && P.flasks === 1;
+  T.hold(30); T.fresh(); P.hp = 40; P.flasks = 2; T.tap('flask'); T.hold(15); out.early = P.hp; T.hold(3); out.healed = P.hp; game.hurtPlayer(5, null, { from: { x: T.B.x, z: T.B.z - 1 } }); out.kept = P.hp;
   return out;
 });
 check(knock.graceMiss === 'miss' && knock.free && knock.graceOver === 'hit', `after a flinch (0.32 s) a blow cannot land again for 0.6 s (${JSON.stringify(knock)})`);
@@ -236,7 +238,7 @@ const magic = await page.evaluate(() => {
   const [e] = T.fresh([['moss', 0, -1.6, { face: 0 }]]); T.passive(e); e.hp = 500; P.mana = 50; T.tap('light'); T.hold(8); out.perHit = +(P.mana - 50).toFixed(1);
   T.fresh(); P.mana = 5; T.tap('cast1'); out.cantCast = !P.cast;
   // a cast knocked out of your hands: no spell, and the magic is not spent
-  T.fresh(); P.mana = 60; T.tap('cast1'); out.casting = !!P.cast; game.hurtPlayer(5, null, { from: { x: 0, z: -15 } }); T.hold(3); out.interrupted = !P.cast && game.shots.length === 0 && P.mana > 59.9;
+  T.fresh(); P.mana = 60; T.tap('cast1'); out.casting = !!P.cast; game.hurtPlayer(5, null, { from: { x: T.B.x, z: T.B.z - 1 } }); T.hold(3); out.interrupted = !P.cast && game.shots.length === 0 && P.mana > 59.9;
   // a full cast spends it
   T.fresh(); P.mana = 60; T.tap('cast1'); T.hold(12); out.spent = +(60 - P.mana).toFixed(1); out.shot = game.shots.length > 0;
   // resting fills it
@@ -257,7 +259,7 @@ const crowd = await page.evaluate(async () => {
   for (const e of foes) { e.state = 'chase'; e.notice = 1; e.cool = Math.random(); }
   let most = 0, winds = 0;
   T.hold(300, [], undefined, () => {
-    P.inv = 9; P.hp = 100; P.x = 0; P.z = -14;
+    P.inv = 9; P.hp = 100; P.x = T.B.x; P.z = T.B.z;
     const n = game.foes.filter((e) => game.attacksPlayer(e)).length; most = Math.max(most, n);
     for (const e of game.foes) if (e.state === 'wind' && e.t > e.wind - 0.04) { winds++; if (e.mv.parry) out.gold++; else out.red++; }
   });

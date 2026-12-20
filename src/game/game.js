@@ -5,8 +5,10 @@ import { sfx, drone, setMuted } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
-import { World, heightAt, pathX, SHRINES, shrineSeat } from './world.js';
-import { LibraryMixin, LIB_FOES } from './library.js';
+import { World, heightAt, SHRINES, shrineSeat } from './world.js';
+import { LibraryMixin } from './library.js';
+import { CAMPS, SPIRE } from './layout.js';
+import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
 import { GODS, SUMMON_COST, MAX_FRIENDS } from './strings.js';
 import { makePup, makeShell, makeSoul, makeSoulPile } from './models.js';
 import { CombatMixin, PLAYER, MAGIC, STAM, GENTLE, turnTo } from './combat.js';
@@ -24,17 +26,10 @@ import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 // foes' moves, awareness and poise) and bosses.js (Morrow's duel, and both rivals up close).
 
 const SAVE_KEY = 'soulspire.v1';
-// one Mossling alone to learn on (turned away from the landing: sneak up behind it), then pairs, and Thornbulbs with a
-// Mossling in front of them. (face: optional, which way it stands guard; else at random)
-const FOES = [
-  { kind: 'moss', dx: -3, z: -24, face: Math.PI },
-  { kind: 'moss', dx: 2.5, z: -33 }, { kind: 'moss', dx: -1, z: -35.5 },
-  { kind: 'moss', dx: -1.5, z: -54 }, { kind: 'spit', dx: -5, z: -58 },
-  { kind: 'spit', dx: 5.2, z: -68 }, { kind: 'moss', dx: 1.5, z: -66 },
-  { kind: 'moss', dx: -2.5, z: -78 }, { kind: 'moss', dx: 1.5, z: -80.5 },
-  { kind: 'warden', dx: 1, z: -84.5 }, // the Stonewarden in the chapel's broken arch, before the ruins shrine
-];
-const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false });
+// the foes stand in camps (layout.js): a few that belong together in a spot that suits them, in every region (face:
+// optional, which way one stands guard; else at random)
+const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false,
+  world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0 });
 
 export class Game {
   constructor(root) {
@@ -114,7 +109,9 @@ export class Game {
   // ---------- save ----------
 
   load() {
-    try { return { ...freshSave(), ...(JSON.parse(localStorage.getItem(profileKey(SAVE_KEY))) || {}) }; } catch { return freshSave(); }
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(profileKey(SAVE_KEY))); } catch { /* none */ }
+    return s ? migrateSave({ ...freshSave(), world: 0, ...s }) : freshSave();
   }
   store() { try { localStorage.setItem(profileKey(SAVE_KEY), JSON.stringify({ ...this.save, voice: this.voice })); } catch { /* storage unavailable */ } }
   get god() { return this.save.god ? GODS[this.save.god] : null; }
@@ -173,7 +170,7 @@ export class Game {
   get gentle() { return !!this.save.gentle; }
 
   /** How many flasks a rest fills. */
-  get maxFlasks() { return PLAYER.flasks + (this.gentle ? GENTLE.flasks : 0); }
+  get maxFlasks() { return PLAYER.flasks + (this.gentle ? GENTLE.flasks : 0) + (this.save.flasksFound || 0); }
 
   setGentle(on) {
     const P = this.player, before = this.maxFlasks;
@@ -242,6 +239,7 @@ export class Game {
     this.player.model.setOutfit(g);
     for (const s of SHRINES) this.world.setShrineLit(s.id, !!this.save.lit[s.id] || s.id === 'landing');
     this.save.lit.landing = true;
+    this.applyPlaces();
     this.resetVale();
     this.placeAtShrine();
     this.state = 'play';
@@ -278,10 +276,7 @@ export class Game {
 
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
-    this.foes = FOES.map((d) => this.makeFoe(d.kind, pathX(d.z) + d.dx, d.z, d.face === undefined ? {} : { face: d.face }));
-    // the library's foes wake once the north gate is open
-    if (this.save.beaten) for (const d of LIB_FOES) this.foes.push(this.makeFoe(d.kind, d.x, d.z));
-    this.libNear = null; // (re-applied next step)
+    this.foes = CAMPS.flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
   }
 
   /** The vale wakes again: foes back home and whole, the duel reset (shrine rest, coming back after fading). */
@@ -317,7 +312,7 @@ export class Game {
 
   step(dt) {
     this.player.model.group.visible = this.state !== 'title' && this.state !== 'god'; // the title shows the vale alone
-    this.cullLibrary();
+    this.cullWorld(dt);
     this.input.update(dt);
     this.time += dt;
     this.hud.tick(dt);
@@ -350,7 +345,7 @@ export class Game {
     this.hud.update(dt, this);
     this.nextTip();
     this.checkPlaces();
-    this.libraryNotes();
+    this.placeNotes();
   }
 
   /** The world keeps breathing behind menus and dialogs (no fighting). */
@@ -483,13 +478,14 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return null;
+    return this.nearPlace(); // a shortcut's lever (tree, ladder), a secret
   }
 
   checkPlaces() {
     const n = this.nearUse();
     if (this.player.rest) this.hud.setPrompt(t('p.resting'), false);
-    else this.hud.setPrompt(n ? n.label : '', this.input.usedPad ? 'B' : 'E');
+    else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
+    else this.hud.setPrompt(this.placeHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
@@ -589,14 +585,14 @@ export class Game {
       this.camYaw = turnTo(this.camYaw, want, dt * 5);
     }
     if (this.state === 'title' || this.state === 'god') {
-      // the title: a slow look up the vale towards the spire
+      // the title: a slow look across the vale up at the spire
       this.camYaw = 0.15 * Math.sin(this.time * 0.1);
-      this.camPos.set(Math.sin(this.time * 0.1) * 1.5, 3.6, -9); // past the landing shrine, so nothing stands in front
-      this.camLook.set(0, 15, -60);
+      this.camPos.set(-9 + Math.sin(this.time * 0.1) * 1.5, 3.6, 31); // beside the landing shrine, so nothing stands in front
+      this.camLook.set(SPIRE.x, 30, SPIRE.z);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
-      this.sun.position.set(SUN_DIR.x * 60, SUN_DIR.y * 60, -20 + SUN_DIR.z * 60);
-      this.sun.target.position.set(0, 0, -20);
+      this.sun.position.set(SUN_DIR.x * 60, SUN_DIR.y * 60, 20 + SUN_DIR.z * 60);
+      this.sun.target.position.set(0, 0, 20);
       return;
     }
     const { f } = this.camBasis();
@@ -670,4 +666,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin);

@@ -4,7 +4,6 @@ import { sfx, drone } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { couch } from '../couch.js';
 import { heightAt, inArena, ARENA } from './world.js';
-import { LIB_FOES } from './library.js';
 import { PLAYER, turnTo } from './combat.js';
 
 // The rivals. Morrow (here) duels in the stone ring: volleys of bolts, warning circles and a charge from afar; Quill
@@ -40,7 +39,7 @@ export const BossMixin = {
   makeBoss() {
     const m = new Wizard(0xb8a9d9, { hat: 0x2b2340, band: 0xd9d4ee, cape: 0x4a2c6b, orb: 0x9cffb0, scale: 1.3, rival: true });
     this.scene.add(m.group);
-    this.boss = { model: m, obj: m.group, x: ARENA.x, z: ARENA.z - 6, face: 0, hp: BOSS.hp, max: BOSS.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true, def: { r: BOSS.r }, dodge: 0, dodgeV: { x: 0, z: 0 }, rival: RIVAL.morrow };
+    this.boss = { model: m, obj: m.group, x: ARENA.wait.x, z: ARENA.wait.z, face: ARENA.wait.face, hp: BOSS.hp, max: BOSS.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true, def: { r: BOSS.r }, dodge: 0, dodgeV: { x: 0, z: 0 }, rival: RIVAL.morrow };
     this.bossGlow = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial({ color: 0x9cffb0, transparent: true, opacity: 0, depthWrite: false }));
     this.scene.add(this.bossGlow);
   },
@@ -48,7 +47,7 @@ export const BossMixin = {
   /** The duel back to its start (a rest, coming back after fading). */
   resetBoss() {
     const B = this.boss;
-    B.hp = B.max; B.phase = 1; B.state = this.save.beaten ? 'yielded' : 'wait'; B.x = ARENA.x; B.z = ARENA.z - 6; B.face = 0; B.cool = 2; B.minions = false; B.dodge = 0; B.mode = null;
+    B.hp = B.max; B.phase = 1; B.state = this.save.beaten ? 'yielded' : 'wait'; B.x = ARENA.wait.x; B.z = ARENA.wait.z; B.face = ARENA.wait.face; B.cool = 2; B.minions = false; B.dodge = 0; B.mode = null;
     B.model.kneel = this.save.beaten;
     this.resetRival(B);
   },
@@ -191,9 +190,7 @@ export const BossMixin = {
     this.dialog(t('boss.name'), [t('boss.end1'), t('boss.end2'), t('boss.end3')], () => {
       this.save.beaten = true;
       this.world.setGate(false);
-      this.world.setNorthGate(true); // the bars rise: the Drowned Library is open
-      for (const d of LIB_FOES) this.foes.push(this.makeFoe(d.kind, d.x, d.z));
-      this.libNear = null;
+      this.world.setNorthGate(true); // the bars rise: the way to Morrow's altar is open
       this.world.setDuel(false);
       this.world.setFogWall(false);
       drone('vale');
