@@ -14,6 +14,7 @@ import { makePup, makeShell, makeSoul, makeSoulPile } from './models.js';
 import { CombatMixin, PLAYER, MAGIC, STAM, GENTLE, turnTo } from './combat.js';
 import { FoesMixin } from './foes.js';
 import { BossMixin } from './bosses.js';
+import { ThirdMixin } from './rival3.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -28,7 +29,7 @@ import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
 const SAVE_KEY = 'soulspire.v1';
 // the foes stand in camps (layout.js): a few that belong together in a spot that suits them, in every region (face:
 // optional, which way one stands guard; else at random)
-const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false,
+const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false, third: false,
   world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0 });
 
 export class Game {
@@ -87,6 +88,7 @@ export class Game {
     this.time = 0;
     this.makeBoss();
     this.makeQuill();
+    this.makeThird(); // (the terraces' rival: rival3.js)
     this.spawnFoes();
     this.placeAtShrine();
     addEventListener('resize', () => this.resize());
@@ -276,7 +278,7 @@ export class Game {
 
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
-    this.foes = CAMPS.flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
+    this.foes = CAMPS.filter((c) => !this.campAsleep?.(c)).flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
   }
 
   /** The vale wakes again: foes back home and whole, the duel reset (shrine rest, coming back after fading). */
@@ -294,6 +296,7 @@ export class Game {
     this.world.setNorthGate(this.save.beaten, true);
     this.resetQuill();
     this.resetRival(this.quill);
+    this.resetThird();
     this.hud.setBoss(null);
     this.player.lock = null;
     this.drawPile();
@@ -337,6 +340,7 @@ export class Game {
     this.updateQuill(dt);
     if (qLock && Q.state === 'duel') { Q.face = qFace; Q.obj.rotation.y = qFace; }
     this.updateFriends(dt);
+    this.updateThird(dt); // (after the friends: amber slows them)
     this.updateShots(dt);
     this.updateSouls(dt);
     this.world.update(dt);
@@ -355,6 +359,7 @@ export class Game {
     this.player.model.update(dt, 0);
     this.boss.model.update(dt, 0);
     this.quill.model.update(dt, 0);
+    this.third.model.update(dt, 0);
     this.updateCamera(dt);
     if (this.state !== 'title' && this.state !== 'god') this.hud.update(dt, this);
   }
@@ -666,4 +671,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ThirdMixin);

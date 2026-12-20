@@ -323,6 +323,7 @@ export const BossMixin = {
       if (res === 'parry') { this.rivalStagger(B, true); return; }
     }
     for (const f of [...this.friends]) if (Math.hypot(f.x - B.x, f.z - B.z) < (mv.ring || mv.reach) + f.def.r) this.hurtFriend(f, mv.dmg);
+    mv.land?.(this, B); // (a move that leaves something behind: Tansy's slam, amber at her feet)
     if (mv.next) { this.rivalStart(B, mv.next); B.model.swing = { kind: mv.pose, phase: 'act', k: 1, charge: 0 }; return; }
     B.mode = 'after'; B.mt = B.restT = mv.rest; B.lastPose = mv.pose;
   },
