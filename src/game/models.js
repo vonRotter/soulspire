@@ -520,6 +520,244 @@ export function makeShell() {
   return g;
 }
 
+// ---------- the army's other creatures (phase 2a): each god gives four kinds, all small and cheap to draw ----------
+
+/** Sparkmoth: the Hearth's ranged creature. A round fuzzy moth with two pairs of glowing wings, feathery feelers, a
+ * ruff, and an ember in its tail that it flicks at foes. It flies at head height. */
+export function makeMoth() {
+  const g = new THREE.Group(), fur = own(0xc8703a), ruffM = toon(0xffe0b0), dark = toon(0x5a2a1a);
+  const wingM = twoSided(0xffb050, 0.6), wing2 = twoSided(0xff7a3a, 0.6), ember = toon(0xffd060, { emissive: 0xff8a20, glow: 3 });
+  const fly = joint(g, 0, 1.15, 0);
+  const body = mesh(lumpy(0.2, 301, [0.95, 0.9, 1.2], 0.06, 12, 9), fur);
+  const tail = joint(fly, 0, -0.02, -0.18);
+  tail.add(mesh(sharedGeo('mTail', () => new THREE.ConeGeometry(0.14, 0.34, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.14)), fur), mesh(sph(0.08, 8, 6), ember, 0, 0, -0.32));
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, f = mesh(sph(0.07, 6, 5), ruffM, Math.sin(a) * 0.16, Math.cos(a) * 0.14 - 0.02, 0.12); fly.add(f); }
+  fly.add(body);
+  eyes(fly, 0.06, 0.19, 0.55, false);
+  const feelers = [-1, 1].map((k) => {
+    const j = joint(fly, k * 0.07, 0.14, 0.14); j.rotation.set(-0.5, 0, -k * 0.5);
+    j.add(mesh(cyl(0.012, 0.012, 0.28, 4), dark, 0, 0.14, 0));
+    for (let i = 0; i < 3; i++) { const b = mesh(box(0.1 - i * 0.025, 0.012, 0.01), dark, 0, 0.18 + i * 0.05, 0); j.add(b); }
+    return j;
+  });
+  const wings = [];
+  for (const k of [-1, 1]) for (const [up, len, wid, m] of [[1, 0.5, 0.36, wingM], [-1, 0.34, 0.26, wing2]]) {
+    const j = joint(fly, k * 0.12, 0.05, up > 0 ? 0.04 : -0.1);
+    const w = mesh(blade(len, wid, { curl: 0.05, cup: 0.1, base: 0.3 }), m);
+    aim(w, new THREE.Vector3(k, 0.15, up > 0 ? 0.25 : -0.55));
+    j.add(w);
+    // a glowing eye spot on each wing
+    const spot = mesh(sph(0.045, 6, 4), ember, k * len * 0.55, 0.02, up > 0 ? 0.13 : -0.17); spot.scale.set(1, 0.3, 1); j.add(spot);
+    wings.push({ j, k, up });
+  }
+  g.userData = {
+    glow: [fur],
+    anim(s) {
+      const flap = Math.sin(s.t * (22 + s.move * 6));
+      for (const w of wings) w.j.rotation.z = w.k * (0.25 + flap * 0.65) * (w.up > 0 ? 1 : 0.8);
+      fly.position.y = 1.15 + Math.sin(s.t * 3) * 0.08;
+      fly.rotation.x = s.move * 0.25 - (s.wind >= 0 ? s.wind * 0.35 : 0) + (s.strike > 0 ? s.strike * 0.4 : 0);
+      tail.rotation.x = s.wind >= 0 ? -s.wind * 0.9 : s.strike > 0 ? 0.6 * s.strike : Math.sin(s.t * 2) * 0.1;
+      feelers.forEach((f, i) => { f.rotation.x = -0.5 + Math.sin(s.t * 4 + i) * 0.1; });
+    },
+  };
+  shadows(g, 0.12);
+  return g;
+}
+
+/** Coalbear: the Hearth's sturdy creature. A broad bear of black coal lumps with glowing seams, a stove-door belly
+ * that glows, round ears, a pale snout, and heavy paws; it stands its ground and swats. */
+export function makeCoalbear() {
+  const g = new THREE.Group(), coal = own(0x3a3036), coal2 = toon(0x4a3e44, { flat: true }), seam = toon(0xff8a3a, { emissive: 0xff5a10, glow: 2.4 });
+  const snoutM = toon(0x8a6a5a), iron = toon(0x2a2228, { metal: 0.5, rough: 0.5 });
+  const body = joint(g, 0, 0.72, 0);
+  body.add(mesh(lumpy(0.55, 401, [1.05, 0.95, 1.2], 0.1, 14, 10), coal));
+  for (const [x, y, z, r] of [[0.32, 0.25, -0.2, 0.2], [-0.35, 0.2, 0.1, 0.22], [0.1, 0.38, -0.35, 0.18], [-0.2, -0.1, -0.45, 0.2]]) body.add(mesh(rock(r, Math.round(x * 100 + 7), [1, 0.8, 1]), coal2, x, y, z));
+  // glowing seams in the coal, and the stove door on the belly
+  for (const [x, y, z, rz] of [[0.42, 0.05, 0.2, 0.6], [-0.44, 0.1, -0.1, -0.5], [0.05, 0.45, -0.1, 1.4], [-0.15, 0.3, 0.35, 0.3]]) { const sm = mesh(box(0.2, 0.03, 0.03), seam, x, y, z); sm.rotation.z = rz; outward(sm, 0, 0, 0); body.add(sm); }
+  const door = mesh(cyl(0.2, 0.2, 0.06, 12), seam, 0, -0.08, 0.6); door.rotation.x = Math.PI / 2; body.add(door);
+  body.add(mesh(sharedGeo('cbRim', () => new THREE.TorusGeometry(0.21, 0.035, 5, 14)), iron, 0, -0.08, 0.63));
+  for (const yy of [-0.14, -0.02]) body.add(mesh(box(0.3, 0.025, 0.03), iron, 0, yy, 0.65));
+  const head = joint(body, 0, 0.4, 0.45);
+  head.add(mesh(lumpy(0.3, 402, [1, 0.9, 0.95], 0.07, 12, 9), coal));
+  const snout = mesh(sph(0.14, 10, 8), snoutM, 0, -0.07, 0.25); snout.scale.set(1.1, 0.8, 1);
+  head.add(snout, mesh(sph(0.05, 8, 6), toon(COLORS.ink, { rough: 0.3 }), 0, -0.02, 0.37));
+  for (const k of [-1, 1]) { head.add(mesh(sph(0.1, 8, 6), coal2, k * 0.22, 0.24, -0.02)); head.add(mesh(sph(0.055, 6, 5), seam, k * 0.22, 0.24, 0.04)); }
+  glowEyes(head, 0.08, 0.24, 0.9, 0xffb050);
+  const legs = [[-0.32, 0.3], [0.32, 0.3], [-0.32, -0.3], [0.32, -0.3]].map(([x, z]) => {
+    const hip = joint(body, x, -0.3, z);
+    hip.add(mesh(hangCap(0.15, 0.2), coal), mesh(lumpy(0.17, 403, [1, 0.6, 1.2], 0.08, 8, 6), coal2, 0, -0.42, 0.04));
+    for (const t of [-1, 0, 1]) hip.add(mesh(cone(0.025, 0.07, 4), toon(0xd8c8b8), t * 0.06, -0.45, 0.2).rotateX(Math.PI / 2));
+    return hip;
+  });
+  g.userData = {
+    glow: [coal],
+    anim(s) {
+      const sw = Math.sin(s.t * 7) * s.move;
+      legs[0].rotation.x = sw * 0.5; legs[3].rotation.x = sw * 0.5; legs[1].rotation.x = -sw * 0.5; legs[2].rotation.x = -sw * 0.5;
+      body.position.y = 0.72 + Math.abs(sw) * 0.04;
+      // the swat: up on its hind legs with a paw raised, then down hard
+      const rear = s.wind >= 0 ? s.wind : s.strike > 0 ? s.strike * 0.4 : 0;
+      body.rotation.x = -rear * 0.45;
+      legs[0].rotation.x += -rear * 1.4; legs[1].rotation.x += -rear * 1.1;
+      head.rotation.x = Math.sin(s.t * 1.3) * 0.05 + rear * 0.3;
+    },
+  };
+  shadows(g, 0.15);
+  return g;
+}
+
+/** Wickling: the Hearth's helper. A little candle with drips of wax, a flame for hair, stubby arms holding a tiny
+ * lamp, and two feet; it warms whoever is hurt near it (a soft glow of healing). */
+export function makeWick() {
+  const g = new THREE.Group(), wax = own(0xf2e4c8), wax2 = toon(0xe4d0a8), flame = toon(0xffd060, { emissive: 0xff9a30, glow: 3 }), flame2 = toon(0xfff0a0, { emissive: 0xffd070, glow: 3 });
+  const body = joint(g, 0, 0.12, 0);
+  body.add(mesh(cyl(0.19, 0.22, 0.62, 12), wax, 0, 0.36, 0));
+  body.add(mesh(cyl(0.2, 0.19, 0.05, 12), wax2, 0, 0.67, 0));
+  for (const [a, l] of [[0.4, 0.22], [1.6, 0.14], [2.6, 0.3], [3.8, 0.18], [5.0, 0.25]]) { const d = mesh(cyl(0.035, 0.03, l, 5), wax2, Math.sin(a) * 0.2, 0.68 - l / 2, Math.cos(a) * 0.2); body.add(d, mesh(sph(0.04, 6, 4), wax2, Math.sin(a) * 0.2, 0.68 - l, Math.cos(a) * 0.2)); }
+  body.add(mesh(cyl(0.012, 0.012, 0.1, 4), toon(0x2a2020), 0, 0.73, 0));
+  const fl = joint(body, 0, 0.78, 0);
+  fl.add(mesh(sharedGeo('wkFlame', () => new THREE.ConeGeometry(0.12, 0.34, 8).translate(0, 0.14, 0)), flame), mesh(sharedGeo('wkFlame2', () => new THREE.ConeGeometry(0.06, 0.2, 6).translate(0, 0.1, 0)), flame2, 0, 0.02, 0.02));
+  eyes(body, 0.5, 0.18, 0.55, false);
+  body.add(mesh(box(0.08, 0.015, 0.02), COLORS.ink, 0, 0.4, 0.21));
+  const arms = [-1, 1].map((k) => { const j = joint(body, k * 0.21, 0.38, 0.02); j.rotation.z = k * 0.4; j.add(mesh(hangCap(0.04, 0.12), wax)); return j; });
+  const lamp = joint(arms[1], 0, -0.22, 0.04);
+  lamp.add(mesh(cyl(0.005, 0.005, 0.08, 3), toon(0x5a4a3a), 0, -0.02, 0), mesh(ico(0.06, 0), flame2, 0, -0.1, 0));
+  const feet = [-1, 1].map((k) => { const j = joint(g, k * 0.1, 0.12, 0); j.add(mesh(sph(0.07, 8, 6), wax2, 0, -0.06, 0.04)); return j; });
+  g.userData = {
+    glow: [wax],
+    anim(s) {
+      const sw = Math.sin(s.t * 12) * s.move;
+      feet[0].rotation.x = sw * 0.6; feet[1].rotation.x = -sw * 0.6;
+      body.position.y = 0.12 + Math.abs(sw) * 0.04;
+      body.rotation.z = Math.sin(s.t * 6) * 0.06 * s.move;
+      const k = 1 + Math.sin(s.t * 15) * 0.12 + (s.strike > 0 ? s.strike * 0.6 : 0);
+      fl.scale.set(1 + (k - 1) * 0.3, k, 1 + (k - 1) * 0.3); fl.rotation.z = Math.sin(s.t * 7) * 0.15;
+      arms[0].rotation.x = s.strike > 0 ? -2.2 * s.strike : Math.sin(s.t * 2) * 0.1;
+      arms[1].rotation.x = s.strike > 0 ? -2.2 * s.strike : -Math.sin(s.t * 2) * 0.1;
+    },
+  };
+  shadows(g, 0.12);
+  return g;
+}
+
+/** Nipper: the Tide's quick fighter. A sea-green crab with a ridged shell, two big claws (one bigger), six legs that
+ * scuttle, and eyes on stalks; it darts in and pinches. */
+export function makeCrab() {
+  const g = new THREE.Group(), shellM = own(0x3aa88a), pale = toon(0xd8f0e0), claw = toon(0x2f8f78, { flat: true }), tip = toon(0x1a4a40), spot = toon(0x8ad8c0);
+  const body = joint(g, 0, 0.36, 0);
+  const sh = mesh(ribbed(0.34, 7, 0.04, 16, 10), shellM); sh.scale.set(1.25, 0.55, 0.95);
+  body.add(sh, mesh(cyl(0.38, 0.33, 0.1, 14), pale, 0, -0.1, 0));
+  for (const [x, z] of [[0.2, 0.1], [-0.18, -0.08], [0.05, -0.2]]) { const sp = mesh(sph(0.05, 6, 4), spot, x, 0.15, z); sp.scale.set(1, 0.4, 1); body.add(sp); }
+  for (const k of [-1, 1]) {
+    const st = joint(body, k * 0.1, 0.12, 0.25);
+    st.add(mesh(cyl(0.02, 0.025, 0.18, 5), shellM, 0, 0.09, 0));
+    eyes(st, 0.2, 0.0, 0.55, false);
+  }
+  body.add(mesh(box(0.08, 0.015, 0.02), COLORS.ink, 0, 0.02, 0.33));
+  const claws = [-1, 1].map((k) => {
+    const big = k > 0 ? 1.2 : 1;
+    const arm = joint(body, k * 0.36, -0.02, 0.22); arm.rotation.y = -k * 0.5;
+    arm.add(mesh(cyl(0.05, 0.05, 0.22, 6), claw, 0, 0, 0.1).rotateX(Math.PI / 2));
+    const hand = joint(arm, 0, 0, 0.24);
+    hand.add(mesh(sph(0.11 * big, 10, 8), claw, 0, 0, 0.05));
+    const top = joint(hand, 0, 0.03, 0.1);
+    top.add(mesh(sharedGeo(`crPin${big}`, () => new THREE.ConeGeometry(0.06 * big, 0.2 * big, 6).rotateX(Math.PI / 2).translate(0, 0, 0.09 * big)), tip));
+    const bot = mesh(sharedGeo(`crPinB${big}`, () => new THREE.ConeGeometry(0.05 * big, 0.16 * big, 6).rotateX(Math.PI / 2).translate(0, 0, 0.07 * big)), tip, 0, -0.04, 0.1);
+    hand.add(bot);
+    return { arm, top };
+  });
+  const legs = [];
+  for (const k of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const j = joint(body, k * 0.33, -0.05, 0.08 - i * 0.14); j.rotation.z = k * 1.0; j.rotation.y = k * (i - 1) * 0.3;
+    const l = mesh(hangCap(0.03, 0.22), claw); j.add(l);
+    legs.push({ j, k, i });
+  }
+  g.userData = {
+    glow: [shellM],
+    anim(s) {
+      for (const L of legs) { const ph = s.t * 18 + L.i * 2 + (L.k > 0 ? Math.PI : 0); L.j.rotation.x = Math.sin(ph) * 0.5 * s.move; L.j.rotation.z = L.k * (1.0 + Math.max(0, Math.cos(ph)) * 0.3 * s.move); }
+      body.position.y = 0.36 + Math.abs(Math.sin(s.t * 18)) * 0.03 * s.move;
+      // claws up and open for the wind-up, snapped shut forward on the pinch
+      const up = s.wind >= 0 ? s.wind : 0, hit = s.strike > 0 ? s.strike : 0;
+      claws.forEach((c, i) => { c.arm.rotation.x = -up * 0.9 + hit * 0.3 + Math.sin(s.t * 3 + i) * 0.05; c.top.rotation.x = -0.15 - up * 0.6 + hit * 0.15; });
+    },
+  };
+  shadows(g, 0.12);
+  return g;
+}
+
+/** Spoutfish: the Tide's ranged creature. A round puffer fish in a floating bubble of water, with big eyes, a
+ * puckered mouth that spouts water, soft spines, fins and a fan tail. It floats at head height. */
+export function makeFish() {
+  const g = new THREE.Group(), skin = own(0x6ac8e0), belly = toon(0xe8f8f0), fin = twoSided(0x3a9ac8, 0.6), spine = toon(0x2a7aa8);
+  const bub = toon(0xbff0ff, { transparent: true, opacity: 0.22, rough: 0.1 });
+  const fly = joint(g, 0, 1.1, 0);
+  fly.add(mesh(sph(0.26, 14, 10), skin));
+  const b = mesh(sph(0.2, 10, 8), belly, 0, -0.08, 0.05); b.scale.set(1, 0.7, 1); fly.add(b);
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, y = Math.sin(i * 1.7) * 0.12; const sp = mesh(cone(0.025, 0.08, 4), spine, Math.sin(a) * 0.25, y + 0.05, Math.cos(a) * 0.23 - 0.03); outward(sp, 0, 0.02, 0); fly.add(sp); }
+  eyes(fly, 0.08, 0.2, 0.8, false);
+  const mouth = joint(fly, 0, -0.04, 0.25);
+  mouth.add(mesh(sharedGeo('fMouth', () => new THREE.TorusGeometry(0.045, 0.022, 5, 10)), toon(0xff8a9a), 0, 0, 0));
+  const tail = joint(fly, 0, 0.02, -0.25);
+  const tf = mesh(blade(0.24, 0.26, { curl: 0.0, cup: 0.15, base: 0.35 }), fin); tf.rotation.x = -Math.PI / 2 - 0.1; tail.add(tf);
+  const fins = [-1, 1].map((k) => { const j = joint(fly, k * 0.24, -0.02, 0); const f = mesh(blade(0.16, 0.14, { curl: 0.1, cup: 0.1 }), fin); aim(f, new THREE.Vector3(k, -0.3, -0.4)); j.add(f); return j; });
+  const top = mesh(blade(0.14, 0.18, { curl: -0.1, cup: 0.1, base: 0.3 }), fin, 0, 0.24, -0.05); top.rotation.x = -0.6; fly.add(top);
+  const bubble = mesh(sph(0.46, 14, 10), bub); fly.add(bubble);
+  g.userData = {
+    glow: [skin],
+    anim(s) {
+      fly.position.y = 1.1 + Math.sin(s.t * 2.4) * 0.07;
+      tail.rotation.y = Math.sin(s.t * (6 + s.move * 6)) * 0.45;
+      fins.forEach((f, i) => { f.rotation.y = Math.sin(s.t * 9 + i * Math.PI) * 0.4; });
+      // puffing up for the shot, then the spout
+      const puff = 1 + (s.wind >= 0 ? s.wind * 0.22 : 0) - (s.strike > 0 ? s.strike * 0.1 : 0);
+      fly.scale.setScalar(puff);
+      mouth.scale.setScalar(1 + (s.strike > 0 ? s.strike * 0.8 : 0));
+      bubble.scale.setScalar(1 + Math.sin(s.t * 3) * 0.03);
+    },
+  };
+  shadows(g, 0.12);
+  return g;
+}
+
+/** Dewsnail: the Tide's helper. A snail with a swirled shell, a soft body, eyes on stalks, and a big dewdrop on its
+ * shell that glows; it heals whoever is hurt near it. */
+export function makeSnail() {
+  const g = new THREE.Group(), soft = own(0x9ad8c0), shellM = toon(0x4a7ab8), shell2 = toon(0x7aa8e0), dew = toon(0xc8f4ff, { emissive: 0x7ad8ff, glow: 2.4 });
+  const body = joint(g, 0, 0, 0);
+  const foot = mesh(sharedGeo('snFoot', () => new THREE.CapsuleGeometry(0.17, 0.6, 4, 10).rotateX(Math.PI / 2)), soft, 0, 0.14, 0.02); foot.scale.set(1.1, 0.7, 1);
+  body.add(foot);
+  const neck = joint(body, 0, 0.2, 0.32);
+  neck.add(mesh(sph(0.16, 12, 9), soft, 0, 0.12, 0.04));
+  eyes(neck, 0.14, 0.17, 0.5, false);
+  neck.add(mesh(box(0.07, 0.014, 0.02), COLORS.ink, 0, 0.06, 0.19));
+  const stalks = [-1, 1].map((k) => { const j = joint(neck, k * 0.07, 0.24, 0.05); j.rotation.z = -k * 0.3; j.add(mesh(cyl(0.02, 0.025, 0.2, 5), soft, 0, 0.1, 0), mesh(sph(0.04, 8, 6), toon(0x2a3a4a), 0, 0.21, 0.01)); return j; });
+  // the shell: a stack of rings, smaller and higher, turned to a swirl
+  const shell = joint(body, 0, 0.42, -0.1);
+  for (let i = 0; i < 4; i++) {
+    const r = 0.3 - i * 0.06, tor = mesh(sharedGeo(`snRing${i}`, () => new THREE.TorusGeometry(r, 0.11 - i * 0.02, 8, 16)), i % 2 ? shell2 : shellM, i * 0.03, i * 0.04, 0);
+    tor.rotation.y = Math.PI / 2; shell.add(tor);
+  }
+  shell.add(mesh(sph(0.2, 10, 8), shellM, 0, 0, 0));
+  const drop = joint(shell, 0.02, 0.3, 0);
+  drop.add(mesh(sharedGeo('snDew', () => new THREE.SphereGeometry(0.11, 10, 8).scale(1, 1.25, 1)), dew));
+  g.userData = {
+    glow: [soft],
+    anim(s) {
+      const sq = Math.sin(s.t * 5) * s.move;
+      foot.scale.set(1.1, 0.7, 1 + sq * 0.08);
+      neck.position.z = 0.32 + sq * 0.03;
+      stalks.forEach((st, i) => { st.rotation.x = Math.sin(s.t * 2 + i) * 0.2; });
+      neck.rotation.x = s.wind >= 0 ? -s.wind * 0.4 : 0;
+      drop.scale.setScalar(1 + Math.sin(s.t * 3) * 0.06 + (s.strike > 0 ? s.strike * 0.5 : 0));
+      drop.position.y = 0.3 + (s.strike > 0 ? s.strike * 0.1 : 0);
+    },
+  };
+  shadows(g, 0.12);
+  return g;
+}
+
 /** Inkwisp: a floating glossy drop of living ink from the Drowned Library with swirls in it, in a two-layer ruff of
  * written pages that drips ink, a pointed hood with a bent tip, stitches and a feather quill in it, small arms with
  * glowing claws, glowing letters that circle it, and a tail that curls like a pen stroke. It hops: it shrinks into a

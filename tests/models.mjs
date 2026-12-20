@@ -7,9 +7,13 @@ import { open, close, check, done, SHOTS } from './helper.mjs';
 
 const page = await open({ width: 480, height: 480, query: '?studio' });
 await page.evaluate(() => { game.loop = () => {}; game.renderer.setSize(480, 480, false); game.renderer.setPixelRatio(1); });
-const names = ['makeMossling', 'makeSpitter', 'makeWarden', 'makePup', 'makeShell', 'makeInkwisp', 'wizardYou', 'wizardMorrow', 'wizardQuill'];
+const names = ['makeMossling', 'makeSpitter', 'makeWarden', 'makePup', 'makeShell', 'makeInkwisp', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail', 'wizardYou', 'wizardMorrow', 'wizardQuill'];
 const BUDGET = { tris: 9500, draws: 46 }; // the Stonewarden is the biggest foe; a fight has a few of them at most
 const WIZARD = { tris: 14000, draws: 60 }; // a wizard is on screen alone or with one rival
+// the army's creatures: up to six of them beside a camp of foes, so each is held to less than a foe
+const ARMY = { tris: 6000, draws: 32 };
+const CREATURES = new Set(['makePup', 'makeShell', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail']);
+const SIX = { tris: 0, draws: 0 };
 for (const n of names) {
   const r = await page.evaluate(async (n) => {
     const Mo = await import('/src/game/models.js');
@@ -32,11 +36,15 @@ for (const n of names) {
     const b = studio(game.renderer, make('drink'), { angles: [0.9], pose: { strike: 0.7 }, h: rest.tall * 1.15 });
     return { ...rest, wizard: !!outfits[n], shots: [...rest.shots, ...a.shots, ...b.shots] };
   }, n);
-  const name = n.replace(/^make|^wizard/, ''), B = r.wizard ? WIZARD : BUDGET;
+  const name = n.replace(/^make|^wizard/, ''), B = r.wizard ? WIZARD : CREATURES.has(n) ? ARMY : BUDGET;
+  if (CREATURES.has(n)) { SIX.tris = Math.max(SIX.tris, r.tris); SIX.draws = Math.max(SIX.draws, r.draws); }
   console.log(`  ${name.padEnd(9)} size ${r.size.join(' x ')}  ${r.tris} triangles, ${r.draws} draws`);
   check(r.tris <= B.tris && r.draws <= B.draws, `${name}: within ${B.tris} triangles and ${B.draws} draws`);
   if (SHOTS) r.shots.forEach((s, i) => writeFileSync(`${SHOTS}/${name.toLowerCase()}-${i}.png`, Buffer.from(s.split(',')[1], 'base64')));
 }
+// a full army of the biggest creature, and the biggest camp (a Stonewarden and two Mosslings), together
+console.log(`  six of the biggest creature: at most ${SIX.tris * 6} triangles, ${SIX.draws * 6} draws`);
+check(SIX.tris * 6 <= 36000 && SIX.draws * 6 <= 192, 'a full army of six stays within 36000 triangles and 192 draws');
 check(page.errors.length === 0, 'no console errors' + (page.errors.length ? ': ' + page.errors.join(' | ') : ''));
 await close(page);
 done();
