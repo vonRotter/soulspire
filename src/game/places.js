@@ -42,7 +42,7 @@ export const PlacesMixin = {
     // foes: past 75 m one is a speck deep in the fog (and inside the library's walls, nothing beyond them shows)
     const fd = walled ? 45 : FOE_DRAW;
     for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < fd;
-    for (const B of [this.boss, this.quill]) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < fd;
+    for (const B of [this.boss, this.quill, this.third]) if (B) B.obj.visible = Math.hypot(B.x - c.x, B.z - c.z) < fd;
     // the fog's tint follows the region (slowly)
     const reg = title ? 'hub' : regionAt(P.x, P.z);
     const want = (fogCols[reg] ??= new THREE.Color(REGIONS[reg].fog)), fog = this.scene.fog.color;

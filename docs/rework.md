@@ -191,3 +191,28 @@ Shared rules so the three can be merged:
 - **Tests:** each adds its own test file (`tests/army.mjs`, `tests/gear.mjs`, `tests/rival3.mjs`) and adds it to
   `npm test`; each keeps the autopilot playing through.
 - **Ports:** 2a 5174, 2b 5175, 2c 5176.
+
+### 2c done: Tansy, Keeper of the Amber Queen
+
+- [x] Model: `HiveWizard` (`src/game/rival3model.js`), a Wizard with a straw skep hat, net veil, honeycomb collar,
+  a crook with an amber lantern, and a ring of bees (12674 triangles, 50 draws; budget 14000 / 60).
+- [x] Fight (`src/game/rival3.js`, `ThirdMixin`): her lesson is the ground. Amber pools (walk 0.5x, roll 0.72x, at
+  most 10 loose pools; Flame Ring melts, Tide Wave washes); bees go for whoever stands in amber.
+  Close (`rivalCombat`, table `RIVAL3`): crook (gold, 0.5 s, 13) into crook2 (gold, 0.36 s, 14, sometimes held
+  0.4 s), slam (red, 0.85 s, 20, ring 3 m, leaves amber); poise 60, stagger 1.7 s. Shell when pressed (45 damage
+  within a few seconds; 0.55 s to harden, 6 s, every 10 s at most): light staff blows bounce off from any side (spells and creatures get through); a
+  charged heavy blow or a parry cracks it into a stagger. From afar: lob (0.8 s, 3 globs, 1.7 m, 12, unblockable),
+  swarm (1.0 s, 4.2 m/s, turns 2 rad/s, 7 s, 10 to you, 14 to every creature within 2.5 m of the one it reaches;
+  swatted by the staff, blocked, lost for 1 s by a roll), burst (0.5 s, 3.4 m, 18, on the biggest clump; picked
+  more often with two or more creatures out). Half health: four 60 s pools round the ring, 5 globs, 2 swarms
+  (4.8 m/s), a second burst circle on you, crook3 (gold, 0.45 s, 15), a shell at once.
+- [x] Arena: the summit ring with two fog walls (west from the climb, east to the altar stub), sealed when she
+  speaks. Meeting lines name the rivals you have beaten. Yield: kneels, 14 souls, `save.third = true`,
+  `this.rivalYielded?.('third')` and `this.rivalReward?.('third')`; the climb's camp (`t-climb`) stays away after.
+  Fading: back at the upper terrace's shrine, she resets. Gentle: 1.5x wind-ups, 0.6x damage.
+- [x] Shared files touched (small, guarded with `?.`): `combat.js` (amber slows walking and rolls via
+  `stickyAt`; Tansy in `targets()` and the bolt dodge list; the shell counts as a guard from every side; yield
+  dispatch), `bosses.js` (`mv.land?.()` after a rival's blow lands), `game.js` (mixin, `save.third`, make / reset /
+  update, `campAsleep` filter in `spawnFoes`), `places.js` (cull list), `audio.js` (`buzz`, `glob`),
+  `tests/models.mjs`, `tests/bot.js`, `tests/play.mjs`, `package.json`.
+- Tests: `tests/rival3.mjs` (in `npm test`). The autopilot beats her for both gods in the terraces leg.

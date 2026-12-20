@@ -23,6 +23,7 @@ export function installBot(game, FL, plan) {
     if (!field || key !== fieldKey) { field = FL.flood(FL.walkMask(game.world, null, 0.4), gx, gz); fieldKey = key; } // (a safe margin from the edges)
     return field;
   };
+  const threatNow = () => { const q = bot.threat(game.player); return q && q.t < 0.5; };
   bot.tick = () => {
     const P = game.player, F = I.fake;
     bot.t = (bot.t || 0) + 1 / 30;
@@ -47,7 +48,8 @@ export function installBot(game, FL, plan) {
     if (bot.legFaded && !bot.fromReg) bot.fromReg = FL.regionAt(P.x, P.z); // (where you came back)
     // the leg is done: on to the next
     if (L.done(game, bot)) {
-      bot.legs.push({ name: L.name, t: Math.round(game.time), regions: [...bot.regions].sort().join(), faded: !!bot.legFaded, from: bot.fromReg || null });
+      bot.legs.push({ name: L.name, t: Math.round(game.time), regions: [...bot.regions].sort().join(), faded: !!bot.legFaded, from: bot.fromReg || null, fades: (game.save.faded || 0) - (bot.legFade0 || 0), hits: (game.hits || 0) - (bot.legHits0 || 0) });
+      bot.legFade0 = game.save.faded || 0; bot.legHits0 = game.hits || 0;
       bot.legFaded = false;
       bot.regions = new Set([FL.regionAt(P.x, P.z)]);
       bot.leg++; bot.best = Infinity; bot.bestT = bot.t;
@@ -102,6 +104,20 @@ export function installBot(game, FL, plan) {
         }
       }
     }
+    // the third rival's amber holds the feet: out of it (a roll when there is stamina for it), away from its middle
+    const T3 = game.third;
+    if (T3?.pools.length && game.stickyAt(P.x, P.z) < 1 && !busy) {
+      const p = T3.pools.find((q) => Math.hypot(P.x - q.x, P.z - q.z) < q.r);
+      if (p) { if (P.stam > 45 && !threatNow()) { roll(P.x - p.x || 1, P.z - p.z); return; } go(P.x - p.x || 1, P.z - p.z); return; }
+    }
+    // her swarms: swat one coming close in front with the staff; one from behind, roll away from
+    for (const s of T3?.swarms || []) {
+      const dx = s.x - P.x, dz = s.z - P.z, d = Math.hypot(dx, dz);
+      if (d > 3.1) continue;
+      const front = (dx * Math.sin(P.face) + dz * Math.cos(P.face)) / (d || 1) > 0.1;
+      if (!busy && front && P.stam > 14) { bot.hold = {}; press('light'); return; }
+      if (!busy && !front && d < 2.2 && P.stam > 12) { roll(-dx, -dz); return; }
+    }
     // shots coming at the wizard: blocked from the front while stamina lasts, else rolled from (sideways)
     let incoming = 0, shotDir = null;
     for (const s of game.shots) {
@@ -139,7 +155,8 @@ export function installBot(game, FL, plan) {
     if (bot.hold.block > 0) return; // (holding the guard a moment after a blow)
     // a sip from the flask when it is safe: nothing flying this way, no rival about to cast (a blow mid-sip spills it)
     const calm = !game.shots.some((s) => s.from !== 'player' && Math.hypot(s.x - P.x, s.z - P.z) < 9)
-      && ![game.boss, game.quill].some((B) => B.state === 'duel' && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)));
+      && ![game.boss, game.quill, game.third].some((B) => B && B.state === 'duel' && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press', 'lob', 'swarm', 'burst'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)))
+      && !(game.third?.swarms.length);
     if (P.hp < 45 && P.flasks > 0 && !P.drink && !busy && (calm || P.hp < 20) && (!foe || fd > 5 || foe.state === 'stagger' || P.hp < 25)) { press('flask'); return; }
     // a friend helps when souls allow
     // (souls are for levels first: outside a duel, only what is left over after the next level's price)
@@ -228,8 +245,8 @@ export function installBot(game, FL, plan) {
       if (t === null || !near(e, e.mv, d)) continue;
       if (!best || t < best.t) best = { e, t, mv: e.mv, d };
     }
-    for (const B of [game.boss, game.quill]) {
-      if (B.state !== 'duel' || B.mode !== 'melee' || !B.mv) continue;
+    for (const B of [game.boss, game.quill, game.third]) {
+      if (!B || B.state !== 'duel' || B.mode !== 'melee' || !B.mv) continue;
       const d = Math.hypot(B.x - P.x, B.z - P.z);
       if (near(B, B.mv, d) && (!best || B.mt < best.t)) best = { e: B, t: B.mt, mv: B.mv, d };
     }
@@ -245,7 +262,7 @@ export function installBot(game, FL, plan) {
   /** Fight one foe (or a rival): close in, strike in its openings, mind the stamina. */
   bot.fight = (foe, fd, go, roll, busy) => {
     const P = game.player, F = I.fake, dx = foe.x - P.x, dz = foe.z - P.z, reach = 1.5 + foe.def.r;
-    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
+    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot', 'lob', 'swarm', 'burst', 'harden'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
     // spells: when the foe is far (a bolt), or a burst when it is close and magic is plenty
     const g = game.god, sp0 = g.spells[0], sp1 = g.spells[1];
     if (!busy && P.mana >= sp1.mana + 20 && fd < (sp1.kind === 'ring' ? sp1.radius - 0.5 : sp1.radius - 1.5) && (foe.def.shield ? !(foe.guardOff > 0) : foe.boss)) { press('cast2'); return; }
@@ -260,7 +277,7 @@ export function installBot(game, FL, plan) {
     // out of stamina: back off and let it come back
     if (P.stam < 22 && !P.atk) { go(-dx, -dz); return; }
     // the Stonewarden's shield, Morrow's raised guard: a charged heavy blow breaks it; else go round the shield
-    const shielded = foe.def.shield ? !(foe.guardOff > 0) && Math.cos(foe.face - Math.atan2(-dx, -dz)) > 0.3 : foe.mode === 'guard';
+    const shielded = foe.def.shield ? !(foe.guardOff > 0) && Math.cos(foe.face - Math.atan2(-dx, -dz)) > 0.3 : foe.mode === 'guard' || foe.shell > 0;
     if (shielded) {
       if (fd < reach + 0.4 && !busy && P.stam > 30) { holdFor('heavy', 14); F.held.add('heavy'); return; }
       if (!busy) go(dx, dz);
@@ -285,7 +302,7 @@ export function installBot(game, FL, plan) {
   return bot;
 }
 
-/** The plan for a play-through: the regions in the order given (ruins: Morrow, library: Quill, terraces: the summit), each one a walk from
+/** The plan for a play-through: the regions in the order given (ruins: Morrow, library: Quill, terraces: Tansy), each one a walk from
  * the hub's shrine to the region's shrine (light it, rest once), into the rival's arena until the rival yields, to
  * the region's shortcut (opened from its far side), and back through it to the hub's shrine. */
 const GEAR_LEG = { ruins: { id: 'guard', before: 'shrine' }, library: { id: 'well', before: 'shortcut' }, terraces: { id: 'flask', before: 'shrine' } };
@@ -295,10 +312,9 @@ export function playPlan(order, L, W) {
   const legs = [];
   for (const reg of order) {
     const sc = L.SHORTCUTS.find((s) => s.region === reg);
-    // (the terraces' rival comes later: for now, up to the summit's stone circle)
     const rival = reg === 'ruins' ? { to: [L.ARENA.x, L.ARENA.z], done: (g) => g.save.beaten && g.boss.state === 'yielded' }
       : reg === 'library' ? { to: [L.READ.x, L.READ.z], done: (g) => g.save.quill && g.quill.state === 'yielded' }
-        : { to: [L.SUMMIT.x, L.SUMMIT.z], done: (g) => near(g, [L.SUMMIT.x, L.SUMMIT.z], 2.5) };
+        : { to: [L.SUMMIT.x, L.SUMMIT.z], done: (g) => g.save.third && g.third.state === 'yielded' };
     const at = { region: reg, home: seat(reg), hub: seat('landing') }; // (where it goes back to rest when worn)
     // one piece of gear off the way in each region (the ruins' wall end, the library's scriptorium on the way back,
     // the terraces' lookout on the way up), taken like a lever

@@ -104,7 +104,7 @@ export const CombatMixin = {
       // a roll: quick, through attacks (the start of it), costs stamina
       P.roll -= dt;
       if (P.roll <= 0) { this.fx.poof(P.x, P.y + 0.1, P.z, 0xb8a88a, 7, 0.1, 1.6); P.afterRoll = AFTER; } // landing: a puff of dust
-      const k = P.roll / PLAYER.roll, wade = inWater(P.x, P.z) ? 0.8 : 1;
+      const k = P.roll / PLAYER.roll, wade = (inWater(P.x, P.z) ? 0.8 : 1) * (this.stickyAt?.(P.x, P.z, true) ?? 1); // (the third rival's amber: a short roll)
       P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
       P.z += P.rollDir.z * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
     } else if (P.rest) {
@@ -151,6 +151,7 @@ export const CombatMixin = {
       if (P.drink) sp *= 0.45;
       if (P.atk) sp = 0; // a blow moves you by its own lunge
       if (inWater(P.x, P.z)) sp *= 0.62; // wading is slow
+      sp *= this.stickyAt?.(P.x, P.z) ?? 1; // (so is walking in the third rival's amber)
       P.vx = mx * sp; P.vz = mz * sp;
       P.x += P.vx * dt; P.z += P.vz * dt;
       // facing: the lock (strafing round it), else the way you walk
@@ -375,6 +376,7 @@ export const CombatMixin = {
     const list = this.foes.filter((f) => f.alive);
     if (this.boss.state === 'duel') list.push(this.boss);
     if (this.quill.state === 'duel') list.push(this.quill);
+    if (this.third?.state === 'duel') list.push(this.third);
     return list;
   },
 
@@ -472,7 +474,7 @@ export const CombatMixin = {
       let hit = false;
       if (s.from === 'player') {
         // a rival sometimes sidesteps a bolt she or he sees coming (shoot when they are busy casting)
-        for (const B of [this.boss, this.quill]) if (B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
+        for (const B of [this.boss, this.quill, this.third]) if (B && B.state === 'duel' && B.mode === 'duel' && !s.seen && Math.hypot(B.x - s.x, B.z - s.z) < 5) {
           s.seen = true;
           if (Math.random() < 0.3 && B.dodge <= 0) { const k = Math.random() < 0.5 ? 1 : -1, l = Math.hypot(s.vx, s.vz) || 1; B.dodge = 0.28; B.dodgeV = { x: (-s.vz / l) * k * 10, z: (s.vx / l) * k * 10 }; }
         }
@@ -601,10 +603,10 @@ export const CombatMixin = {
     const P = this.player;
     // the Stonewarden's shield (and Morrow's raised staff): light staff blows from the front bounce off; a heavy blow
     // breaks the guard (the shield is knocked aside, Morrow staggers)
-    const guarded = e.def.shield ? !(e.guardOff > 0) : e.boss && e.mode === 'guard';
+    const guarded = e.def.shield ? !(e.guardOff > 0) : e.boss && (e.mode === 'guard' || e.shell > 0); // (shell: Tansy's amber, all round her)
     if (guarded && o.staff && !o.crit) {
       const fx = Math.sin(e.face), fz = Math.cos(e.face), dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1;
-      if ((dx * fx + dz * fz) / d > 0.3) {
+      if (e.shell > 0 || (dx * fx + dz * fz) / d > 0.3) {
         if (!o.heavy) { if (!e.boss) this.foeAware(e); return 'deflect'; }
         dmg = Math.round(dmg * 0.6);
         if (e.boss) { e.hp -= dmg; e.flash = 0.12; this.rivalGuardBreak(e); return 'hit'; }
@@ -621,7 +623,7 @@ export const CombatMixin = {
     const poise = o.poise ?? (big ? 30 : 4);
     if (e.boss) {
       e.recent += o.crit ? 0 : o.staff ? dmg * 0.6 : dmg; // (pressed hard, a rival blinks away; ripostes do not count)
-      if (e.hp <= 0) { (e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
+      if (e.hp <= 0) { (e === this.third ? this.thirdYields() : e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
       this.rivalHurt(e, poise);
       return 'hit';
     }
