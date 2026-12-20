@@ -67,9 +67,9 @@ export const WALK = [
   { id: 'r-street', region: 'ruins', kind: 'path', pts: [[-32, -196, 1.9], [-24, -212, 2.0]], w: 7, ground: 'road', paved: true },
   // the high way: a ridge west of the lake, up from the valley and down to the plaza
   { id: 'r-ridge', region: 'ruins', kind: 'path', pts: [[-40, -62, 0.3], [-62, -74, 2.4], [-80, -92, 5.4], [-88, -114, 6.8], [-88, -136, 7.0], [-80, -156, 6.0], [-70, -178, 4.6], [-60, -200, 3.2], [-40, -220, 2.0]], w: [3, 3, 3.2, 3.5, 3.5, 3.2, 3, 3, 4], ground: 'road', cap: 3 },
-  // off the ridge: the broken watchtower's lookout (a view over the lake, nothing else)
+  // off the ridge: the stump of a watchtower, looking out west over the land below (a view, nothing else)
   { id: 'r-lookout', region: 'ruins', kind: 'path', pts: [[-88, -122, 6.9], [-102, -126, 7.6], [-108, -124, 8.0]], w: 2.2, ground: 'stone' },
-  { id: 'r-tower', region: 'ruins', kind: 'disc', x: -111, z: -123, r: 4.5, h: 8.2, ground: 'stone', cap: 2.5 },
+  { id: 'r-tower', region: 'ruins', kind: 'disc', x: -111, z: -123, r: 4.5, h: 8.2, ground: 'stone', cap: 2.5, fall: 9 },
   // the plaza before the chapel; off it, west, the end of the old town wall (a quiet place)
   { id: 'r-plaza', region: 'ruins', kind: 'disc', x: -22, z: -224, r: 18, h: 2.0, ground: 'stone' },
   { id: 'r-wallway', region: 'ruins', kind: 'path', pts: [[-38, -230, 2.0], [-54, -238, 2.6], [-64, -240, 3.0]], w: 2.4, ground: 'road' },
@@ -139,11 +139,11 @@ export const WALK = [
   { id: 't-head', region: 'terraces', kind: 'path', pts: [[148, -50, 6], [163, -50, 6]], w: 2.5, ground: 'meadow' },
   { id: 't-foot', region: 'terraces', kind: 'path', pts: [[146, -60, 6], [154, -78, 3.6], [170, -94, 2.6], [194, -98, 3.0], [222, -86, 4.4], [222, -64, 5.6], [206, -57, 6]], w: [3.5, 3.5, 4, 4, 3.5, 3.5, 3.5], ground: 'meadow' },
   { id: 't-falls', region: 'terraces', kind: 'disc', x: 196, z: -48, r: 16, h: 6, ground: 'meadow' },
-  // the switchback up from the falls, by a shelf (its lookout east), to the upper terrace
+  // the switchback up from the falls, by a shelf (its lookout east over the land below), to the upper terrace
   { id: 't-switch', region: 'terraces', kind: 'path', pts: [[200, -37, 6], [208, -22, 6.8], [206, -2, 7.7]], w: 3.2, ground: 'road' },
   { id: 't-shelf', region: 'terraces', kind: 'disc', x: 204, z: 2, r: 10, h: 7.8, ground: 'meadow' },
   { id: 't-lookway', region: 'terraces', kind: 'path', pts: [[211, 4, 7.8], [226, 8, 8.2]], w: 2, ground: 'road' },
-  { id: 't-lookout', region: 'terraces', kind: 'disc', x: 231, z: 9, r: 4, h: 8.4, ground: 'stone', cap: 2 },
+  { id: 't-lookout', region: 'terraces', kind: 'disc', x: 231, z: 9, r: 4.5, h: 8.4, ground: 'stone', cap: 2, fall: 10 },
   { id: 't-switch2', region: 'terraces', kind: 'path', pts: [[200, 6, 8.2], [186, 20, 9.2], [172, 30, 10], [160, 34, 10]], w: 3.2, ground: 'road' },
   { id: 't-upper', region: 'terraces', kind: 'disc', x: 147.5, z: 37, r: 15, h: 10, ground: 'meadow' },
   // off the upper terrace, north: an old bench under a tree (a quiet place)
@@ -172,6 +172,8 @@ export const DECKS = [
 /** Where the ground falls away instead of rising: water (level) or a gorge. bottom: the lowest ground. */
 export const PITS = [
   { id: 'r-lake', kind: 'disc', x: -46, z: -128, r: 15, bottom: -1.6, water: -0.5 },
+  // a brook at the ridge's foot: the ridge drops to it on the lake's side, so the high way looks out over the lake
+  { id: 'r-brook', kind: 'path', pts: [[-74, -98], [-81, -116], [-80, -138], [-71, -156]], w: 2.4, bottom: -0.9, water: -0.3 },
   { id: 'l-mere-e', kind: 'disc', x: -138, z: 8, r: 20, bottom: -2.2, water: -1.2 },
   { id: 'l-mere', kind: 'disc', x: -160, z: 8, r: 24, bottom: -2.2, water: -1.2 },
   { id: 'l-mere-w', kind: 'disc', x: -184, z: 8, r: 21, bottom: -2.2, water: -1.2 },

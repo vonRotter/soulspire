@@ -151,13 +151,13 @@ export function buildTerraces(W) {
   }
   // the falls terrace: trees
   for (const [x, z] of [[188, -40], [210, -46], [183, -57]]) tree(x, z);
-  // the switchback and the shelf: a dry wall on the shelf's east rim, a cairn at the lookout, a bench of stone
+  // the switchback and the shelf: a dry wall on the shelf's east rim; at the lookout east a cairn and a bench of stone
   wall(212, -4, 213.5, 3.5); wall(208.5, 10.5, 202, 11.5);
   for (const [x, z] of [[198, -2], [209, 6]]) tree(x, z, 0.9);
   {
     const cairn = rubble(6, r, 0.7);
-    W.put(cairn, 233.5, 9.5); W.block(233.5, 9.5, 0.9);
-    W.put(mesh(AG.box(1.8, 0.45, 0.55), toon(0x8a7c70, { flat: true }), 0, 0.22, 0), 230, 12, 0.2); W.block(230, 12, 0.9);
+    W.put(cairn, 233, 5.5); W.block(233, 5.5, 0.9);
+    W.put(mesh(AG.box(1.8, 0.45, 0.55), toon(0x8a7c70, { flat: true }), 0, 0.22, 0), 229.5, 12, 0.2); W.block(229.5, 12, 0.9);
   }
   // the upper terrace: the shrine's nook, trees, a wall along the drop to the lane
   W.buildNook(SHRINES.find((s) => s.id === 'terraces'));

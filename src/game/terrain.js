@@ -10,7 +10,7 @@ export function noise(x, z) { return Math.sin(x * 0.31 + z * 0.17) * 0.5 + Math.
 export function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 /** The grid the heights are kept on (and the ground's tiles are cut from). */
-export const GRID = { x0: -330, x1: 260, z0: -270, z1: 100, step: 1 };
+export const GRID = { x0: -330, x1: 320, z0: -270, z1: 100, step: 1 };
 const CAP = { hub: 6, ruins: 6, library: 8, terraces: 5 };
 
 // ---- shapes: each evaluates to { d: signed distance (negative inside), h: its floor there } ----
@@ -167,13 +167,13 @@ export function groundAt(x, z, out = info) {
   const ds = [];
   for (const s of list) { s.ev(x, z, ev2); ds.push([ev2.d, ev2.h, s]); du = smin(du, ev2.d); if (ev2.d < dmin) { dmin = ev2.d; best = s; } }
   const k = 1 + Math.min(3, 0.4 * Math.max(0, dmin));
-  let sw = 0, f = 0, cap = 0, bump = 0;
+  let sw = 0, f = 0, cap = 0, bump = 0, fall = 0;
   for (const [d, h, s] of ds) {
     if (d > dmin + 6 * k) continue;
     const w = Math.exp(-(d - dmin) / k);
-    sw += w; f += w * h; cap += w * s.cap; bump += w * (s.flat ? 0 : 1);
+    sw += w; f += w * h; cap += w * s.cap; bump += w * (s.flat ? 0 : 1); fall += w * (s.fall || 0);
   }
-  f /= sw; cap /= sw; bump /= sw;
+  f /= sw; cap /= sw; bump /= sw; fall /= sw;
   let h = f + noise(x, z) * 0.35 * bump * (dmin < 0 ? 1 : 1);
   // the stream across the ruins' valley: a shallow bed
   if (x > STREAM.x0 - 4 && x < STREAM.x1 + 4 && Math.abs(z - STREAM.z) < STREAM.w + 1) h -= Math.max(0, 1 - Math.abs(z - STREAM.z) / (STREAM.w + 1)) * 0.55;
@@ -181,7 +181,8 @@ export function groundAt(x, z, out = info) {
   let pd = 99, pit = null;
   for (const p of PIT_SHAPES) { const v = p.ev(x, z, ev2).d; if (v < pd) { pd = v; pit = p; } }
   if (du > 0) {
-    const up = h + cliff(du, cap, x, z);
+    // (a lookout's ground falls away below it, so you see out over the land, before the far hills rise)
+    const up = h + cliff(du, cap, x, z) - (fall ? fall * smooth(0.4, 7, du) * (1 - smooth(40, 90, du)) : 0);
     if (pd < 3) {
       const down = Math.max(pit.bottom + noise(x * 1.7, z * 1.7) * 0.25, f - 0.25 - du * 2.6);
       // next to the walkable space the ground always falls first (a pit's edge never reads as flat ground you cannot

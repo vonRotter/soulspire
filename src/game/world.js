@@ -306,8 +306,10 @@ export class World {
       if (p.water === undefined) continue;
       if (p.kind === 'disc') { const m = new THREE.Mesh(new THREE.CircleGeometry(p.r + 1.5, 32).rotateX(-Math.PI / 2), p.id === 't-pool' ? pm : wm); m.position.set(p.x, p.water, p.z); this.addLive(m, p.x, p.z, p.r); }
       else {
-        const [a, b] = [p.pts[0], p.pts[p.pts.length - 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]) + 4;
-        plane(p.w * 2 + 3, len, wm, (a[0] + b[0]) / 2, p.water, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]));
+        for (let i = 0; i < p.pts.length - 1; i++) { // a plane along each leg
+          const a = p.pts[i], b = p.pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) + 4;
+          plane(p.w * 2 + 3, len, wm, (a[0] + b[0]) / 2, p.water, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]));
+        }
       }
     }
     plane(LIB.hw * 2 + 1, LIB.z0 - LIB.z1 + 1, pm, LIB.x, LIB.water, (LIB.z0 + LIB.z1) / 2);
@@ -333,6 +335,7 @@ export class World {
       const gi = {}; groundAt(jx, jz, gi);
       if (gi.pit < 2.5) continue; // the banks of water and gorges stay open
       const reg = gi.shape?.region || 'hub', cols = rockCol[reg];
+      if (gi.shape?.fall && o < 20) { if (o > 3 && roll < 0.08) this.put(rubble(3, r, 0.8), jx, jz, r() * 3); continue; } // a lookout's view stays open
       if (o < 2.2) {
         // trees just outside the edge (their branches reach over)
         if (reg === 'library' || roll > 0.3) continue;
@@ -792,7 +795,12 @@ export class World {
     // the causeway: arches under the decks across the mere, a low parapet on each side; the headlands' gateways
     for (const d of DECKS.filter((q) => q.id.startsWith('l-causeway'))) {
       const [[x0, z, y], [x1]] = d.pts, dir = Math.sign(x1 - x0), n = Math.round(Math.abs(x1 - x0) / 5.6);
-      for (let i = 0; i < n; i++) this.put(archway(4.2, 2.4, 3.6, { pier: 1.4, rand: r, color: 0x6e6878 }), x0 + dir * (2.8 + i * 5.6), z, Math.PI / 2, -2.2);
+      // an arcade along the causeway (span plus pier is 5.6 m), its keystones just under the deck
+      for (let i = 0; i < n; i++) {
+        const a = archway(4.2, 1.0, 3.6, { pier: 1.4, rand: r, color: 0x6e6878 });
+        a.scale.y = 0.8;
+        this.put(a, x0 + dir * (2.8 + i * 5.6), z, 0, y - 5.2);
+      }
       for (const sd of [-1, 1]) for (let x = x0 + dir * 1.2; (x1 - x) * dir > 0.6; x += dir * 2.4) {
         if (r() < 0.18) continue; // gaps where the parapet fell
         this.put(mesh(AG.box(2.2, 0.55, 0.35), toon(STONE_D, { flat: true }), 0, 0.27, 0), x, z + sd * 2.25, 0, y);
@@ -1143,7 +1151,7 @@ export class World {
     this.lanterns = [];
     const lanterns = [[-6.5, -138, 3.8], [6.8, -141.5, 4.2], [-6, -150.5, 3.6], [5.6, -148.8, 4.0], [-4.4, -144.2, 4.6], [7.2, -155, 3.8], [-7.8, -155.6, 4.4], [4.6, -136.8, 4.8], [8, -118, 3.4], [22, -112, 3.0], [12, -100, 4.0], [26, -104, 3.6]].map(([lx, lz, y]) => [...libXZ(lx, lz), y, LIB.water]);
     // and a few over the mere, along the causeway (their glow on the water)
-    for (const [x, z, y] of [[-132, 13, 3.4], [-146, -1, 3.8], [-176, 13, 3.6], [-190, 0, 3.2], [-150, 24, 2.6], [-220, 12, 3.6], [-230, 0, 3.2]]) lanterns.push([x, z, y, -1.2]);
+    for (const [x, z, y] of [[-132, 13, 3.4], [-146, -1, 3.8], [-176, 13, 3.6], [-190, 0, 3.2], [-155.5, 19, 2.8], [-220, 12, 3.6], [-230, 0, 3.2]]) lanterns.push([x, z, y, -1.2]);
     for (const [x, z, y, wy] of lanterns) {
       const l = paperLantern(); l.position.set(x, y, z);
       const pool = lightPool(1.6, 0xffb060, 0.16); pool.position.set(x, wy + 0.02, z);

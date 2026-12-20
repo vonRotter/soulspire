@@ -56,8 +56,8 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
 
 ## Milestone 2: the Drowned Library
 
-- **The way in** (since the connected world): west from the hub, over a causeway across a flooded hollow and
-  through the drowned quarter, into a sunken library whose roof is gone: tall shelves are its walls (with the rock rising behind them),
+- **The way in** (since the connected world): west from the hub, over a causeway across a mere (or round its
+  south shore) and through the drowned quarter, into a sunken library whose roof is gone: tall shelves are its walls (with the rock rising behind them),
   two great broken arches span it, and paper lanterns drift over the water.
 - **Water**: between the dry stone aisles (the way in, the middle aisle, one cross aisle, and the north
   landing) the floor has sunk and the water stands knee deep. Wading is slow (about 60% speed), rolling in it
@@ -82,15 +82,29 @@ One map instead of one valley (see `docs/rework.md`). All placement is data in `
 shapes, shrines, foe camps, shortcuts, secrets, mana wells, altars, arenas, signs and routes. `src/game/terrain.js`
 builds the ground from it.
 
-- **The hub**: the old landing, with its shrine, round the **Soulspire** on its crag in the middle, seen from
-  almost everywhere. Stairs climb to its door, shut by **three seals** (one per rival; they open in phase 2).
-  A lit waystone stands at each region's way in, each in its region's colour.
-- **The chapel ruins** (north): up a valley with a stream and an aqueduct, along the chapel nave and through the
-  gatehouse into Morrow's ring. The bars behind the ring rise when Morrow yields, onto Morrow's altar.
-- **The Drowned Library** (west): open from the start, no longer behind Morrow.
-- **The Amber Terraces** (east, new): a dry orchard, a stair to a middle terrace, a plank bridge over a gorge, a
-  waterfall terrace, a switchback to an upper terrace (its shrine), and a climb past a Stonewarden to a summit
-  ring of standing stones, the arena of the rival to come, with its altar beyond.
+- **Size**: about 650 x 370 m of ground. At full speed (5.4 m/s) the shortest walk from the hub's shrine to each
+  region's far end (its rival's altar) takes about 70 to 80 s (ruins 72 s, library 71 s, terraces 77 s). Most of each region is open ground to roam (valleys,
+  shores, plazas, terraces, a flooded quarter); the paths are one way through among several.
+- **The hub**: the old landing, with its shrine, round the **Soulspire** on its crag in the middle, a wide bowl
+  (about 58 m across from the crag to the rim) with old trees, broken walls and a ring of fallen standing stones.
+  Stairs climb to the spire's door, shut by **three seals** (one per rival; they open in phase 2). A lit waystone
+  stands at each region's way in, each in its region's colour.
+- **The chapel ruins** (north): up a wide valley with a stream and an aqueduct to a lake. Go round it by the west
+  or the east shore (the low ways), or along the ridge above it (the high way, past an old wall and a watchtower; a brook at its foot keeps the lake in view).
+  Beyond: a fallen old town, a plaza with a dry fountain, then the chapel nave and the gatehouse into Morrow's
+  ring. The bars behind the ring rise when Morrow yields, onto Morrow's altar. Off the ways: the watchtower's
+  lookout (the ground falls away west of it), the town wall's end, a quarry (a mana well) and, on the lane back, a walled garden.
+- **The Drowned Library** (west, open from the start): across a mere, on the causeway's arcade over two islands (the high
+  way; a bell tower's stump on the second) or round the reed meadows of its south shore (the low way), to the
+  flooded quarter and the library. Its side door lets you out onto the north shore, the long way back east to the
+  channel. Off the ways: a jetty, a reed pool in a hollow, and the old scriptorium (a mana well).
+- **The Amber Terraces** (east): a lowland under the terraces, an orchard slope, two ways up to the middle terrace
+  (a stone stair, or the cart track round the east), a plank bridge over a gorge (or the low way down round the
+  gorge's foot), a waterfall terrace, a switchback past a shelf to the upper terrace (its shrine), and a climb past a
+  Stonewarden to a summit ring of standing stones, the arena of the rival to come, with its altar beyond. Off the
+  ways: the old press house (a mana well), the beekeeper's hut, the shelf's lookout (over the low hills to the east), and a bench under a tree.
+- **Camps** stay sparse over the larger ground: 31 foes in 21 camps (11, 11 and 9 a region); some stretches (the
+  far shores, the lookouts, the quiet places) have none.
 - **Shortcuts home**, each shut from the hub's side and opened from the far side (and kept in the save):
   - the ruins: an iron gate across the lane back from the chapel, opened by its lever;
   - the library: a dead tree on the far bank of a channel, pushed over to bridge it;
@@ -98,15 +112,15 @@ builds the ground from it.
 
   From the hub's side the gate's bars, the standing tree and the pulled-up ladder show they are shut, and standing
   there says "Closed. It opens from the other side."
-- **Secrets** off the way: an urn of 6 souls at the end of a narrow cleft in the ruins; a glow flask (one more
-  flask for good) in a hidden room behind a broken shelf in the library; an urn of 8 souls on a ledge behind
-  the waterfall.
+- **Secrets** off the way: an urn of 6 souls at the end of a narrow cleft behind the aqueduct's east pier in the
+  ruins; a glow flask (one more flask for good) in a hidden room behind a broken shelf in the library; an urn of 8
+  souls on a ledge behind the waterfall.
 - **Phase 2 sites** stand as dim placeholders: seven mana wells (one in the hub, two per region) and three altars.
 - Each region has its own fog tint and colours, and its name shows when you enter it.
 - **Old saves** (from the one-valley world) start at the hub's shrine with everything they had; souls left on the
   ground come back to you.
 - **Speed**: scenery is baked into 32 m tiles and only what is near is drawn (tiles to 135 m, live things to
-  115 m, foes to 75 m, less inside the library's walls).
+  115 m, grass in 40 m patches, foes to 75 m, less inside the library's walls).
 
 ## Controls
 

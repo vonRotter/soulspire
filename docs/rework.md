@@ -62,8 +62,23 @@ Decisions the owner made:
 - [x] Layout in one module (`src/game/layout.js`); the game reads foe camps and places from it.
 - [x] No invisible walls (checked by `tests/world.mjs`), region looks and signs, the spire as landmark.
 - [x] Slow computers: tiles and distance culling; the hub draws faster than the old landing did.
-- [ ] Walking from the hub to a region's far end at full speed is 34 to 48 s, a little short of "about a minute"
-  (with fights it takes longer: see the play-through's leg times).
+- [x] Walking from the hub's shrine to a region's far end at full speed: ruins 72 s (390 m), library 71 s (386 m),
+  terraces 77 s (414 m); each rival's door at 64 to 69 s (checked by `tests/world.mjs`, which wants 60 to 120 s).
+- [x] Second pass (the owner: "the world can be bigger", "narrow corridors", "branches that lead nowhere"):
+  - Bigger: the map is about 650 x 370 m. Walkable ground per region: ruins about 11,100 m² (was 2,800),
+    library about 12,600 m² (was 1,800), terraces about 8,900 m² (was 2,600), hub about 9,900 m² (was 5,100).
+  - Open ground instead of corridors: meadows, a lake with a shore on each side, an old town and a plaza, a mere with
+    a south shore and a north shore, orchards and broad terraces. Several ways to the same place: the ruins' west
+    shore, east shore or ridge (a high way); the library's causeway (high) or south shore (low), and the north shore
+    back; the terraces' stair or cart track, and the bridge or the gorge's foot.
+  - Side ways that end in a view, a ruin, a dead end or a quiet place: the ruins' watchtower lookout, wall's end and
+    cleft; the library's jetty and reed pool; the terraces' shelf lookout, beekeeper's hut and bench.
+  - More optional areas: the ruins' quarry (a well), walled garden and old town; the library's scriptorium (a well),
+    bell isle and north field; the terraces' press house (a well).
+  - Camps: 21 camps of 31 foes (ruins 11, library 11, terraces 9), at most three a camp.
+  - Slow computers: the hub still draws faster than the old landing (about 155 against 195 ms a frame in the
+    software renderer on high, 98 against 130 on low); the library hall is about 5 to 10% slower than before the
+    rework, as it was after the first pass.
 
 The plan as it was written:
 
