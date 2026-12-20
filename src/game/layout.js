@@ -289,10 +289,10 @@ export const ALTARS = [
 export const GEAR_SPOTS = [
   { id: 'hush', region: 'ruins', x: -112, z: -123.5, where: 'the watchtower lookout on the ridge' },
   { id: 'guard', region: 'ruins', x: -69, z: -240.5, where: 'the end of the old town wall, west of the plaza' },
-  { id: 'soul', region: 'library', x: -209, z: 64, where: 'the reed pool off the south shore' },
+  { id: 'soul', region: 'library', x: -205.5, z: 57.5, where: 'the edge of the reed pool off the south shore' },
   { id: 'well', region: 'library', x: -186, z: -68, where: 'the old scriptorium off the north shore' },
   { id: 'breath', region: 'terraces', x: 120.5, z: -81, where: 'the beekeeper\'s hut off the middle terrace' },
-  { id: 'flask', region: 'terraces', x: 232, z: 9.5, where: 'the shelf\'s lookout east of the switchback' },
+  { id: 'flask', region: 'terraces', x: 227, z: 8.5, where: 'the end of the shelf\'s lookout, east of the switchback' },
 ];
 
 /** Signs at each region's way in from the hub: a waystone with the region's light. */
