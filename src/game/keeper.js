@@ -160,7 +160,7 @@ export const KeeperMixin = {
   },
 
   /** A line of hers in the middle of the fight (no stopping for it). */
-  keeperSays(key, s = 3.6) { this.hud.toast(`${t('keeper.short')}: ${t(key)}`, s); this.say(t(key)); },
+  keeperSays(key, s = 3.6) { this.hud.toast(`${t('keeper.short')}: ${t(key)}`, s); this.say(t(key), 'keeper.name'); },
 
   // ---------- parts 1 and 3: the duel ----------
 

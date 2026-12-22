@@ -79,7 +79,7 @@ export const LibraryMixin = {
       if (Q.phase === 1 && Q.hp < Q.max / 2) {
         Q.phase = 2;
         this.hud.toast(`${t('quill.name')}: ${t('quill.half')}`, 3.5);
-        this.say(t('quill.half'));
+        this.say(t('quill.half'), 'quill.name');
         if (!Q.minions) {
           Q.minions = true;
           for (const s of this.helpersWanted(Q)) { const x = READ.x + s * 6, z = READ.z + 1; this.foes.push(this.makeFoe('wisp', x, z, { minion: true, helper: true, state: 'chase', t: 1.2, hp: 20, max: 20 })); this.fx.poof(x, 1, z, 0xb8a8ff, 14); }

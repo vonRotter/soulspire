@@ -1,4 +1,5 @@
 import { Music } from './music.js';
+import * as mouth from './talk.js';
 import { RATE, INSTRUMENTS, sample, seeded, makeAll, samplesMade } from './instruments.js';
 
 // All the game's sound, made in code (WebAudio): no files to load.
@@ -211,6 +212,10 @@ export function voice(kind, at = null, mood = 'call') {
   const [p, g, l] = MOOD[mood] || MOOD.call, w = 0.94 + rnd() * 0.12, n = mood === 'hurt' || mood === 'down' ? 1 : V.n;
   play((o) => Array.from({ length: n }, (_, i) => T(o, { f: V.f * p * w * (1 + i * 0.06), f2: Math.max(30, V.f * p * w * (1 + (V.f2 / V.f - 1) * (g < 1 ? -g * 0.8 : 1))), d: V.d * (mood === 'down' ? 1.8 : 1), type: V.type || 'sine', v: V.v * l, at: i * (V.gap || 0), att: V.d * 0.2 })).concat(V.breath ? T(o, { f: V.breath * w, f2: V.breath * 0.7, d: V.d * n, noise: true, v: V.v * 0.6 * l }) : []), at, 1, `~v${kind}`, 24);
 }
+
+/** Someone says a line in their own wordless voice (talk.js); far: an echo of them. */
+export function talk(who, text, far = false) { return ready() ? mouth.talk(ctx, bus.fx, noise(), who, text, { far }) : 0; }
+export const hush = mouth.hush, talking = mouth.talking;
 
 // ---------- the air of each place ----------
 

@@ -1,8 +1,8 @@
-import { speak, voiceState } from '../core/voice.js';
+import { quiet, speak, voiceState } from '../core/voice.js';
 import * as THREE from 'three';
 import { Input } from '../core/input.js';
 import { t, getLang, setLang } from '../core/i18n.js';
-import { sfx } from '../core/audio.js';
+import { sfx, talk, hush } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
@@ -44,6 +44,12 @@ const SAVE_KEY = 'soulspire.v1';
 // optional, which way one stands guard; else at random)
 // (the army and Sacrifice, phase 2a: army (the kinds you lead), pick (the kind the button calls), order, wells (who
 // holds each: 'me' or a rival), altars (each rival: 'yielded' or 'banished'), seals, loose (souls on the ground), called)
+// who speaks: a name's text key -> [the voice in core/talk.js, an echo of them?]
+const WHO = {
+  'boss.name': ['morrow'], 'quill.name': ['quill'], 'third.name': ['third'], 'keeper.name': ['alma'],
+  'echo.morrow': ['morrow', true], 'echo.quill': ['quill', true], 'echo.third': ['third', true],
+};
+
 export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false, third: false,
   world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0,
   army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false, spire: freshSpire() });
@@ -231,8 +237,14 @@ export class Game {
   /** The menu line for read-aloud: on, off, or that this device has no voice for the language. */
   voiceLabel() { return t(!this.voice ? 'title.voice.off' : voiceState() === 'ok' ? 'title.voice.on' : 'title.voice.none'); }
 
-  say(text) {
-    if (this.voice) speak(text);
+  /**
+   * Read a line aloud. who: whose words they are (a name's text key, WHO): when nobody reads (read-aloud is off, or
+   * the device has no voice for the language), they say it in their own wordless voice (core/talk.js) instead.
+   */
+  say(text, who = null) {
+    hush();
+    if (this.voice && speak(text)) return;
+    const w = WHO[who]; if (w) talk(w[0], text, w[1]);
   }
 
   /** A line of dialog (the game waits for A / Enter), then next(). */
@@ -241,11 +253,13 @@ export class Game {
     this.hud.setPrompt('', false); // (no button prompt left under the words)
     this.input.setMouseLook(false);
     let i = 0;
-    const show = () => { this.hud.say(who, lines[i]); this.say(lines[i]); };
+    const key = Object.keys(WHO).find((k) => t(k) === who);
+    const show = () => { this.hud.say(who, lines[i]); this.say(lines[i], key); };
     this.dialogNext = () => {
       i++;
       if (i < lines.length) { show(); return; }
       this.hud.say(null, null);
+      hush(); quiet(); // (skipped: the rest of the line is not said over the fight)
       this.dialogNext = null;
       this.state = 'play';
       this.input.setMouseLook(true);

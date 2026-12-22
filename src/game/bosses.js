@@ -90,7 +90,7 @@ export const BossMixin = {
       if (B.phase === 1 && B.hp < B.max / 2) {
         B.phase = 2;
         this.hud.toast(`${t('boss.name')}: ${t('boss.half')}`, 3.5);
-        this.say(t('boss.half'));
+        this.say(t('boss.half'), 'boss.name');
         if (!B.minions) { B.minions = true; for (const s of this.helpersWanted(B)) { const x = ARENA.x + s * 7, z = ARENA.z + 2; const f = this.makeFoe('moss', x, z, { minion: true, helper: true, state: 'chase' }); this.foes.push(f); this.fx.poof(x, 1, z, 0x9cffb0, 14); } }
         this.blink();
       }

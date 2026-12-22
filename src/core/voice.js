@@ -20,6 +20,9 @@ export function pickVoice(list, lang) {
 /** 'ok', or 'none' when this device has no voice for the game's language. */
 export function voiceState() { if (!voices.length) load(); return pickVoice(voices, getLang()) ? 'ok' : 'none'; }
 
+/** Stop reading. */
+export function quiet() { try { synth?.cancel(); } catch { /* nothing to stop */ } }
+
 /** Read a line (instead of whatever is being read). Returns true if it is read. */
 export function speak(text) {
   if (!synth || !text) return false;

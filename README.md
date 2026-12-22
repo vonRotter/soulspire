@@ -308,6 +308,10 @@ The numbers below are for the normal game.
 All of it is made in code, written for this game; there are no sound files. **Everything you hear goes with something
 you can see**, so the game can be played without sound.
 
+- **Talking** (`src/core/talk.js`): Morrow, Quill, Tansy, Alma, and the tower's echoes each have a wordless voice made from
+  the line itself: vowels move the mouth, s and t are breath, a question rises. It is heard when nobody reads aloud.
+  **Read aloud** (`src/core/voice.js`) speaks only with a voice made for the game's language: on a device without a
+  Norwegian voice the browser would read Norwegian with an English one. The menu says when there is none.
 - **Music** (`src/core/music.js`): one tune runs through the game, Alma's. The hub and the tower play bits of it long
   before you meet her, her fight is a waltz in minor on it, and both endings bring it home in major.
   - *Places* (the hub, ruins, library, terraces, the tower, its crown): a few bars, then a quarter to half a minute of
@@ -416,6 +420,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   The values are assumptions, written down there with their reasons. Without arguments a short check; `table` prints the
   whole table (over an hour), `run` and `campaign` one line of it. `tests/camps.mjs` does the same for groups of
   ordinary foes (a table only).
+- `tests/voice.mjs`: read-aloud with different voices on the device (never an English one for Norwegian), the menu's line,
+  and that characters talk in their own voices when nobody reads.
 - `tests/sound.mjs`: the sound, rendered offline and measured: levels, that notes belong to their scale, that tells sound
   different, that sounds come from the side the picture shows, that nothing piles up in ten minutes, what plays
   where, the Sound page, the shaking and the cost. `node tests/sound.mjs wav <dir>` writes everything as WAV files to listen to.

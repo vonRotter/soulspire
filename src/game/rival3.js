@@ -299,7 +299,7 @@ export const ThirdMixin = {
     const T = this.third, P = this.player;
     T.phase = 2; T.rival = RIVAL3.p2;
     this.hud.toast(`${t('third.name')}: ${t('third.half')}`, 3.5);
-    this.say(t('third.half'));
+    this.say(t('third.half'), 'third.name');
     for (const a of [0.9, -0.9, 2.3, -2.3]) this.amberPool(SUMMIT.x + Math.cos(a) * 7.5, SUMMIT.z + Math.sin(a) * 7.5, 2.3, 60);
     this.fx.ring(T.x, heightAt(T.x, T.z), T.z, 5, AMBER_C, 0.5);
     sfx('buzz', T);

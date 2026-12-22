@@ -47,6 +47,8 @@ if (process.argv[2] === 'wav') {
   wav('steps', await render(14, ['grass', 'stone', 'wood', 'water', 'amber', 'heavy'].flatMap((g, i) => [0, 0.4, 0.8, 1.2].map((d) => ({ t: 0.1 + i * 2.2 + d, f: `A.step('${g}')` }))), K));
   const kinds = await page.evaluate(() => A.VOICE_KINDS);
   wav('voices', await render(kinds.length * 1.6 + 1, kinds.flatMap((k, i) => [{ t: 0.1 + i * 1.6, f: `A.voice('${k}', null, 'call')` }, { t: 0.9 + i * 1.6, f: `A.voice('${k}', null, 'down')` }]), K));
+  const lines = await page.evaluate(async () => { const { t, setLang } = await import('/src/core/i18n.js'); const o = []; for (const l of ['no', 'en']) { setLang(l); for (const [w, k, far] of [['morrow', 'boss.intro1'], ['quill', 'quill.intro1'], ['third', 'third.intro1'], ['alma', 'keeper.1'], ['morrow', 'echo.m1', true]]) o.push([w, t(k), !!far]); } return o; });
+  wav('talk', await render(lines.length * 5.6 + 1, lines.map(([w, x, far], i) => ({ t: 0.1 + i * 5.6, f: `A.talk('${w}', ${JSON.stringify(x)}, ${far})` })), K));
   wav('found-by-ear', await render(26, [{ t: 0, f: 'A.listener(0, 0, 0)' }, ...['fire', 'well', 'altar', 'souls'].flatMap((k, i) => Array.from({ length: 24 }, (_, j) => ({ t: i * 6.4 + j * 0.25, f: `A.beacons([{ id: '${k}', kind: '${k}', x: ${-14 + j * 1.2}, z: -8 }])` }))), { t: 25.7, f: 'A.beacons([])' }], K));
   await close(page); process.exit(0);
 }
@@ -78,6 +80,28 @@ const bad = Object.entries(fx).filter(([, [p, l]]) => p < 0.03 || p > 0.8 || l !
 check(!bad.length, `${Object.keys(fx).length} effects, steps and voices: each is heard, none is near clipping, each ends${bad.length ? `: ${JSON.stringify(bad)}` : ''}`);
 const pitch = await page.evaluate(async () => { const at = async (n) => { const c = new OfflineAudioContext(1, 12000, 24000), X = A.useContext(c); A.sfx(n); const b = (await c.startRendering()).getChannelData(0); X.restore(); let hi = 0, all = 0, y = 0; for (const v of b) { y += (v - y) * 0.12; hi += (v - y) ** 2; all += v * v; } return +(hi / all).toFixed(2); }; return { gold: await at('gold'), glint: await at('glint'), red: await at('red'), redcue: await at('redcue') }; });
 check(Math.min(pitch.gold, pitch.glint) > 0.6 && Math.max(pitch.red, pitch.redcue) < 0.45, `gold tells are bright, red ones dark (share of the sound above some 500 Hz: ${JSON.stringify(pitch)})`);
+
+// ---- people talking: wordless, each in their own voice, in the rhythm of the line (core/talk.js) ----
+const said = await page.evaluate(async () => {
+  const T = await import('/src/core/talk.js'), { t, setLang } = await import('/src/core/i18n.js'), o = { who: {}, len: {} };
+  const line = { morrow: 'boss.intro1', quill: 'quill.intro2', third: 'third.intro1', alma: 'keeper.1' };
+  for (const l of ['en', 'no']) { setLang(l); for (const w in line) { const r = await render(7, [{ t: 0.1, f: `A.talk('${w}', ${JSON.stringify(t(line[w]))})` }]); o.who[`${w} ${l}`] = { peak: r.peak, db: r.db, tail: r.tail }; } }
+  setLang('en');
+  for (const [k, x] of Object.entries({ short: 'No.', long: 'I have waited here for a very long time, and nobody came.', novel: 'A very long line indeed. '.repeat(20) })) { const p = T.shape(x, 6); o.len[k] = +(p.at(-1).at + p.at(-1).d).toFixed(2); }
+  o.max = T.LONGEST; o.same = JSON.stringify(T.shape('Who are you?')) === JSON.stringify(T.shape('Who are you?')); o.rise = T.shape('Who are you?').filter((e) => e.rise).length; o.norsk = T.shape('Så blå øy, ærlig.').filter((e) => e.kind === 'vowel').map((e) => e.v).join('');
+  const cut = await render(4, [{ t: 0.1, f: `A.talk('alma', 'I have waited here for a very long time, and nobody came at all.')` }, { t: 0.8, f: 'A.hush()' }]); o.cut = cut.quiet;
+  // how high each voice lies: the strongest repeat (autocorrelation) while they say the same line
+  const pitch = async (w) => { const c = new OfflineAudioContext(1, 24000 * 2, 24000), X = A.useContext(c); A.talk(w, 'Ma ma ma ma ma ma ma'); const b = (await c.startRendering()).getChannelData(0); X.restore(); const f = []; for (let s = 4800; s < 26400; s += 1200) { let best = 0, at = 0, e0 = 0; for (let i = 0; i < 900; i++) e0 += b[s + i] ** 2; if (e0 < 0.05) continue; for (let L = 60; L < 260; L++) { let q = 0; for (let i = 0; i < 900; i++) q += b[s + i] * b[s + i + L]; if (q > best * 1.03) { best = q; at = L; } } if (at) f.push(24000 / at); } f.sort((a, b) => a - b); return Math.round(f[f.length >> 1] || 0); };
+  o.pitch = {}; for (const w in line) o.pitch[w] = await pitch(w);
+  return o;
+});
+const vs = Object.values(said.who), pz = Object.values(said.pitch).sort((a, b) => a - b);
+check(vs.every((v) => v.peak > 0.08 && v.peak < 0.8 && v.tail < 0.002), `everyone who talks is heard, none too loud, and all fall silent after (peaks ${vs.map((v) => v.peak).join(', ')})`);
+check(Math.max(...vs.map((v) => v.db)) - Math.min(...vs.map((v) => v.db)) < 6, `about as loud as each other (${vs.map((v) => v.db).join(', ')} dB)`);
+check(pz[0] > 80 && pz.slice(1).every((p, i) => p > pz[i] * 1.12), `each has a voice of their own: ${Object.entries(said.pitch).map(([w, p]) => `${w} ${p} Hz`).join(', ')}`);
+check(said.len.short < 0.7 && said.len.long > 2 && said.len.novel < said.max + 1, `a short line is short, a long one long, and none goes on for ever (${said.len.short}, ${said.len.long}, ${said.len.novel} s)`);
+check(said.same && said.rise === 1 && said.norsk === 'ååøæi', `questions rise, and Norwegian vowels have shapes of their own (${said.norsk})`);
+check(said.cut > 0.75, `a new line or a skipped one stops the voice at once (silent ${Math.round(said.cut * 100)}% of 4 s)`);
 
 // ---- where it comes from: the same side as on the screen, fainter farther off ----
 const pan = await page.evaluate(() => {
