@@ -5,6 +5,7 @@ import { sfx, drone, setMuted } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
+import { inTower, stairWay } from './towermap.js';
 import { World, heightAt, SHRINES, shrineSeat } from './world.js';
 import { LibraryMixin } from './library.js';
 import { CAMPS, SPIRE } from './layout.js';
@@ -323,6 +324,7 @@ export class Game {
       for (let i = -11; i <= 11; i++) for (const d of [D * 0.75, D, D * 1.25]) {
         const yaw = back + i * 0.12, c = { x: p.x + Math.sin(yaw) * d, z: p.z + Math.cos(yaw) * d };
         if (W.camBlocked(c.x, c.z) || Math.hypot(s.x - c.x, s.z - c.z) < 3.6) continue; // (and not on top of the fire)
+        if (this.tellers?.some((q) => Math.hypot(q.model.group.position.x - c.x, q.model.group.position.z - c.z) < 3)) continue; // (nor in one of the tower's echoes)
         c.y = Math.max(heightAt(p.x, p.z) + 1.5, heightAt(c.x, c.z) + 0.8);
         // look at the middle of the three
         const w = dirTo(c, p.x, p.z), rel = [0, off(dirTo(c, s.x, s.z), w), off(dirTo(c, s.ahead[0], s.ahead[1]), w)];
@@ -340,7 +342,9 @@ export class Game {
       if (fire) to.push([s.x, fy + 0.5, s.z], [s.x, fy + 1.1, s.z]);
       return to.every((q) => W.seen(c.x, c.y, c.z, ...q)) && W.seen(c.x, c.y, c.z, ...A, 14);
     };
-    const best = list.find((o) => o.bad < 0.66 && clear(o, true)) || list.find((o) => clear(o, false)) || null;
+    // (and no rock close by over more than a little of the picture)
+    const open = ({ c, look }) => { let n = 0; for (let u = -0.75; u <= 0.76; u += 0.25) if (!W.seen(c.x, c.y, c.z, c.x + Math.sin(look + u) * 7, c.y, c.z + Math.cos(look + u) * 7)) n++; return n < 2; };
+    const best = list.find((o) => o.bad < 0.66 && clear(o, true) && open(o)) || list.find((o) => clear(o, false) && open(o)) || list.find((o) => o.bad < 0.66 && clear(o, true)) || list.find((o) => clear(o, false)) || null;
     const seat = best ? best.p : shrineSeat(s, 2.4);
     P.x = seat.x; P.z = seat.z;
     this.camYaw = dirTo(P, s.ahead[0], s.ahead[1]) + Math.PI; // (forward is the way ahead, also while the first look holds)
@@ -586,6 +590,13 @@ export class Game {
       // look past the player at the locked foe
       const want = Math.atan2(-(P.lock.x - P.x), -(P.lock.z - P.z));
       this.camYaw = turnTo(this.camYaw, want, dt * 5);
+    }
+    // on the tower's winding stair the view turns with the way you walk, unless you turn it yourself
+    this.lookT = Math.abs(this.input.look?.x || 0) > 0.0005 ? 1.2 : Math.max(0, (this.lookT || 0) - dt);
+    const way = !P.lock && !this.lookT && inTower(P.x) ? stairWay(P.x, P.z) : null, along = way ? P.vx * way.x + P.vz * way.z : 0;
+    if (Math.abs(along) > 1) {
+      const s = Math.sign(along), wx = way.x * s, wz = way.z * s, ahead = -Math.sin(this.camYaw) * wx - Math.cos(this.camYaw) * wz;
+      if (ahead > -0.6) this.camYaw = turnTo(this.camYaw, Math.atan2(-wx, -wz), dt * (1.5 + 2 * Math.max(0, ahead))); // (not while you walk towards the view)
     }
     if (this.viewCam) { this.towerCamera(dt); return; }
     if (this.state === 'title' || this.state === 'god') {

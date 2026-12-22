@@ -147,7 +147,7 @@ export function buildTower(W) {
     veil(end, VEIL.out, f.top, -1);
 
     // ---- the stair round the outside: steps, a parapet with posts, corbels under it ----
-    const n = 92, step = STAIR.sweep / n, sx = STAIR.r;
+    const n = STAIR.steps, step = STAIR.sweep / n, sx = STAIR.r;
     for (let i = -4; i < n + 4; i++) {
       const a = f.out + (i + 0.5) * step, yy = stairY(f, (i + 0.5) * step);
       const s = mesh(AG.box(STAIR.w * 2 + 0.7, 0.7, sx * step + 0.24), i % 2 ? st(0x7a7488) : st(0x6e687c), 0, -0.35 + 0.02, 0, false);
@@ -163,7 +163,7 @@ export function buildTower(W) {
         g2.add(mesh(AG.box(0.5, 1.9, 0.5), trim, 0, 0.75, 0), mesh(AG.box(0.66, 0.2, 0.66), dark, 0, 1.75, 0));
         if (i % 24 === 0) g2.add(mesh(AG.ico(0.2, 1), toon(L.light, { emissive: L.light, glow: 1.8 }), 0, 2.05, 0, false));
         g2.add(mesh(AG.box(0.6, 2.2, 1.6), dark, 0, -1.6, -0.9, false)); // (a corbel)
-        putAt(f, g2, a, sx + STAIR.w + 0.32, yy);
+        putAt(f, g2, a, STAIR.post, yy);
       }
     }
     // a parapet across each end of the stair (it goes no further)

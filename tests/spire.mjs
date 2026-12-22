@@ -145,6 +145,32 @@ const pushed = await page.evaluate(() => {
 });
 check(pushed.bad.length === 0, `running and rolling at the edges from the middle of every floor and stair, ${pushed.runs} ways: never outside, never below the floor${pushed.bad.length ? ': NOT ' + pushed.bad.join('; ') : ''}`);
 
+// ---------- the view on the winding stairs: it follows the way you walk, and no lamp, window or wall fills it ----------
+const stairs = await page.evaluate(() => {
+  const M = T.M, out = [], st = M.STAIR.sweep / M.STAIR.steps, P = game.player;
+  for (const f of M.FLOORS.filter((q) => !q.crown)) for (const mode of ['up', 'down', 'turned', 'forward']) {
+    T.start({ spire: { stage: 2, met: { door: true, quill: true } } }); game.toFloor(f.id);
+    const lamps = []; for (let i = 0; i < M.STAIR.steps; i += 24) { const p = M.at(f, f.out + (i + 0.5) * st, M.STAIR.post); lamps.push([p.x, M.stairY(f, (i + 0.5) * st) + 2.05, p.z]); }
+    const lo = 0.06, hi = M.STAIR.sweep * 0.95, from = mode === 'down' ? hi : lo, p = M.at(f, f.out + from, M.STAIR.r);
+    Object.assign(P, { x: p.x, z: p.z, vx: 0, vz: 0 });
+    const w = M.stairWay(P.x, P.z), s = mode === 'down' ? -1 : 1; game.camYaw = Math.atan2(-w.x * s, -w.z * s); game.camSnap = true; game.lookT = 0;
+    const q = { id: f.id, mode, lamp: 99, r: 99, hidden: 0, n: 0, off: 0 };
+    const look = () => { const c = game.camera.position, v = M.stairWay(P.x, P.z); q.n++;
+      for (const l of lamps) q.lamp = Math.min(q.lamp, Math.hypot(c.x - l[0], c.y - l[1], c.z - l[2]));
+      q.r = Math.min(q.r, Math.hypot(c.x - f.cx, c.z - f.cz));
+      if (!game.world.seen(c.x, c.y, c.z, P.x, P.y + 1.3, P.z)) q.hidden++;
+      if (v && q.n > 3) q.off = Math.max(q.off, 1 - s * (-Math.sin(game.camYaw) * v.x - Math.cos(game.camYaw) * v.z)); };
+    if (mode === 'forward') { for (let i = 0; i < 480 && M.towerAt(P.x, P.z).part === 'stair'; i++) { T.hold(1, [], { x: 0, y: 1 }); if (i % 4 === 0) look(); } }
+    else for (let a = from; mode === 'down' ? a > lo : a < hi; a += 0.1 * s) { if (mode === 'turned') game.lookT = 9; const g = M.at(f, f.out + a, M.STAIR.r); T.walk(g.x, g.z, 60); look(); }
+    q.up = +(P.y - f.y).toFixed(1); out.push(q);
+  }
+  return out;
+});
+const of = (m) => stairs.filter((q) => q.mode === m), worst = (l, k, fn = Math.min) => fn(...l.map((q) => q[k])).toFixed(2);
+check(stairs.every((q) => q.lamp > 1.1 && q.hidden <= 1), `on every stair the view keeps off the lamps (${worst(stairs, 'lamp')} m at the nearest) and sees the wizard, also turned away by hand`);
+check([...of('up'), ...of('down'), ...of('forward')].every((q) => q.r > 12.5 && q.off < 0.3), `walking up or down, it turns with the stair and stays off the tower's wall (${worst([...of('up'), ...of('down'), ...of('forward')], 'r')} m from the middle, the wall at ${11.9})`);
+check(of('forward').every((q) => q.up > 11), `the stick held straight forward takes you all the way up (${of('forward').map((q) => q.up).join(', ')} m of 12)`);
+
 // ---------- the echo hall ----------
 const echo = await page.evaluate(() => {
   const M = T.M, out = {}, E = game.echo; T.start({ army: ['pup', 'coal'], spire: { met: { door: true } } }); game.toFloor('moss'); const P = game.player;

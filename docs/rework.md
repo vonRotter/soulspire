@@ -301,6 +301,8 @@ Before, the open door played three lines and the game ended. Now it leads in. Wh
   again after 6 s (Gentle 6.4), less than a perfect sprint round all three takes, so one wizard alone cannot do it
   (at first it was 9 and 13 s, and a sprinting wizard could); with a creature on watch it is about 9 (13). The souls that come free in the fight rebuild an army from nothing.
 - **The ending** is a choice between two lights, kept in the save (`spire.choice`), and it can be made again.
+- **The view on the tower's stairs** turns with the way you walk (until you turn it yourself, and not while you walk
+  towards it), and keeps off the wall's lit windows and the parapet's lamps, which could fill the whole picture.
 - **The first look**: straight behind a wizard who stands at a shrine is the fire's nook, so the camera was pulled in
   to its shortest and raised, looking down at the ground. A shrine now opens on a view of its own, low and to the
   side, until you move or turn (`openView` in `game.js`).

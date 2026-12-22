@@ -8,7 +8,8 @@
 // Angles as everywhere in the game: x = sin(a), z = cos(a) (0: south, 90 deg: east, 180: north, 270: west).
 
 const D = Math.PI / 180;
-export const HALL = 10.5, WALL = 11.9, STAIR = { r: 13.9, w: 1.7, sweep: 230 * D }, DOORW = 1.5;
+export const HALL = 10.5, WALL = 11.9, STAIR = { r: 13.9, w: 1.7, sweep: 230 * D, steps: 92, post: 15.92 }, DOORW = 1.5;
+const POSTS = (STAIR.sweep / STAIR.steps) * 12; // (a post on the stair's parapet every twelve steps: tower.js)
 export const CROWN_R = 13.5;
 /** The veils (curtains of light) in the doorways: how far from the middle. */
 export const VEIL = { in: 11.2, out: 11.3, crown: 15.0 };
@@ -66,7 +67,15 @@ export function towerCamBlocked(x, z, inside) {
   // (at the top the view may stand out over the edge, but not in or behind one of the six ribs)
   if (f.crown) { const s = Math.PI / 3, a = ((Math.atan2(dx, dz) - 0.52) % s + s) % s; return r > CROWN_R - 0.1 && Math.min(a, s - a) < 0.12; }
   if (inside) return r > 10.6 && passage(dx, dz, f.in, 9, 11.5, DOORW - 0.2) > 0 && passage(dx, dz, f.out, 9, 16, DOORW - 0.2) > 0;
-  return r < 12.1 && passage(dx, dz, f.out + STAIR.sweep, 11.6, STAIR.r, DOORW - 0.2) > 0 && passage(dx, dz, f.out, 9, STAIR.r, DOORW - 0.2) > 0;
+  // (a little off the tower's wall, or one of its lit windows fills the picture; and not in a post or its lamp)
+  const post = Math.round(stairAngle(f, dx, dz) / POSTS - 0.5 / 12) * POSTS + POSTS * (0.5 / 12) + f.out;
+  if (Math.hypot(dx - Math.sin(post) * STAIR.post, dz - Math.cos(post) * STAIR.post) < 1.1) return true;
+  return r < 12.8 && passage(dx, dz, f.out + STAIR.sweep, 11.6, STAIR.r, DOORW - 0.2) > 0 && passage(dx, dz, f.out, 9, STAIR.r, DOORW - 0.2) > 0;
+}
+/** The way along the stair at (x, z), up it, as a direction; null when not on the stair. */
+export function stairWay(x, z) {
+  const q = towerAt(x, z); if (q.part !== 'stair') return null;
+  const a = Math.atan2(x - q.f.cx, z - q.f.cz); return { x: Math.cos(a), z: -Math.sin(a) };
 }
 
 /** Walked through a veil: where to (the same place on the floor above or below), or null. */
