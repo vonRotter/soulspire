@@ -47,6 +47,7 @@ export const GearMixin = {
       P.mana = Math.min(P.mana, v.maxMana);
       P.model.setStaff?.(STAFFS[this.save.staff].look);
     }
+    if (v.level >= 10) this.islandTell('lvl10');
     return this.stats;
   },
 

@@ -18,6 +18,7 @@ import { FoesMixin } from './foes.js';
 import { BossMixin } from './bosses.js';
 import { GearMixin } from './gear.js';
 import { ThirdMixin } from './rival3.js';
+import { IslandMixin } from './island.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -90,6 +91,7 @@ export class Game {
     this.color = PLAYER_COLORS[prof?.colorIndex ?? 4]?.hex ?? 0x9b5de5;
     this.player = this.makePlayer();
     this.recomputeStats(); // (levelling and gear: stats.js, gear.js)
+    this.islandCatchUp(); // (what an older save shows was already done)
     this.scene.add(this.player.model.group);
     this.foes = []; this.friends = []; this.shots = []; this.souls = []; this.pileObj = null;
     this.camYaw = 0; this.camPitch = 0.32; this.camDist = 6.4;
@@ -291,10 +293,58 @@ export class Game {
     const s = SHRINES.find((q) => q.id === this.save.respawn) || SHRINES[0];
     const P = this.player;
     // on the shrine's open side, facing the way on, so the way ahead is clear
-    const seat = shrineSeat(s, 2.4);
-    P.x = seat.x; P.z = seat.z; P.face = Math.atan2(s.ahead[0] - P.x, s.ahead[1] - P.z); P.vx = P.vz = 0;
-    this.camYaw = P.face + Math.PI;
+    this.openView(s);
+    P.y = heightAt(P.x, P.z); P.face = Math.atan2(s.ahead[0] - P.x, s.ahead[1] - P.z); P.vx = P.vz = 0;
     this.standUp(true);
+  }
+
+  /**
+   * Where you stand at a shrine, and the first look from there (a new game, back after fading, a loaded game): low
+   * beside the fire, with the wizard, the fire and what lies ahead (at the landing: the spire) in the frame. It holds
+   * until you move or turn the view, then eases into the view behind you. Of a few places to stand and the places
+   * round them for the camera, the pair is taken that has a free line to all three and keeps them nearest the middle
+   * of the picture (the straight view behind you would stand in the nook's back wall, over the fire).
+   */
+  openView(s) {
+    const P = this.player, W = this.world, D = this.camDist, fy = heightAt(s.x, s.z), list = [];
+    const dirTo = (c, x, z) => Math.atan2(x - c.x, z - c.z), off = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+    const rot = Math.atan2(s.ox, s.oz), side = [-s.side * Math.cos(rot), s.side * Math.sin(rot)]; // (away from the nook's side wall)
+    for (const [ahead, aside] of [[2.4, 1.2], [2.4, 2.4], [1.2, 2.8], [2.4, 0]]) {
+      const q = shrineSeat(s, ahead), p = { x: q.x + side[0] * aside, z: q.z + side[1] * aside };
+      W.collide(p, 0.45);
+      const back = dirTo(p, s.ahead[0], s.ahead[1]) + Math.PI;
+      let on = 0; // (you should be able to walk straight on from here)
+      for (let j = 1; j <= 14 && !on; j++) if (W.camBlocked(p.x - Math.sin(back) * j * 0.5, p.z - Math.cos(back) * j * 0.5)) on = 0.5;
+      for (let i = -11; i <= 11; i++) for (const d of [D * 0.75, D, D * 1.25]) {
+        const yaw = back + i * 0.12, c = { x: p.x + Math.sin(yaw) * d, z: p.z + Math.cos(yaw) * d };
+        if (W.camBlocked(c.x, c.z) || Math.hypot(s.x - c.x, s.z - c.z) < 3.6) continue; // (and not on top of the fire)
+        c.y = Math.max(heightAt(p.x, p.z) + 1.5, heightAt(c.x, c.z) + 0.8);
+        // look at the middle of the three
+        const w = dirTo(c, p.x, p.z), rel = [0, off(dirTo(c, s.x, s.z), w), off(dirTo(c, s.ahead[0], s.ahead[1]), w)];
+        const lo = Math.min(...rel), hi = Math.max(...rel);
+        list.push({ p, c, look: w + (lo + hi) / 2, bad: (hi - lo) / 2 + Math.abs(d / D - 1) * 0.15 + on });
+      }
+    }
+    list.sort((a, b) => a.bad - b.bad);
+    // (the walls and rocks round the shrine as they are drawn)
+    const A = [s.ahead[0], heightAt(s.ahead[0], s.ahead[1]) + 3, s.ahead[1]];
+    const clear = ({ c, p, look }, fire) => {
+      for (const u of [-0.5, 0, 0.5]) if (!W.seen(c.x, c.y, c.z, c.x + Math.sin(look + u) * 6, c.y + 3, c.z + Math.cos(look + u) * 6)) return false; // (not under a roof)
+      const l = Math.hypot(p.x - c.x, p.z - c.z), px = ((p.z - c.z) / l) * 0.6, pz = (-(p.x - c.x) / l) * 0.6, y = heightAt(p.x, p.z);
+      const to = [[p.x + px, y + 1.2, p.z + pz], [p.x - px, y + 1.2, p.z - pz], [p.x + px, y + 0.3, p.z + pz], [p.x - px, y + 0.3, p.z - pz]];
+      if (fire) to.push([s.x, fy + 0.5, s.z], [s.x, fy + 1.1, s.z]);
+      return to.every((q) => W.seen(c.x, c.y, c.z, ...q)) && W.seen(c.x, c.y, c.z, ...A, 14);
+    };
+    const best = list.find((o) => o.bad < 0.66 && clear(o, true)) || list.find((o) => clear(o, false)) || null;
+    const seat = best ? best.p : shrineSeat(s, 2.4);
+    P.x = seat.x; P.z = seat.z;
+    this.camYaw = dirTo(P, s.ahead[0], s.ahead[1]) + Math.PI; // (forward is the way ahead, also while the first look holds)
+    this.opening = null;
+    if (best) {
+      const { c, look } = best, l = Math.hypot(P.x - c.x, P.z - c.z);
+      this.opening = { k: 1, go: false, fire: best.bad < 0.66, pos: new THREE.Vector3(c.x, c.y, c.z), look: new THREE.Vector3(c.x + Math.sin(look) * l, c.y + l * 0.16, c.z + Math.cos(look) * l) };
+    }
+    this.camSnap = true;
   }
 
   spawnFoes() {
@@ -541,6 +591,14 @@ export class Game {
       return;
     }
     const { f } = this.camBasis();
+    // the first look from a shrine: low and a little to the side, until you move or turn the view
+    const O = this.opening;
+    if (O) {
+      const L = this.input.look;
+      if (P.rest || P.lock || P.roll > 0 || P.atk || Math.hypot(P.vx, P.vz) > 0.4 || Math.abs(L?.x || 0) + Math.abs(L?.y || 0) > 0.002) O.go = true;
+      if (O.go) O.k -= dt / 1.4;
+      if (O.k <= 0) this.opening = null;
+    }
     // look a little ahead of and above the wizard (over the shoulder), so the way ahead shows
     const head = new THREE.Vector3(P.x + f.x * 1.6, P.y + 1.55, P.z + f.z * 1.6);
     const dist = this.camDist, up = Math.sin(this.camPitch) * dist, back = Math.cos(this.camPitch) * dist;
@@ -555,7 +613,9 @@ export class Game {
     // pulled in at the edge: rise instead, so the view stays wide and looks down over the wizard's shoulder
     if (reach < 1) { want.x = P.x + (want.x - P.x) * reach; want.z = P.z + (want.z - P.z) * reach; want.y += (1 - reach) * 2.6; }
     want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.8);
-    const k = Math.min(1, dt * 10);
+    if (this.opening) { const k = O.k * O.k * (3 - 2 * O.k); want.lerp(O.pos, k); head.lerp(O.look, k); }
+    const k = this.camSnap ? 1 : Math.min(1, dt * 10); // (no glide across the vale after coming back at a shrine)
+    this.camSnap = false;
     this.camPos.lerp(want, k);
     this.camLook.lerp(head, k);
     this.camera.position.copy(this.camPos);
@@ -611,4 +671,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin);

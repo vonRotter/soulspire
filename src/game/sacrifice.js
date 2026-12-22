@@ -283,6 +283,7 @@ export const SacrificeMixin = {
     this.save.seals ||= {};
     this.save.seals[id] = true;
     this.world.setSeal(id, true);
+    this.islandRival(id);
     for (const e of this.foes) if (e.alive && e.minion) this.foeDown(e);
     sfx('win');
     this.shake = Math.max(this.shake, 0.2);

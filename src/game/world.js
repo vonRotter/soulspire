@@ -219,7 +219,8 @@ export class World {
   /** In the library's frame (its old coordinates). */
   lput(obj, lx, lz, rot = 0, y = null) { const [x, z] = libXZ(lx, lz); return this.put(obj, x, z, rot, y); }
   lblock(lx, lz, r) { const [x, z] = libXZ(lx, lz); this.block(x, z, r); }
-  block(x, z, r) { this.obstacles.push({ x, z, r }); }
+  /** low: you walk round it, but the camera looks over it (a shrine's fire). */
+  block(x, z, r, low = false) { this.obstacles.push(low ? { x, z, r, low } : { x, z, r }); }
   /** Obstacles along a line (a wall or a fallen column) from (x0,z0) to (x1,z1). */
   blockLine(x0, z0, x1, z1, r) {
     const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (r * 1.4)));
@@ -232,8 +233,21 @@ export class World {
   camBlocked(x, z) {
     if (outside(x, z) > 0.6) return true;
     for (const o of this.camBlocks) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.45) return true;
-    for (const o of this.obstacles) if (o.r >= 0.5 && Math.hypot(o.x - x, o.z - z) < o.r + 0.3) return true;
+    for (const o of this.obstacles) if (o.r >= 0.5 && !o.low && Math.hypot(o.x - x, o.z - z) < o.r + 0.3) return true;
     return false;
+  }
+
+  /** Is the straight line from (x,y,z) to (tx,ty,tz) free of the scenery as drawn (its first `max` metres)? A ray
+   * against the baked tiles: for a rare question (the first look from a shrine), not for every frame. */
+  seen(x, y, z, tx, ty, tz, max = 1e9) {
+    const from = new THREE.Vector3(x, y, z), dir = new THREE.Vector3(tx - x, ty - y, tz - z), L = dir.length();
+    const ray = (this.ray ??= new THREE.Raycaster());
+    ray.set(from, dir.divideScalar(L)); ray.far = Math.min(L, max);
+    for (const t of this.tiles.values()) {
+      if (Math.max(t.x0 - x, x - t.x0 - TILE, t.z0 - z, z - t.z0 - TILE) > 24) continue;
+      if (ray.intersectObject(t.g, true).length) return false;
+    }
+    return true;
   }
 
   bakeTiles() {
@@ -1105,7 +1119,7 @@ export class World {
       g.position.set(s.x, heightAt(s.x, s.z) + 0.1, s.z);
       this.addLive(g, s.x, s.z, 3);
       const L = this.live[this.live.length - 1];
-      this.block(s.x, s.z, 0.95);
+      this.block(s.x, s.z, 0.95, true);
       this.fires.push(fire);
       return { ...s, g, fire, embers, pool, glowBed, lit: false, L };
     });
