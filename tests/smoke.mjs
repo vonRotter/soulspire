@@ -173,6 +173,7 @@ const nooks = await page.evaluate(async () => {
   game.save.beaten = true; game.begin();
   const solid = (x, z) => W.outside(x, z) > 0.1 || game.world.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r);
   const out = [];
+  game.save.spire.met.quill = true; // (the tower's fire is lit as Quill's echo speaks there, once: it has, if you come back to it)
   for (const s of game.world.shrines) {
     const open = Math.atan2(s.ox, s.oz), own = (x, z) => Math.hypot(x - s.x, z - s.z) < 1.0;
     // the nearest solid along a ray at angle a (from the fire's edge outwards), up to 6 m
@@ -208,7 +209,7 @@ const spells = await page.evaluate(async () => {
   for (const g of ['hearth', 'tide']) {
     game.save.god = g; game.begin();
     const P = game.player, e = game.foes[0];
-    P.x = e.x; P.z = e.z + 3; P.mana = 100; P.cd = [0, 0];
+    P.x = e.x; P.z = e.z + 3; P.face = Math.PI; P.mana = 100; P.cd = [0, 0];
     const hp = e.hp;
     game.cast(0); game.simulate(0.6);
     P.mana = 100; P.cd = [0, 0]; P.x = e.x; P.z = e.z + 2.5;

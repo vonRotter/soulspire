@@ -71,7 +71,7 @@ export const KeeperMixin = {
   /** The fight back to its start (or, once it is won, Alma where she is now: ending.js). */
   resetKeeper() {
     const B = this.keeper, T = this.world.tower, won = this.spireSave().won;
-    B.max = B.baseMax; B.hp = B.max; B.phase = 1; B.rival = RIVAL_K.p1; B.state = won ? 'free' : 'wait'; B.x = C.cx + Math.sin(C.in + Math.PI) * 3.4; B.z = C.cz + Math.cos(C.in + Math.PI) * 3.4; B.face = C.in; B.cool = 1.6; B.mode = null; B.away = false; B.lift = 0; B.falls = 0; B.told = {}; B.ringOn = false; B.sealed = false; B.heals = 0; B.pace = 0;
+    B.max = B.baseMax; B.hp = B.max; B.phase = 1; B.rival = RIVAL_K.p1; B.state = won ? 'free' : 'wait'; B.x = C.cx + Math.sin(C.in + Math.PI) * 3.4; B.z = C.cz + Math.cos(C.in + Math.PI) * 3.4; B.face = C.in; B.cool = 1.6; B.mode = null; B.away = false; B.lift = 0; B.falls = 0; B.told = {}; B.ringOn = false; B.sealed = false; B.stg = false; B.heals = 0; B.pace = 0;
     B.model.kneel = false; B.model.wingK = 0; B.model.soulsK = 1; B.model.seated = false;
     this.resetRival(B);
     this.keeperGlow.material.opacity = 0; this.gaze.visible = false; this.gazeT = 0;
@@ -229,7 +229,7 @@ export const KeeperMixin = {
 
   keeperRises() {
     const B = this.keeper, T = this.world.tower, again = B.phase === 2;
-    B.phase = 2; B.mode = 'lamp'; B.mv = null; B.away = true; B.ripost = 0; B.held = 0; B.pace = again ? 1.6 : 3;
+    B.phase = 2; B.mode = 'lamp'; B.mv = null; B.stg = false; B.away = true; B.ripost = 0; B.held = 0; B.pace = again ? 1.6 : 3;
     B.model.swing = null; B.model.guard = 0; B.model.kneel = false;
     this.clearShots(); this.fx.clear();
     if (this.player.lock === B) this.player.lock = null;

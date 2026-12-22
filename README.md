@@ -26,8 +26,8 @@ Live build: **https://vonrotter.github.io/soulspire/** (GitHub Actions deploys `
     throws foes back; it also melts Tansy's amber). Creatures: Cinderpup, Sparkmoth, Coalbear, Wickling.
   - **Mirrin, the Tide Bell**: Bubble Shot (slower, slows foes) and Tide Wave (a cone that pushes foes far back,
     washes away the rivals' bolts and Tansy's amber). Creatures: Nipper, Spoutfish, Shellguard, Dewsnail.
-- **The goal**: beat the three rivals, banish each at their altar (a seal breaks), and go into the open spire (a
-  short ending). The regions can be done in any order.
+- **The goal**: beat the three rivals, banish each at their altar (a seal breaks), and go into the open spire: climb
+  it, face who waits at the top, and decide what its light shall do. The regions can be done in any order.
 - **Souls** pay for everything you grow: levels at shrines and creatures in the field. Beaten foes leave them on the
   ground. If you fade, the souls you carry (and your army's worth) stay as a glowing pile where you fell: walk back
   to it to get them back. Fade again first, and that pile is gone.
@@ -132,6 +132,41 @@ Beaten, a rival kneels, yields, leaves souls on the ground and a gift (a piece o
   the hive wakes: four lasting pools, more globs, two swarms, a second burst on you. Leaves 14 souls and the Banner
   Ring.
 
+## Inside the Soulspire
+
+With the three seals broken you walk in at the door (a second of white light) and climb: three halls, each behind a
+seal you broke and each with an **echo** of the rival who held it, joined by a stair that winds round the outside of the
+tower with the vale below you. A hall solved stays solved.
+
+- **The echo hall** (Morrow): a duel with the staff alone. Creatures cannot touch an echo, and your blows hardly bite
+  (a third) until it is off balance: parry the gold, step off the red, wear its poise down.
+- **The amber hall** (Tansy): two scales must be down at once for 6.5 s: creatures on **hold** on one, you on the
+  other, fighting off lamplings from it, while amber drips from the ceiling (a red circle 1.35 s ahead; never on the
+  scales). With no creature and too few souls, the spring by the door gives enough for one.
+- **The gallery** (Quill): no fight. A fire (lit as you come in: a fade above it brings you back here), three windows
+  over the regions you crossed, and what happened to the keeper of the lamp.
+
+**Alma, the Lampkeeper**, waits at the top. She lit the lamp so that lost souls could find the way home; she grew lonely
+and kept them, and her three pupils sealed the door to guard her light. She is not evil: you show her she can let go.
+Her fight (`KEEPER`, `ACTS`, `LAMP`, `HELP` in `src/game/keeper.js`; 820 health, 6% more a creature) needs both the
+staff and the army. A creature's blow counts 35% (70% while she is off balance), and only the staff ends a part:
+
+1. **The keeper** (to 68%): two gold sweeps, a red burst all round, slow lights, and a red beam along the floor.
+2. **The lamp**: she rises out of reach, fed by three small lamps. Whoever stands in a lamp's ring 1.9 s puts it out
+   for 9 s, and it stays dark while they stay: creatures on **hold** at one, you at the others. Red light falls on
+   creatures that stand together (2.3 s ahead: **fall back**) and on you; lamplings run to light the lamps
+   (**attack**). All three dark: she falls, open to everyone for 7 s. Twice.
+3. **The ring of light** (from 36%): it closes round you and her, creatures outside, where they stop lamplings from
+   bringing her light. Off balance, she drops the ring for 5.5 s and everyone can reach her.
+
+Two souls slip free each time she loses her balance or a lamp goes out, so an army that fell can be called again.
+Gentle: lamps stay dark 13 s, she lies 9 s, and at most two lamplings at once.
+
+**The ending**: the lamp is yours, and you choose. *Let the souls go home*: the lamp goes out and a clear golden morning
+comes, with flowers along the ways. *Turn the lamp outwards*: a clear starry night, the spire's light turning over
+the vale, lanterns lit along every way. The fog lifts either way, Alma sits by the spire's stair, and you walk on with
+your creatures. The choice is kept, and at the great lamp you may choose again.
+
 ## The army
 
 Up to six creatures, called with souls and magic (`src/game/army.js`). How many you can lead comes from Spirit (2 at
@@ -166,7 +201,7 @@ Spirit 1, then 2, 3, 3, 4, 4, 5, 5, 6, 6) and the Banner Ring (one more, never p
 - **Altars**: a rival who yields goes to their altar and kneels there. Bring a creature (within 10 m of the altar)
   and hold the ritual 8 s while two waves of the rival's guards come; the creature is given up (it turns into light,
   no souls), the rival is banished, and one seal on the spire's door breaks. With all three broken the door swings
-  open; going in plays a short ending.
+  open and the climb begins (see Inside the Soulspire).
 
 ## Levelling and gear
 
@@ -276,8 +311,9 @@ nothing there.
 
 One save per Couch profile (`soulspire.v1`): the god, souls, shrines lit, rivals beaten, shortcuts and secrets,
 the souls pile, levels (`stats`, `level`), gear (`gear`, `staff`, `rings`, `soulCarry`), the army (`army`, `pick`,
-`order`), souls still on the ground (`loose`), wells (`wells`), altars and seals (`altars`, `seals`), and whether the
-spire was entered (`ended`). Old saves load with defaults for what they lack (level 1, the first staff, no army,
+`order`), souls still on the ground (`loose`), wells (`wells`), altars and seals (`altars`, `seals`), the tower (`spire`:
+halls solved, whom you met, whether the last fight is won, the light chosen), and whether the game was finished
+(`ended`). A save that had ended before the tower could be climbed keeps the old vale and may climb it. Old saves load with defaults for what they lack (level 1, the first staff, no army,
 the wells as they start; a rival already beaten waits at their altar).
 
 ## Develop
@@ -292,7 +328,8 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 
 ```sh
 npx vite --port 5174 --strictPort &
-npm test                         # smoke, combat, world, roll, models, army, levelling and gear, Tansy, then a play-through of both gods
+npm test                         # smoke, combat, world, roll, models, army, levelling and gear, Tansy, the spire, then a play-through of both gods
+node tests/play.mjs hearth       # one god alone (hearth or tide)
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from three sides, and in its action poses
 ```
@@ -309,24 +346,30 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   shortcuts (shut from the hub's side, opened from the far side, kept); secrets, camps, the sealed spire, old saves,
   and no flat edge you cannot step on.
 - `tests/rollshots.mjs`: no part of the wizard dips below the feet during a roll.
-- `tests/models.mjs`: each foe, creature and the four wizards in a small studio (`tests/studio.js`), each within a
+- `tests/models.mjs`: each foe, creature and the five wizards in a small studio (`tests/studio.js`), each within a
   budget of triangles and draw calls; a full army of six within 36000 triangles and 192 draws.
 - `tests/army.mjs`: the prices and the cap (Spirit, the Banner Ring and creature health), the summon button and the
   channel a hit or a roll breaks, each order through its button, souls on the ground (picked up by you and fetched by
   creatures; the Soul Ring counts them once), a fallen creature's price, the wells (the ritual, a hit, moving off,
   the guard, a rival's well, the magic they give back), every well, altar and guard reachable, Tansy's duel with an
   army (creatures come in, her health, her helpers, amber slowing them, her well), the altars of all three rivals,
-  the seals, the spire and the ending, Gentle, and saving and loading all of it (and an old save).
+  the seals, in and out at the spire's door, Gentle, and saving and loading all of it (and an old save).
 - `tests/gear.mjs`: the price table and caps, what each stat point does, each staff and ring, putting gear on and
   off, the gear in the world, the rivals' gifts, the shrine's menu by keyboard and by gamepad, each staff on the
   wizard, and the save over a reload (and an old save).
 - `tests/rival3.mjs`: Tansy's fight: the fog walls, each move's tell and timing, the amber, the swarm, the burst,
   poise, the shell, the half-health change, the yield (hooks, save, walls, the guards gone), fading and her reset,
   and Gentle mode.
+- `tests/spire.mjs`: the first look of a new game; the spire's door; the tower's floors (all their ground hangs
+  together, no drops, every edge drawn, running and rolling at the edges); each hall; the fire and fading; each of
+  Alma's moves (glow, time, what stops it) and each part of her fight; that neither an army alone nor standing back
+  wins; calling creatures again in the fight; Gentle; both endings, before and after loading; old saves; what the
+  island is told.
 - `tests/play.mjs`: an autopilot (`tests/bot.js`) plays the whole game for both gods through the real input: it
   claims the hub's well, then (Hearth: ruins, library, terraces; Tide the other way round) lights and rests at each
   region's shrine, takes a piece of gear, beats the rival, banishes them at their altar, opens the shortcut from its
-  far side and takes it home, and at the end goes into the open spire. It fights like a child with a pad (light
+  far side and takes it home, and at the end climbs the spire, wins the fight at the top,
+  chooses the light and walks out into the vale. It fights like a child with a pad (light
   chains, charged heavy blows for shields and guards, parries or blocks on gold blows, rolls from red ones,
   ripostes and backstabs, a flask when nothing is flying its way), levels up at each rest through the shrine's
   menu, wears the gear it likes best, calls an army (two fighters, a sturdy one, two ranged and a helper, as the cap
@@ -341,7 +384,9 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
 (the foes' moves, awareness, turns, poise, souls), `src/game/bosses.js` (Morrow's duel and the rivals' close
 fighting), `src/game/library.js` (the library and Quill), `src/game/rival3.js` and `src/game/rival3model.js`
 (Tansy), `src/game/army.js` (creatures, summoning, orders, souls on the ground), `src/game/sacrifice.js` (wells,
-altars, seals, the ending), `src/game/stats.js` and `src/game/gear.js` (levelling and gear; words in
+altars, seals), `src/game/towermap.js`, `src/game/tower.js` and `src/game/spire.js` (the tower: where, how it looks, the
+climb), `src/game/keeper.js` and `src/game/keepermodel.js` (Alma), `src/game/ending.js` (the choice and the changed vale;
+words in `src/game/strings-spire.js`), `src/game/island.js` (what Couch Party Island hears of), `src/game/stats.js` and `src/game/gear.js` (levelling and gear; words in
 `src/game/strings-gear.js`), `src/game/places.js` (shortcuts, secrets, the save's migration). The map's placements
 are in `src/game/layout.js`; the models in `src/game/models.js` and `src/core/bean.js`; words in
 `src/game/strings.js`.

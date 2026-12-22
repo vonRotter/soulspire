@@ -262,6 +262,7 @@ const HALLS = {
       putAt(f, g, l.a, 9.5, y); W.block(p.x, p.z, 0.4);
       const glow = lightPool(1.3, LAMP_COL[l.id], 0.55); glow.position.set(l.x, y + 0.04, l.z); W.addLive(glow, l.x, l.z, 2);
     }
+    for (const [d, r] of [[320, 9.1], [328, 8.75]]) { const g = new THREE.Group(); for (let i = 0; i < 5; i++) g.add(mesh(AG.box(1.0 - i * 0.12, 0.42, 0.9), i % 2 ? st(L.trim) : st(0x5a4030), (i % 2) * 0.1, 0.21 + i * 0.42, 0)); putAt(f, g, d * D, r, y); const p = at(f, d * D, r); W.block(p.x, p.z, 0.75); } // (crates stacked behind the fire's nook)
     { const t = lectern(), p = at(f, 35 * D, 6.0); W.put(t, p.x, p.z, -145 * D, y); W.block(p.x, p.z, 0.5); T.desk = p; }
     T.lanterns = [60, 130, 205, 265].map((d, i) => { const l = paperLantern(0xffd9a0), p = at(f, d * D, 6.6); l.position.set(p.x, y + 4.4 + (i % 2) * 0.7, p.z); W.addLive(l, p.x, p.z, 1); return { l: l, y: l.position.y, ph: i * 1.7 }; });
   },

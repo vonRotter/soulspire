@@ -368,7 +368,7 @@ check(altar.hitStops && altar.hitLoses > 1.4 && altar.hitLoses < 1.6, `a hit sto
 check(altar.done.altar === 'banished' && altar.done.seal && altar.done.army === 1 && altar.done.souls === 0 && altar.done.given >= 1 && altar.done.hidden && altar.done.minions === 0, `after 8 s: a creature is given up (no souls left), Morrow banished, a seal broken, the guards gone (${JSON.stringify(altar.done)})`);
 check(altar.quill.altar === 'banished' && altar.quill.seal && altar.quill.state === 'banished' && altar.sealsOpen === 2 && altar.spireShut, `Quill the same (two seals of three: the spire stays shut)`);
 
-// ---------- the third seal (the third rival's fight code is still to come): the spire opens, the ending ----------
+// ---------- the third seal: the spire opens, and the door leads in (the climb and the ending: tests/spire.mjs) ----------
 const end = await page.evaluate(async () => {
   const L = await import('/src/game/layout.js'), S = await import('/src/game/sacrifice.js');
   const P = game.player, out = {};
@@ -379,17 +379,20 @@ const end = await page.evaluate(async () => {
   out.done = game.save.altars.third; out.open = game.spireOpen(); out.seals = game.sealsOpen();
   T.hold(200); out.leaves = game.world.spireLeaves?.map((l) => +l.rotation.y.toFixed(2));
   // at the door: in
-  T.fresh({ at: { x: L.SPIRE.door.x, z: L.SPIRE.door.z + 1.6 } }); P.face = Math.PI;
+  T.fresh({ souls: 20, at: { x: L.SPIRE.door.x, z: L.SPIRE.door.z + 1.6 } }); P.face = Math.PI;
   out.prompt = game.nearUse()?.label;
-  T.tap('use'); out.dialog = game.state; out.lines = 0;
-  for (let i = 0; i < 6 && game.state === 'dialog'; i++) { out.lines++; game.dialogNext(); }
-  out.state = game.state; out.ended = game.save.ended; out.menu = document.querySelector('.menu.win h1, .menu.win h2, .win h1, .win h2')?.textContent || document.querySelector('.win')?.textContent?.slice(0, 40);
-  game.resume?.();
+  T.tap('use'); out.pass = game.state; for (let i = 0; i < 60 && game.state === 'pass'; i++) T.hold(1);
+  out.state = game.state; out.at = [game.player.x, game.player.z, game.player.y]; out.floor = game.world.towerFloor?.id; out.ended = game.save.ended;
+  // and out again by the same door
+  game.summon('pup', true); game.armyHome();
+  P.x = 700; P.z = 11.5; T.hold(1); for (let i = 0; i < 60 && game.state === 'pass'; i++) T.hold(1);
+  out.back = [game.state, P.x, P.z]; out.floor2 = game.world.towerFloor?.id || null; out.friends = game.friends.length;
   return out;
 });
 check(end.third === 'yielded' && end.done === 'banished' && end.seals === 3 && end.open, `the third rival's hook (rivalYielded('third')) and altar work; all three seals: the spire opens`);
 check(end.leaves && end.leaves.every((r) => Math.abs(r) > 1), `the spire's door swings open (${end.leaves})`);
-check(!!end.prompt && end.dialog === 'dialog' && end.lines === 3 && end.state === 'win' && end.ended, `in at the door: a short ending (3 lines, then "${end.menu}")`);
+check(!!end.prompt && end.pass === 'pass' && end.state === 'play' && end.floor === 'moss' && end.at[0] > 600 && !end.ended, `in at the door ("${end.prompt}"): you stand in the lowest hall of the tower (${end.at.map((v) => v.toFixed(1))}), and nothing has ended yet`);
+check(end.back[0] === 'play' && Math.hypot(end.back[1], end.back[2]) < 40 && !end.floor2 && end.friends === 1, `and out by the same door: in the vale before the spire, the creature with you (${end.back})`);
 
 // ---------- save and load: the army, its order, the wells, the altars, the seals, the souls on the ground ----------
 const saved = await page.evaluate(() => {
