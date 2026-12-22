@@ -84,11 +84,11 @@ const close3 = await page.evaluate(async () => {
   out.p1 = Object.keys(RIVAL3.p1.moves).join();
   return out;
 });
-check(close3.crook.glow === 'ffc23a' && Math.abs(close3.crook.wind - 0.5) < 0.01, `the crook sweep glows gold and winds up for 0.5 s (${JSON.stringify(close3.crook)})`);
+check(close3.crook.glow === 'ffc23a' && Math.abs(close3.crook.wind - 0.55) < 0.01, `the crook sweep glows gold and winds up for 0.55 s (${JSON.stringify(close3.crook)})`);
 check(close3.crook.mode === 'stagger' && close3.crook.hp === 100, 'a guard raised just in time parries the crook: she reels (open to a riposte), no harm');
-check(close3.slam.glow === 'ff4a38' && Math.abs(close3.slam.wind - 0.85) < 0.01, `the lantern slam glows red and winds up for 0.85 s (${JSON.stringify(close3.slam)})`);
+check(close3.slam.glow === 'ff4a38' && Math.abs(close3.slam.wind - 1) < 0.01, `the lantern slam glows red and winds up for 1 s (${JSON.stringify(close3.slam)})`);
 check(close3.slam.mode !== 'stagger' && close3.slam.hp < 100, 'the slam cannot be parried: the guard does not throw her off, and it gets through');
-check(close3.p1 === 'crook,crook2,slam' && close3.p2.includes('crook3'), `two gold sweeps (a third at half health) and the red slam (${close3.p1} / ${close3.p2})`);
+check(close3.p1 === 'crook,crook2,slam,slam2' && close3.p2.includes('crook3'), `two gold sweeps (a third at half health), the red slam, and (met second or third) sweeps that end in it (${close3.p1} / ${close3.p2})`);
 
 // ---- the slam leaves amber at her feet; amber holds your feet (walking and rolling); Flame Ring melts it ----
 const amber = await page.evaluate(async () => {
@@ -199,9 +199,13 @@ function MOVES_SPEED() { return 4.5; } // (its speed, 4.2 m/s, is less than your
 const shell = await page.evaluate(() => {
   const P = game.player, out = {};
   let T = duel();
-  // poise: light blows wear it down (60) until she reels
+  // three light blows in a row outside an opening: she answers with the red slam, which light blows then hardly shake
+  for (let i = 0; i < 3; i++) game.hurt(T, 10, null, false, { poise: 12, staff: true });
+  out.counter = { red: T.mode === 'melee' && !T.mv.parry, before: T.poise }; game.hurt(T, 10, null, false, { poise: 12, staff: true }); out.counter.took = +(out.counter.before - T.poise).toFixed(1);
+  // poise: light blows with a pause between them (no more than two in a row) wear it down (60) until she reels
+  T = duel();
   const hits = [];
-  for (let i = 0; i < 8 && T.mode !== 'stagger'; i++) { game.hurt(T, 10, null, false, { poise: 12, staff: true }); hits.push(Math.round(T.poise)); }
+  for (let i = 0; i < 8 && T.mode !== 'stagger'; i++) { if (i % 2 === 0) T.struck = 0; game.hurt(T, 10, null, false, { poise: 12, staff: true }); hits.push(Math.round(T.poise)); }
   out.poise = { hits, mode: T.mode, ripost: T.ripost > 0 };
   // pressed hard, she hardens: quick blows bounce off, a charged heavy blow cracks it
   T = duel();
@@ -218,7 +222,8 @@ const shell = await page.evaluate(() => {
   out.after = { mode: T.mode, shell: T.shell, ripost: T.ripost > 0, hp: hp0 - T.hp };
   return out;
 });
-check(shell.poise.mode === 'stagger' && shell.poise.ripost && shell.poise.hits.length === 5, `her poise (60) breaks after five light blows: she reels, open to a riposte (${JSON.stringify(shell.poise)})`);
+check(shell.counter.red && shell.counter.took < 5, `three quick blows in a row outside an opening bring her red slam, and a fourth hardly shakes her in it (${JSON.stringify(shell.counter)})`);
+check(shell.poise.mode === 'stagger' && shell.poise.ripost && shell.poise.hits.length === 5, `her poise (60) breaks after five light blows, two at a time: she reels, open to a riposte (${JSON.stringify(shell.poise)})`);
 check(shell.hardening === 'harden' && Math.abs(shell.hardenT - 0.55) < 0.07 && shell.shell >= 5.9, `pressed hard, she hardens in amber (0.55 s, then 6 s of shell) (${JSON.stringify(shell)})`);
 check(shell.light === 'deflect' && shell.back === 'deflect' && shell.hpKept, 'in her shell, quick blows bounce off, from the front and from behind');
 check(shell.heavy === 'hit' && shell.after.mode === 'stagger' && shell.after.shell === 0 && shell.after.ripost, 'a heavy blow cracks the shell: she reels, open to a riposte');
@@ -279,7 +284,7 @@ const fadeR = await page.evaluate(async () => {
   return out;
 });
 check(fadeR.faded && fadeR.at < 4 && fadeR.hp === 100, `fading in the fight, you come back at the terraces' shrine (${fadeR.at} m from it)`);
-check(fadeR.T.state === 'wait' && fadeR.T.hp === 760 && fadeR.T.phase === 1 && fadeR.T.pools === 0 && fadeR.T.shell === 0 && !fadeR.sealed && fadeR.walls, `she starts over: waiting at full health, no amber, the walls open again (${JSON.stringify(fadeR)})`);
+check(fadeR.T.state === 'wait' && fadeR.T.hp === 700 && fadeR.T.phase === 1 && fadeR.T.pools === 0 && fadeR.T.shell === 0 && !fadeR.sealed && fadeR.walls, `she starts over: waiting at full health, no amber, the walls open again (${JSON.stringify(fadeR)})`);
 
 // ---- Gentle: wind-ups 1.5 times as long, hits softer ----
 const gentle = await page.evaluate(async () => {
@@ -287,7 +292,7 @@ const gentle = await page.evaluate(async () => {
   game.setGentle(true);
   const P = game.player, out = {};
   let T = duel();
-  game.rivalStart(T, 'crook'); out.crook = +T.mwind.toFixed(3) / 0.5;
+  game.rivalStart(T, 'crook'); out.crook = +(T.mwind / 0.55).toFixed(3);
   T = duel({ x: 207, z: 62, px: 198, pz: 62 });
   const rnd = Math.random; Math.random = () => 0.05; T.cool = 0; game.step(1 / 30); Math.random = rnd;
   out.lob = +(T.wind / MOVES3.lob.wind).toFixed(2);

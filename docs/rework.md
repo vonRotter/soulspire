@@ -309,3 +309,85 @@ Before, the open door played three lines and the game ended. Now it leads in. Wh
 - **The island** (`island.js`): first times go to `island.from.soulspire` in the Couch profile.
 - **Found on the way**: Tansy's staff light had come off her staff (fixed in `rival3model.js`); Alma's model stood
   drawn inside the crag in the vale until you reached the top (112 draw calls; now hidden, with a test).
+
+## The challenge: rival fights and Alma (branch ccr-75b43f72-qvrr8g)
+
+The owner's rule: accessible, not simple. The controls, what a sign means, what to do next and why you lost stay easy;
+timing, planning, reading an opponent and learning from a loss stay hard. Nothing in the usual game is made weaker to
+help beginners; the help is Gentle, and the player chooses it.
+
+**How it is measured.** The autopilot reads the game's own timers, so its win rate says nothing about people. Three
+players with human limits (`tests/profiles.js`) fight through the real input instead. They start to answer a tell only
+some time after it shows, press early or late, miss tells or take one for another, panic, and swing once too often.
+
+- *Masher*: walks up and presses the attack button, never looks at a tell.
+- *First-time*: starts to answer 0.50 s after a tell begins, misses 22% of new tells and misreads 35%, and learns each
+  move by meeting it, also from one try to the next.
+- *Learned*: the same model of a person after some thirty meetings with every move, waiting for the tell (0.28 to
+  0.42 s), still with misses and greed.
+
+**These numbers are assumptions, not facts about children or old people.** What they lean on: adults answer one light
+with one button in 0.231 s on average (Woods et al. 2015, doi 10.3389/fnhum.2015.00131, 1469 people aged 18 to 65);
+choosing among several answers is slower, and slows further with age (Der & Deary 2006, doi 10.1037/0882-7974.21.1.62).
+We found no norms for six to eight year olds to lean on. Each fight starts with what the autopilot's play-throughs had
+by then (level 4, 7, 9 and 11, two or three creatures). Only people playing it will show whether the model is right.
+
+**What it showed before.** The curve fell: the first rival was the hardest and each later one easier, because you grew
+and they did not. The masher won about half the fights against a second or third rival. Alma, the last fight, was the
+easiest of all: the learned player won 40 of 40 and the first-time player won on the first try every time. Quill met
+first was the other way round, unfair: two Inkwisps shot at you while she did.
+
+| Fight (met as) | Masher wins | | Learned: wins, time, hits taken | | First-time: won by try 1, 3, 5; middle try | |
+| --- | --- | --- | --- | --- | --- | --- |
+| | before | after | before | after | before | after |
+| Morrow, first | 0/20 | 0/20 | 35/40, 78 s, 7.5 | 29/40, 87 s, 8.5 | 4, 9, 15 of 16; 2 | 0, 9, 16 of 16; 3 |
+| Morrow, second | 6/20 | 1/20 | 37/40, 76 s, 7.3 | 31/40, 107 s, 9.4 | 5, 16, 16 of 16; 2 | 2, 5, 11 of 16; 4 |
+| Morrow, third | 9/20 | 0/20 | 38/40, 70 s, 7.2 | 24/40, 97 s, 9.9 | 13, 16, 16 of 16; 1 | 2, 7, 8 of 16; 6 |
+| Quill, first | 0/20 | 0/20 | 7/40, 58 s, 10.7 | 27/40, 90 s, 10.2 | 0, 3, 6 of 16; 11 | 1, 9, 14 of 16; 3 |
+| Quill, second | 11/20 | 0/20 | 34/40, 62 s, 7.9 | 26/40, 98 s, 10.9 | 9, 14, 16 of 16; 1 | 0, 7, 9 of 16; 5 |
+| Quill, third | 8/20 | 0/20 | 29/40, 54 s, 8.8 | 26/40, 98 s, 13.5 | 10, 15, 16 of 16; 1 | 0, 4, 10 of 16; 5 |
+| Tansy, first | 0/20 | 1/20 | 26/40, 123 s, 13.3 | 30/40, 114 s, 12.5 | 3, 9, 13 of 16; 3 | 4, 7, 13 of 16; 4 |
+| Tansy, second | 10/20 | 0/20 | 35/40, 96 s, 9.7 | 33/40, 137 s, 13.7 | 8, 15, 16 of 16; 2 | 0, 9, 14 of 16; 3 |
+| Tansy, third | 11/20 | 0/20 | 40/40, 76 s, 7.9 | 30/40, 117 s, 14.8 | 15, 16, 16 of 16; 1 | 0, 4, 11 of 16; 5 |
+| Alma | 0/20 | 0/20 | 40/40, 80 s, 2.8 | 21/40, 159 s, 11.8 | 16, 16, 16 of 16; 1 | 0, 0, 5 of 16; 6 |
+
+(20 fights each for the masher, 40 for the learned player, 16 first-time players who each try until they win, twelve times at most. The shares swing by some eight points either way from run to run; "middle try" is the median.)
+
+On Gentle the first-time player won every rival fight on the first try (10 of 10 against each rival met first) and Alma
+9 times of 10 on the first try and the tenth on the second or third.
+
+**What changed, and why:**
+
+- **A rival met later is a harder rival** (`RANK` in `bosses.js`): 12% more health, 20% more balance and 8% more damage
+  for each rival beaten before (about what you have gained by then), shorter rests, and moves the first one does not
+  have. Second: the hollow ring, blows held back a moment, a combo that ends in red. Third: Morrow charges back, Quill
+  waits with her second fan and may read two pages, Tansy comes in with the crook behind her honey. Any order works.
+- **The hollow ring** is the one new kind of sign: it bursts everywhere but in its pale middle. It asks for the
+  opposite of the other rings (stand still), so nobody can just roll at everything.
+- **Mashing has an answer** (`COUNTER`): three quick blows in a row outside an opening, and the rival's red move comes.
+  Quick blows also hardly shake a rival in the middle of its own blow. So: a few blows, then look.
+- **Red blows flare** 0.42 s before they land (gold already flashed 0.26 s before), and a held blow dims and breathes
+  until it does. Held blows punish rolling at the first sign, and can still be read.
+- **Per rival**: Morrow's combo hits a little softer (13 for 14) and his crush harder (27 for 24), so reading red counts
+  for more. Tansy has 700 health for 760 and winds up more slowly when met first (then 8% and 16% faster), because she
+  took a first-time player longer than Alma did. Quill's feathers do 9 for 11 and her wingbeat 20 for 18.
+- **Balance shows**: a thin line under a rival's health. It says when a heavy blow will pay.
+- **Helpers** go for your creatures, never strike at you while the rival does, and their shots do 60%. Quill has one
+  Inkwisp (two at half health when she is met later).
+- **Alma**: a parry costs her half her balance and no longer stops her at once; her sweeps may end in gold or red; she
+  gets up with a red burst; after two close moves she glides away and works from afar, never the same thing twice; a
+  sip from the flask in front of her is answered. While she stands in the lamp, lights come at whoever walks between
+  the lamps. Health went from 980 to 1090 only.
+- **No blow fells you from full health**: the hardest one takes 31 of the 130 you have by then.
+- **Why you lost** (`lessons.js`): the fade screen shows one short line about the blow that felled you, and only when
+  the cause is known (a red blow while your guard was up, a held blow you rolled too early for, greed, the hollow ring,
+  standing in amber). The same line comes once in a fight, then another cause or none.
+- **Ordinary foes** (`tests/camps.mjs`): the first lone Mossling teaches well (everyone wins, hit less than once). In a
+  camp the second foe now comes round to your side, and camps grow a little with each rival beaten. Pairs of small foes
+  are still quick work for everyone, masher too; the groups with a Stonewarden are where tactics are needed.
+
+**What the table says now.** Morrow and Quill rise with the order for both players. Tansy is about as hard first,
+second and third for the learned player (she takes longer and hits more often each time). Alma is the hardest for both,
+by a little for the first-time player (Morrow met last is close). A campaign's player starts each fight as if new to
+the game, so someone who has beaten two rivals will do better against the third than the last columns say.
+The masher still won 2 of 180 fights against rivals and none against Alma: it is luck, not a plan, but it is not zero.

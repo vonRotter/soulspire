@@ -23,6 +23,7 @@ import { ThirdMixin } from './rival3.js';
 import { IslandMixin } from './island.js';
 import { SpireMixin, freshSpire } from './spire.js';
 import { KeeperMixin } from './keeper.js';
+import { LessonsMixin } from './lessons.js';
 import { EndingMixin } from './ending.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
@@ -408,7 +409,7 @@ export class Game {
     if (this.hitStop > 0 && this.state === 'play') { this.hitStop -= dt; this.updateCamera(dt); return; }
     const I = this.input;
     // the fade screen has no buttons: it ends by itself (before the menu check, which would hold it)
-    if (this.state === 'fade') { this.fadeT -= dt; this.idleWorld(dt); if (this.fadeT <= 0) this.afterFade(); return; }
+    if (this.state === 'fade') { this.fadeT -= dt; this.fadeAge = (this.fadeAge || 0) + dt; if (this.fadeAge > 1.4 && I.pressed('confirm')) this.fadeT = 0; this.idleWorld(dt); if (this.fadeT <= 0) this.afterFade(); return; }
     if (this.hud.menuState) { this.hud.steer(I, sfx); this.idleWorld(dt); return; }
     if (this.state === 'dialog') {
       if (I.pressed('confirm') || I.pressed('use') || I.pressed('cast1')) { sfx('select'); this.dialogNext?.(); }
@@ -545,7 +546,7 @@ export class Game {
 
   fadeOut() {
     const P = this.player;
-    this.state = 'fade';
+    this.state = 'fade'; this.fadeAge = 0;
     this.fadeT = 2.6;
     this.save.faded++;
     if (!this.gentle) {
@@ -562,9 +563,12 @@ export class Game {
     P.channel = null;
     sfx('fade');
     this.input.setMouseLook(false);
-    this.hud.menu({ cls: 'fade', text: t(this.gentle ? 'fade.gentle' : 'fade.text'), items: [] });
-    this.hud.banner(t('banner.faded'), 'faded', 2.6);
-    this.say(`${t('fade.title')}. ${t(this.gentle ? 'fade.gentle' : 'fade.text')}`);
+    // what felled you and what answers it, once per cause per fight (time to read it; A goes on)
+    const why = this.fadeLesson();
+    if (why) this.fadeT = 6;
+    this.hud.menu({ cls: 'fade', text: `${why ? `<b class="why">${why}</b><br>` : ''}${t(this.gentle ? 'fade.gentle' : 'fade.text')}`, items: [] });
+    this.hud.banner(t('banner.faded'), 'faded', this.fadeT);
+    this.say(`${t('fade.title')}. ${why} ${t(this.gentle ? 'fade.gentle' : 'fade.text')}`);
     this.store();
   }
 
@@ -691,4 +695,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin);

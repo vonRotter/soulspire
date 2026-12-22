@@ -4,6 +4,7 @@ import { heightAt, inWater } from './world.js';
 import { WISP } from './library.js';
 import { makeMossling, makeSpitter, makeWarden, setGlow, makeLampling } from './models.js';
 import { turnTo } from './combat.js';
+import { RED_CUE } from './bosses.js';
 
 // The foes: each kind has two to four moves with their own tells (a pose and a glow), wind-ups, delays, combos and
 // openings (the recovery after a move, when it stands still). A gold glow is a blow you can parry (it flashes bright
@@ -17,6 +18,10 @@ const BLINK = 0.42; // an Inkwisp's shrink before the hop
 const ATTACKING = new Set(['wind', 'leap', 'blink']);
 /** How many foes may attack the wizard at the same time. */
 export const MAX_ATTACKERS = 2;
+/** The foes of the vale harden with each rival that has knelt to you (a share more, each time), as your staff and your
+ * health do: at first three quick blows throw a Mossling off balance; later it stands them, and you have to parry,
+ * charge a blow or send the army in. */
+export const TOUGH = { hp: 0.25, poise: 0.35, dmg: 0.12 };
 
 /**
  * A move: min / max (the distance it is used from), w (how often), wind (the wind-up, s), parry (gold) or not (red),
@@ -68,6 +73,8 @@ export const FOE = {
  * army of three to five. */
 export const FOE_SOULS = { small: 2, shield: 3 };
 
+const toughDmg = (e, dmg) => Math.round(dmg * (1 + TOUGH.dmg * (e.tough || 0)));
+
 export const FoesMixin = {
   makeFoe(kind, x, z, extra = {}) {
     const def = FOE[kind];
@@ -75,8 +82,8 @@ export const FoesMixin = {
     obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     obj.position.set(x, heightAt(x, z), z);
     this.scene.add(obj);
-    const face = extra.face ?? Math.PI * Math.random() * 2;
-    return { kind, def, obj, x, z, hx: x, hz: z, hp: def.hp, max: def.hp, poise: def.poise, poiseWait: 0, state: 'idle', t: Math.random() * 2, cool: 0.5, face, homeFace: face, lookT: 2 + Math.random() * 3,
+    const face = extra.face ?? Math.PI * Math.random() * 2, n = extra.camp ? this.rivalRank() : 0, hp = Math.round(def.hp * (1 + TOUGH.hp * n)), poise = Math.round(def.poise * (1 + TOUGH.poise * n));
+    return { kind, def, obj, x, z, hx: x, hz: z, hp, max: hp, tough: n, maxPoise: poise, poise, poiseWait: 0, state: 'idle', t: Math.random() * 2, cool: 0.5, face, homeFace: face, lookT: 2 + Math.random() * 3,
       notice: 0, slow: 0, flash: 0, alive: true, push: { x: 0, z: 0 }, ripost: 0, held: 0, side: Math.random() < 0.5 ? 1 : -1, ...extra, ...(extra.face === undefined ? {} : { face, homeFace: face }) };
   },
 
@@ -87,6 +94,11 @@ export const FoesMixin = {
    * creatures (the wizard by a metre's margin). */
   foeTarget(e) {
     const P = this.player;
+    // a rival's helpers are there for your creatures: while you have any, they keep them busy (and you have the rival)
+    if (e.helper && this.friends.length) {
+      const f = this.friends.reduce((a, b) => (Math.hypot(a.x - e.x, a.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z) ? a : b));
+      return { x: f.x, z: f.z, who: f, d: Math.hypot(f.x - e.x, f.z - e.z) };
+    }
     let best = { x: P.x, z: P.z, who: P, d: Math.hypot(P.x - e.x, P.z - e.z) };
     for (const f of this.friends) {
       const d = Math.hypot(f.x - e.x, f.z - e.z);
@@ -95,6 +107,9 @@ export const FoesMixin = {
     }
     return best;
   },
+
+  /** Is a rival in a duel in the middle of a move? */
+  rivalActs() { return [this.boss, this.quill, this.third].some((B) => B?.state === 'duel' && !['duel', 'after', 'stagger', 'guard', 'harden'].includes(B.mode)); },
 
   updateFoes(dt) {
     const P = this.player;
@@ -107,10 +122,11 @@ export const FoesMixin = {
       e.t -= dt; e.cool -= dt; e.slow = Math.max(0, e.slow - dt); e.ripost = Math.max(0, e.ripost - dt);
       // poise comes back after a while without hits
       e.poiseWait -= dt;
-      if (e.poiseWait <= 0) e.poise = Math.min(D.poise, e.poise + D.poise * 0.6 * dt);
+      if (e.poiseWait <= 0) e.poise = Math.min(Math.max(D.poise, e.maxPoise || 0), e.poise + D.poise * 0.6 * dt);
       const tg = this.foeTarget(e);
       const distP = Math.hypot(P.x - e.x, P.z - e.z), fromHome = Math.hypot(e.x - e.hx, e.z - e.hz);
-      const free = tg.who !== P || busy < MAX_ATTACKERS; // (may it start an attack on its target?)
+      // (may it start an attack on its target? A rival's helper lets the rival go first: never both at you at once)
+      const free = tg.who !== P || (busy < MAX_ATTACKERS && !(e.helper && this.rivalActs()));
       if (e.held > 0) {
         // held for a riposte or a backstab: still, until the blow lands
         e.held -= dt;
@@ -134,7 +150,7 @@ export const FoesMixin = {
         }
       } else if (e.state === 'home') {
         const dx = e.hx - e.x, dz = e.hz - e.z, d = Math.hypot(dx, dz);
-        if (d < 0.5) { e.state = 'idle'; e.hp = e.max; e.poise = D.poise; e.notice = 0; e.lookTo = e.homeFace; } else { e.x += (dx / d) * D.speed * dt; e.z += (dz / d) * D.speed * dt; e.face = Math.atan2(dx, dz); }
+        if (d < 0.5) { e.state = 'idle'; e.hp = e.max; e.poise = e.maxPoise; e.notice = 0; e.lookTo = e.homeFace; } else { e.x += (dx / d) * D.speed * dt; e.z += (dz / d) * D.speed * dt; e.face = Math.atan2(dx, dz); }
         if (distP < D.aggro * 0.6) this.foeSense(e, dt * 2, distP);
       } else if (e.state === 'chase') {
         if (fromHome > D.leash && distP > 8) { e.state = 'home'; e.notice = 0; }
@@ -218,7 +234,14 @@ export const FoesMixin = {
       const want = free ? 1.4 : D.keep;
       const fwd = d > want + 0.3 ? 1 : d < want - 0.8 ? -0.5 : 0;
       if ((e.sideT = (e.sideT || 0) - dt) <= 0) { e.side = -e.side; e.sideT = 2 + Math.random() * 2.5; }
-      const side = free ? 0 : e.side * 0.45;
+      let side = free ? 0 : e.side * 0.45;
+      // two on you at once: the farther one comes round to your side instead of queueing up behind the first (you see
+      // it go: turn so that both are in front of you, or let a creature take one)
+      const P = this.player;
+      if (tg.who === P && d < 7 && this.foes.some((o) => o !== e && o.alive && o.def.speed > 0 && o.state !== 'idle' && o.state !== 'home' && Math.hypot(o.x - P.x, o.z - P.z) < d)) {
+        const fx = Math.sin(P.face), fz = Math.cos(P.face);
+        if ((-dx * fx - dz * fz) / d > 0.25) side = -dx * fz + dz * fx > 0 ? 0.9 : -0.9;
+      }
       e.x += ((dx / d) * fwd + (-dz / d) * side) * D.speed * slowK * dt;
       e.z += ((dz / d) * fwd + (dx / d) * side) * D.speed * slowK * dt;
     }
@@ -254,7 +277,10 @@ export const FoesMixin = {
       this.fx.poof(e.x + Math.sin(e.face) * 0.5, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.6), e.z + Math.cos(e.face) * 0.5, 0xffe9a0, 8, 0.08, 1.2);
       sfx('glint');
     }
-    const flare = mv.parry && e.t <= 0.26 ? 1.4 : k * (e.hold > 0 && e.t > e.hold ? 1 : 0.9 + 0.1 * Math.sin(this.time * 20));
+    // (a red one flares too, a little earlier: that is when to roll)
+    const red = !mv.parry && !mv.shot && e.t + (mv.leap ? 0.38 : 0) <= RED_CUE;
+    if (red && !e.cue) { e.cue = true; this.fx.poof(e.x + Math.sin(e.face) * 0.5, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.6), e.z + Math.cos(e.face) * 0.5, 0xff8a70, 6, 0.08, 1.2); sfx('redcue'); }
+    const flare = red || (mv.parry && e.t <= 0.26) ? 1.4 : k * (e.hold > 0 && e.t > e.hold ? 1 : 0.9 + 0.1 * Math.sin(this.time * 20));
     setGlow(e.obj, flare, mv.parry ? GOLD : RED);
     // it tracks you during the wind-up, but not in its last moment (a late step aside works)
     const who = tg.who.alive === false ? this.player : tg.who;
@@ -296,7 +322,7 @@ export const FoesMixin = {
       else sfx('swing');
       if (hit(P.x, P.z, 0.4)) {
         const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, pk = mv.push || 0.8;
-        const res = this.hurtPlayer(mv.dmg, mv.ring ? { x: (dx / d) * pk, z: (dz / d) * pk } : { x: fx * pk, z: fz * pk }, { from: e, parry: mv.parry, weight: mv.weight, knock: mv.knock });
+        const res = this.hurtPlayer(toughDmg(e, mv.dmg), mv.ring ? { x: (dx / d) * pk, z: (dz / d) * pk } : { x: fx * pk, z: fz * pk }, { from: e, parry: mv.parry, weight: mv.weight, knock: mv.knock, by: { who: e.kind, kind: mv.ring && !mv.parry ? 'around' : mv.parry ? 'gold' : 'red', held: e.hold > 0 } });
         if (res === 'parry') { this.foeStagger(e, true); return; }
       }
       for (const f of [...this.friends]) if (hit(f.x, f.z, f.def.r)) this.hurtFriend(f, mv.dmg);
@@ -313,7 +339,7 @@ export const FoesMixin = {
     const n = spread ? S.n : 1, life = 23 / S.v; // (Inkwisps' ink is slower: it flies as far)
     for (let i = 0; i < n; i++) {
       const a = yaw + (i - (n - 1) / 2) * spread;
-      this.shoot({ from: 'foe', x: e.x + Math.sin(a) * 0.5, z: e.z + Math.cos(a) * 0.5, y, vx: Math.sin(a) * S.v, vz: Math.cos(a) * S.v, dmg: S.dmg, r: e.def.blink ? 0.26 : 0.2, color: e.def.color || 0xffb050, life });
+      this.shoot({ from: 'foe', x: e.x + Math.sin(a) * 0.5, z: e.z + Math.cos(a) * 0.5, y, vx: Math.sin(a) * S.v, vz: Math.cos(a) * S.v, dmg: e.helper ? Math.round(S.dmg * 0.6) : toughDmg(e, S.dmg), r: e.def.blink ? 0.26 : 0.2, color: e.def.color || 0xffb050, life, by: { who: e.kind, kind: 'shots' } });
     }
     e.strike = 1;
     sfx('bubble');
@@ -333,14 +359,14 @@ export const FoesMixin = {
     this.fx.poof(e.x, y + 0.2, e.z, 0xb8a88a, 10, 0.1, 2);
     sfx('boom'); this.shake = Math.max(this.shake, 0.12);
     const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1;
-    if (d < mv.reach + 0.4) this.hurtPlayer(mv.dmg, { x: (dx / d) * 1.2, z: (dz / d) * 1.2 }, { from: e, parry: false });
+    if (d < mv.reach + 0.4) this.hurtPlayer(toughDmg(e, mv.dmg), { x: (dx / d) * 1.2, z: (dz / d) * 1.2 }, { from: e, parry: false, by: { who: e.kind, kind: 'leap' } });
     for (const f of [...this.friends]) if (Math.hypot(f.x - e.x, f.z - e.z) < mv.reach + f.def.r) this.hurtFriend(f, mv.dmg);
     e.state = 'rest'; e.t = mv.rest;
   },
 
   /** Off balance (poise broken, or parried): it reels, open to a riposte. */
   foeStagger(e, parried = false) {
-    e.state = 'stagger'; e.t = e.def.stagger + (parried ? 0.3 : 0); e.ripost = e.t; e.poise = e.def.poise; e.mv = null; e.volley = 0;
+    e.state = 'stagger'; e.t = e.def.stagger + (parried ? 0.3 : 0); e.ripost = e.t; e.poise = e.maxPoise ?? e.def.poise; e.mv = null; e.volley = 0;
     e.held = 0; e.air = 0; e.leap = null;
     setGlow(e.obj, 0);
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.7), e.z, 0xfff0a0, 10, 0.07, 1.8);
@@ -382,7 +408,7 @@ export const FoesMixin = {
     }
     if (e.state === 'chase' || e.state === 'home') {
       e.state = 'chase';
-      if (distP > 20 && !e.minion) { this.wispHop(e, { x: e.hx, z: e.hz }, true); e.state = 'idle'; e.hp = e.max; e.poise = D.poise; e.notice = 0; return false; }
+      if (distP > 20 && !e.minion) { this.wispHop(e, { x: e.hx, z: e.hz }, true); e.state = 'idle'; e.hp = e.max; e.poise = e.maxPoise; e.notice = 0; return false; }
       // drift to stay a few steps off, then hop (or splash, when you are close)
       const dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1, want = d > 7.5 ? 1 : d < 4.5 ? -1 : 0;
       e.x += (dx / d) * want * 1.4 * dt; e.z += (dz / d) * want * 1.4 * dt;

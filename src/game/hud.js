@@ -33,6 +33,7 @@ export class Hud {
     const track = el('div', 'track', this.boss);
     this.bossLag = el('b', '', track); // the part just lost, shrinking a moment later
     this.bossFill = el('i', '', track);
+    this.bossBal = el('div', 'bal', this.boss, '<i></i>'); // its balance: empty, it reels
     this.bossK = 1; this.bossLagK = 1;
     this.lock = el('div', 'lockmark', this.root);
     this.dialog = el('div', 'dialog', this.root);
@@ -115,9 +116,11 @@ export class Hud {
   /** The prompt at the bottom: what a button does here (key: its name; false: a note with no button, e.g. resting). */
   setPrompt(text, key = 'E') { const k = text + key; if (this.promptText !== k) { this.prompt.innerHTML = text ? `${key ? `<b>${esc(key)}</b> ` : ''}${esc(text)}` : ''; this.prompt.classList.toggle('on', !!text); this.promptText = k; } }
 
-  setBoss(name, k) {
+  /** The rival's bar (null: none). bal: how much of its balance is left (null: not shown). */
+  setBoss(name, k, bal = null) {
     this.boss.classList.toggle('on', name !== null);
-    if (name !== null) { this.bossName.textContent = name; this.bossK = Math.max(0, k); this.bossFill.style.width = `${this.bossK * 100}%`; }
+    if (name !== null) { this.bossName.textContent = name; this.bossK = Math.max(0, k); this.bossFill.style.width = `${this.bossK * 100}%`;
+      this.bossBal.style.visibility = bal === null ? 'hidden' : ''; if (bal !== null) { this.bossBal.firstChild.style.width = `${Math.round(bal * 100)}%`; this.bossBal.classList.toggle('open', bal <= 0); } }
   }
 
   setLock(pos) {

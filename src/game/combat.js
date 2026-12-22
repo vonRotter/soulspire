@@ -5,6 +5,7 @@ import { toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { heightAt, inWater, shrineSeat, STREAM, LIB } from './world.js';
 import { SUMMON } from './army.js';
+import { RANK } from './bosses.js';
 
 // The wizard's own fight (phase 1a of the rework): a staff and two spells, paid for with stamina and magic.
 //
@@ -416,7 +417,8 @@ export const CombatMixin = {
       C.fired = true;
       if (P.mana < sp.mana) { P.cast = null; return; }
       P.mana -= sp.mana; P.cd[C.i] = sp.cd;
-      this.lastSpell = sp; // (Quill reads it)
+      if (this.lastSpell && this.lastSpell !== sp) this.lastSpell2 = this.lastSpell;
+      this.lastSpell = sp; // (Quill reads it, and, met last, the one before it)
       if (sp.kind === 'bolt') {
         const a = this.aim(), l = Math.hypot(a.x, a.z) || 1;
         P.face = Math.atan2(a.x, a.z);
@@ -498,7 +500,7 @@ export const CombatMixin = {
       } else {
         const hitsP = Math.hypot(P.x - s.x, P.z - s.z) < PLAYER.r + s.r + 0.15;
         // a seed, an ink bolt or a rival's bolt: blockable from the front, never parryable
-        if (hitsP) { const res = this.hurtPlayer(s.dmg, { x: s.vx * 0.04, z: s.vz * 0.04 }, { from: { x: s.x - s.vx * 0.05, z: s.z - s.vz * 0.05, shot: s.from }, weight: s.dmg * 1.3 + 4 }); hit = res !== 'miss'; }
+        if (hitsP) { const res = this.hurtPlayer(s.dmg, { x: s.vx * 0.04, z: s.vz * 0.04 }, { from: { x: s.x - s.vx * 0.05, z: s.z - s.vz * 0.05, shot: s.from }, weight: s.dmg * 1.3 + 4, by: s.by }); hit = res !== 'miss'; }
         else for (const f of this.friends) if (Math.hypot(f.x - s.x, f.z - s.z) < f.def.r + s.r) { this.hurtFriend(f, s.dmg); hit = true; break; }
       }
       if (heightAt(s.x, s.z) > s.y) hit = true; // into a slope
@@ -526,7 +528,10 @@ export const CombatMixin = {
     const P = this.player;
     if (P.inv > 0 || this.state !== 'play') return 'miss';
     this.standUp(true);
+    dmg = Math.round(dmg * (1 + RANK.dmg * (this.rivals?.().find((B) => B.state === 'duel')?.rank || 0))); // (a rival met later hits as hard for the health you have by then)
     if (this.gentle) dmg = Math.round(dmg * GENTLE.dmg);
+    // what it was, and what you were doing (if it fells you, the fade says so: lessons.js)
+    const last = { who: 'foe', kind: 'hit', ...o.by, swinging: !!P.atk && !P.atk.def.crit, stuck: (this.stickyAt?.(P.x, P.z) ?? 1) < 1 };
     // where it comes from, and is that in front of the guard?
     let sx = null, sz = null;
     if (o.from) { sx = o.from.x - P.x; sz = o.from.z - P.z; } else if (push && Math.hypot(push.x, push.z) > 0.01) { sx = -push.x; sz = -push.z; }
@@ -553,7 +558,7 @@ export const CombatMixin = {
         // blocked: most of it is taken off, and it costs stamina
         P.stam -= cost; P.stamWait = 0.6;
         const chip = Math.round(dmg * (1 - GUARD.absorb));
-        P.hp -= chip;
+        P.hp -= chip; this.lastHit = { ...last, kind: 'guard' };
         this.stats.blocks++;
         this.fx.poof(hx, P.y + 1.1, hz, 0xfff0c0, 9, 0.06, 3);
         sfx('block');
@@ -567,7 +572,7 @@ export const CombatMixin = {
       // the guard breaks: no stamina left to hold it; half the blow gets through and the wizard staggers
       this.stopChannel(true); this.stopRitual('hit');
       P.stam = 0; P.stamWait = 0.9; P.block = false;
-      P.hp -= Math.round(dmg * 0.5);
+      P.hp -= Math.round(dmg * 0.5); this.lastHit = { ...last, kind: 'guard' };
       this.stats.guardBreaks++;
       this.hits = (this.hits || 0) + 1;
       P.stun = GUARD.breakStun; P.reel = { x: -(sx / sl) * 2.5, z: -(sz / sl) * 2.5 }; P.inv = 0.3;
@@ -580,7 +585,7 @@ export const CombatMixin = {
       if (P.hp <= 0) this.fadeOut();
       return 'guard';
     }
-    P.hp -= dmg;
+    P.hp -= dmg; this.lastHit = last;
     this.hits = (this.hits || 0) + 1; // tests: how often the wizard was hit
     this.stopChannel(true); this.stopRitual('hit'); // a hit breaks a call and a ritual
     this.composer.grade.uniforms.hurt.value = 1;
@@ -635,7 +640,7 @@ export const CombatMixin = {
     if (e.boss) {
       e.recent += o.crit ? 0 : o.staff ? dmg * 0.6 : o.creature ? dmg * 0.3 : dmg; // (pressed hard, a rival blinks away; ripostes do not count)
       if (e.hp <= 0) { (e.onYield ? e.onYield() : e === this.third ? this.thirdYields() : e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
-      this.rivalHurt(e, poise);
+      this.rivalHurt(e, poise, !!o.staff, !!o.heavy);
       return 'hit';
     }
     this.foeHurt(e, poise, big, o);

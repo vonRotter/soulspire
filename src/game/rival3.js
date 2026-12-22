@@ -18,14 +18,14 @@ import { HiveWizard } from './rival3model.js';
 // stings every creature round it.
 //
 // Up close (bosses.js: rivalCombat) she fights with her crook: two gold sweeps (parry them; a third at half health,
-// and the second sometimes held a moment) and a red lantern slam all round her that leaves amber at her feet (roll
+// and, met later, the second sometimes held a moment) and a red lantern slam all round her that leaves amber at her feet (roll
 // away). Pressed hard, she hardens in a shell of amber: quick blows bounce off it, a heavy blow (or a parry) cracks it
 // and she reels, open to a riposte. From afar: amber globs lobbed where you stand (circles show where they land), a
 // swarm that follows its target slowly (swat it with the staff, block it, or roll and it loses you a moment), and the
 // honey burst. At half health the hive wakes: four amber pools that stay, more globs and swarms, two bursts, the third
 // sweep, and a shell at once. Beaten, she kneels and yields (no gore).
 
-export const THIRD = { hp: 760, speed: 3.5, r: 0.6, scale: 1.28, wait: { x: 207.5, z: 62.6, face: -Math.PI / 2 } };
+export const THIRD = { hp: 700, speed: 3.5, r: 0.6, scale: 1.28, wait: { x: 207.5, z: 62.6, face: -Math.PI / 2 } };
 /** Amber on the ground: walking (slow) and rolling (short) in it; how big and how long a pool lasts, how many at once. */
 export const AMBER = { slow: 0.5, roll: 0.72, r: 2.2, life: 14, life2: 20, max: 10 };
 /** Her moves from afar, and the shell. wind: the wind-up (s; Gentle makes it 1.5 times as long). */
@@ -43,18 +43,20 @@ const GOLD = 0xffc23a, AMBER_C = 0xf0a020;
 // her close moves (rivalCombat): as the other rivals' (wind, parry, dmg, reach, arc, lunge, ring, push, rest, next,
 // delay / hold); land: what happens when the move lands (the slam leaves amber at her feet)
 const CLOSE1 = {
-  crook: { w: 3, wind: 0.5, parry: true, dmg: 13, reach: 2.5, arc: 0.3, lunge: 1.1, next: 'crook2', pose: 'l1' },
-  crook2: { combo: true, wind: 0.36, parry: true, dmg: 14, reach: 2.5, arc: 0.3, lunge: 0.9, rest: 1.0, delay: 0.45, hold: 0.4, pose: 'l2' },
-  slam: { w: 2, wind: 0.85, parry: false, dmg: 20, ring: 3.0, push: 3.5, rest: 1.4, quake: true, pose: 'heavy', land: (g, B) => g.amberPool(B.x, B.z, 2.4) },
+  crook: { w: 3, wind: 0.55, parry: true, dmg: 12, reach: 2.5, arc: 0.3, lunge: 1.1, next: 'crook2', pose: 'l1' },
+  crook2: { combo: true, wind: 0.42, parry: true, dmg: 13, reach: 2.5, arc: 0.3, lunge: 0.9, rest: 1.0, delay: 0.45, hold: 0.4, heldRank: 1, next: ['', 'slam2'], pose: 'l2' },
+  slam: { w: 2, wind: 1.0, parry: false, dmg: 19, ring: 3.0, push: 3.5, rest: 1.4, quake: true, delay: 0.4, hold: 0.45, heldRank: 1, pose: 'heavy', land: (g, B) => g.amberPool(B.x, B.z, 2.4) },
+  slam2: { combo: true, rank: 1, wind: 0.8, parry: false, dmg: 18, ring: 3.0, push: 3.5, rest: 1.4, quake: true, pose: 'heavy', land: (g, B) => g.amberPool(B.x, B.z, 2.4) },
 };
 const CLOSE2 = {
   ...CLOSE1,
-  crook2: { combo: true, wind: 0.34, parry: true, dmg: 14, reach: 2.5, arc: 0.3, lunge: 0.9, next: 'crook3', pose: 'l2' },
-  crook3: { combo: true, wind: 0.45, parry: true, dmg: 15, reach: 2.7, arc: -0.1, lunge: 0.8, rest: 1.1, delay: 0.45, hold: 0.4, pose: 'l3' },
+  crook2: { combo: true, wind: 0.4, parry: true, dmg: 13, reach: 2.5, arc: 0.3, lunge: 0.9, next: ['crook3', 'slam2'], pose: 'l2' },
+  crook3: { combo: true, wind: 0.45, parry: true, dmg: 14, reach: 2.7, arc: -0.1, lunge: 0.8, rest: 1.1, delay: 0.45, hold: 0.4, pose: 'l3' },
 };
 export const RIVAL3 = {
-  p1: { poise: 60, stagger: 1.7, guard: 0, press: 0.35, glow: 'thirdGlow', moves: CLOSE1 },
-  p2: { poise: 60, stagger: 1.5, guard: 0, press: 0.45, glow: 'thirdGlow', moves: CLOSE2 },
+  // (quick: she is the slowest of the three when met first, and winds up faster when met later: by rank)
+  p1: { poise: 60, quick: [1, 0.92, 0.84], counter: 'slam', stagger: 1.7, guard: 0, press: 0.35, glow: 'thirdGlow', moves: CLOSE1 },
+  p2: { poise: 60, quick: [1, 0.92, 0.84], counter: 'slam', stagger: 1.5, guard: 0, press: 0.45, glow: 'thirdGlow', moves: CLOSE2 },
 };
 
 addStrings({
@@ -203,7 +205,7 @@ export const ThirdMixin = {
       this.rivalDuelStart?.(T, 'third'); // (your creatures come in with you; with an army, Tansy is tougher and brings help)
       sfx('gate');
       drone('duel');
-      const m = this.save.beaten, q = this.save.quill, lines = [t('third.intro1'), t('third.intro2')];
+      const m = this.save.beaten, q = this.save.quill, lines = [t(T.rank ? 'third.intro3' : 'third.intro1'), t('third.intro2')];
       if (m || q) lines.unshift(t(m && q ? 'third.introMQ' : m ? 'third.introM' : 'third.introQ'));
       this.dialog(t('third.name'), lines, () => { T.state = 'duel'; T.mode = 'duel'; T.cool = 1.2; T.lastHp = T.hp; P.lock = T; this.tipOnce('rival', t('tip.rival')); this.tipOnce('third', t('tip.third')); });
     }
@@ -215,7 +217,7 @@ export const ThirdMixin = {
     }
     let locked = false;
     if (T.state === 'duel') {
-      this.hud.setBoss(t('third.name'), T.hp / T.max);
+      this.hud.setBoss(t('third.name'), T.hp / T.max, this.balance(T));
       // how hard she is pressed: the damage of the last few seconds (not while reeling: a riposte does not count)
       const lost = Math.max(0, (T.lastHp ?? T.hp) - T.hp); T.lastHp = T.hp;
       if (T.mode !== 'stagger' && !(T.held > 0)) T.pressed += lost;
@@ -236,7 +238,11 @@ export const ThirdMixin = {
         T.z += ((dz / d) * want + (dx / d) * side * 0.7) * sp * dt;
         if (T.dodge > 0) { T.dodge -= dt; T.x += T.dodgeV.x * dt; T.z += T.dodgeV.z * dt; }
         if (T.pressed > MOVES3.shell.pressed && T.shellCd <= 0 && T.shell <= 0) this.thirdShell();
-        else if (T.cool <= 0) {
+        else if (T.cool <= 0 && T.rank >= 1 && !T.again && Math.random() < 0.28) {
+          // (from the second rival on: a hollow ring of honey round you: its middle stays dry, so stay in it)
+          this.hollow('third', P.x, P.z, AMBER_C); T.model.cast(); T.cool = p2 ? 1.7 : 2.5; T.again = true;
+        } else if (T.cool <= 0) {
+          T.again = false;
           const nS = T.swarms.length, crowd = this.friends.length >= 2;
           const w = { lob: 0.4, swarm: nS < (p2 ? 3 : 1) ? 0.3 : 0, burst: crowd ? 0.45 : 0.3 };
           let r = Math.random() * (w.lob + w.swarm + w.burst), pick = 'lob';
@@ -257,6 +263,8 @@ export const ThirdMixin = {
           else if (T.mode === 'swarm') { for (let i = 0; i < (p2 ? MOVES3.swarm.n2 : MOVES3.swarm.n); i++) this.thirdSwarm(i); T.model.buzz = 0; }
           else this.thirdBurst(p2);
           T.mode = 'duel'; T.cool = p2 ? 1.6 : 2.4;
+          // (met last: while you mind the ground or the bees she comes in with her crook)
+          if (T.rank >= 2 && d < 11 && T.shell <= 0 && Math.random() < 0.65) { T.mode = 'press'; T.pressT = 2.4; T.pcool = 3; }
         }
       } else if (T.mode === 'harden') {
         // the shell creeps up over her (she can still be hit until it is hard)
@@ -394,7 +402,7 @@ export const ThirdMixin = {
       if (!T.swarms.includes(s)) continue;
       // it reaches you: a burst of stings (block it from the front; rolling through it, it loses you a moment)
       if (Math.hypot(P.x - s.x, P.z - s.z) < M.r + PLAYER.r) {
-        const res = this.hurtPlayer(M.dmg, { x: Math.sin(s.yaw) * 0.6, z: Math.cos(s.yaw) * 0.6 }, { from: { x: s.x - Math.sin(s.yaw) * 0.5, z: s.z - Math.cos(s.yaw) * 0.5 }, weight: 18 });
+        const res = this.hurtPlayer(M.dmg, { x: Math.sin(s.yaw) * 0.6, z: Math.cos(s.yaw) * 0.6 }, { from: { x: s.x - Math.sin(s.yaw) * 0.5, z: s.z - Math.cos(s.yaw) * 0.5 }, weight: 18, by: { who: 'third', kind: 'swarm' } });
         if (res === 'miss') { if (P.roll > 0 && s.lost <= 0) s.lost = M.lost; }
         else { this.stingBurst(s, false); continue; }
       }
@@ -412,7 +420,7 @@ export const ThirdMixin = {
     sfx('buzz');
     if (creature) {
       for (const f of [...this.friends]) if (Math.hypot(f.x - s.x, f.z - s.z) < M.splash) this.hurtFriend(f, M.creature);
-      if (Math.hypot(P.x - s.x, P.z - s.z) < M.splash * 0.7) this.hurtPlayer(M.dmg, null, { from: { x: s.x, z: s.z }, weight: 18 });
+      if (Math.hypot(P.x - s.x, P.z - s.z) < M.splash * 0.7) this.hurtPlayer(M.dmg, null, { from: { x: s.x, z: s.z }, weight: 18, by: { who: 'third', kind: 'swarm' } });
     }
     this.removeSwarm(s);
   },
@@ -483,7 +491,7 @@ export const ThirdMixin = {
         sfx('glob');
         this.fx.ring(x, y1, z, M.r + 0.3, AMBER_C, 0.3);
         // (from above: no guard stops it; step out of the circle)
-        if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true });
+        if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true, by: { who: 'third', kind: 'circle' } });
         for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < M.r + (f.def?.r ?? 0.5)) this.hurtFriend(f, M.dmg);
         this.amberPool(x, z);
       }, 0xffa020);
@@ -529,7 +537,7 @@ export const ThirdMixin = {
         this.fx.poof(x, y + 0.6, z, 0xffd060, 16, 0.12, 4);
         sfx('boom');
         this.shake = Math.max(this.shake, 0.15);
-        if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true });
+        if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true, by: { who: 'third', kind: 'circle' } });
         for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < M.r + (f.def?.r ?? 0.5)) this.hurtFriend(f, M.dmg);
         this.amberPool(x, z, 2.6);
       }, 0xff7a20);

@@ -103,8 +103,15 @@ export function installBot(game, FL, plan) {
     }
     // ---- dangers first ----
     // warning circles: step out (roll if deep inside)
+    let inRing = false;
     for (const q of game.fx.list) {
       const w = q.warn;
+      // a hollow ring: its middle is the safe place
+      if (w?.inner && Math.hypot(P.x - w.x, P.z - w.z) < w.r + 0.8) {
+        const wd = Math.hypot(P.x - w.x, P.z - w.z);
+        if (wd < w.inner - 0.6) { inRing = true; continue; }
+        if (wd - w.inner < w.r - wd + 2) { if (wd - w.inner + 0.5 > (q.life - q.t) * 4 && P.stam > 25 && !busy) roll(w.x - P.x, w.z - P.z); else go(w.x - P.x, w.z - P.z); return; }
+      }
       if (w && Math.hypot(P.x - w.x, P.z - w.z) < w.r + 0.8) {
         if (P.stam > 25 && Math.hypot(P.x - w.x, P.z - w.z) < w.r && q.t > q.life * 0.45 && !busy) { roll(P.x - w.x || 1, P.z - w.z); return; }
         go(P.x - w.x || 1, P.z - w.z); return;
@@ -170,6 +177,7 @@ export function installBot(game, FL, plan) {
     // a parry or a broken poise opens a riposte; an unaware foe's back, a backstab
     if (!busy && game.findCrit()) { bot.hold = {}; press('light'); return; }
     if (bot.hold.block > 0) return; // (holding the guard a moment after a blow)
+    if (inRing && !(foe && fd < 2.2)) return; // (in the safe middle of a hollow ring: stay until it bursts)
     // a sip from the flask when it is safe: nothing flying this way, no rival about to cast (a blow mid-sip spills it)
     const calm = !game.shots.some((s) => s.from !== 'player' && Math.hypot(s.x - P.x, s.z - P.z) < 9)
       && ![game.boss, game.quill, game.third, game.echo, game.keeper].some((B) => B && B.state === 'duel' && !B.away && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press', 'lob', 'swarm', 'burst'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)))
@@ -411,7 +419,7 @@ export function installBot(game, FL, plan) {
   /** Fight one foe (or a rival): close in, strike in its openings, mind the stamina. */
   bot.fight = (foe, fd, go, roll, busy) => {
     const P = game.player, F = I.fake, dx = foe.x - P.x, dz = foe.z - P.z, reach = 1.5 + foe.def.r;
-    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot', 'lob', 'swarm', 'burst', 'harden', 'lights', 'beam', 'fallen'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
+    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot', 'lob', 'swarm', 'burst', 'harden', 'lights', 'beam', 'gather', 'fallen'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
     // spells: when the foe is far (a bolt), or a burst when it is close and magic is plenty
     const g = game.god, sp0 = g.spells[0], sp1 = g.spells[1];
     if (!busy && P.mana >= sp1.mana + 20 && fd < (sp1.kind === 'ring' ? sp1.radius - 0.5 : sp1.radius - 1.5) && (foe.def.shield ? !(foe.guardOff > 0) : foe.boss)) { press('cast2'); return; }

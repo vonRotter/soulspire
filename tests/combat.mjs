@@ -172,6 +172,35 @@ const sneak = await page.evaluate(() => {
 check(sneak.unaware && sneak.kind === 'backstab' && sneak.dead, `creeping up behind an unaware foe and striking: a backstab (50; a Mossling is beaten) (${JSON.stringify(sneak)})`);
 check(sneak.heard && sneak.seen && sneak.front === 'l1', 'foes hear you sprint up behind them, see you in front of them; from the front a blow is just a blow');
 
+// ---------- a rising curve, held blows, the hollow ring, and what a fade says ----------
+const rise = await page.evaluate(async () => {
+  const { RED_CUE } = await import('/src/game/bosses.js'), { lessonOf } = await import('/src/game/lessons.js'), L = await import('/src/game/layout.js');
+  const P = game.player, B = game.boss, out = {}, keep = { ...game.save };
+  const start = (o) => { Object.assign(game.save, { beaten: false, quill: false, third: false }, o); T.fresh([]); game.resetBoss(); game.foes = []; for (const f of game.friends) game.scene.remove(f.obj); game.friends = []; P.x = L.ARENA.x; P.z = L.ARENA.z + 3; game.step(1 / 30); while (game.state === 'dialog') game.dialogNext(); B.cool = B.mcool = B.pcool = 99; P.hp = P.maxHp; P.inv = 0; };
+  out.max = [{}, { quill: true }, { quill: true, third: true }].map((o) => { start(o); return [B.rank, B.max]; });
+  // which close moves he may start, and end a combo with, by rank
+  const seen = (rank) => { B.rank = rank; const s = new Set(); for (let i = 0; i < 300; i++) { game.rivalMove(B); for (let k = 0; k < 4 && B.mode === 'melee'; k++) { s.add(Object.keys(B.rival.moves).find((q) => B.rival.moves[q] === B.mv)); P.x = L.ARENA.x + 9; game.rivalStrike(B); } } return [...s].sort().join(); };
+  out.first = seen(0); out.later = seen(1);
+  // a red blow flares RED_CUE before it lands, held back or not
+  const cue = (hold) => { start({ quill: true }); const r = Math.random; Math.random = () => (hold ? 0 : 0.99); game.rivalStart(B, 'crush'); Math.random = r; let at = null, t = 0; while (B.mode === 'melee' && t < 4) { P.x = L.ARENA.x + 9; game.step(1 / 60); t += 1 / 60; if (B.cue && at === null) at = B.mt; } return { t: +t.toFixed(2), at: +at.toFixed(2) }; };
+  out.plain = cue(false); out.held = cue(true); out.red = RED_CUE;
+  // the hollow ring: standing in the middle is safe, half way out is not
+  const hollow = (off) => { start({ quill: true }); const x = P.x, z = P.z, hp = P.hp; game.hollow('morrow', x, z, 0xffffff); P.x += off; for (let i = 0; i < 50; i++) { B.x = x - 12; B.mode = 'duel'; B.cool = B.mcool = B.pcool = 99; game.step(1 / 30); } return hp - P.hp; };
+  out.hollow = [0, 1.2, 3.5, 7].map(hollow);
+  // the fade names the cause, once per fight, and only when it is known
+  out.kinds = [[{ kind: 'gold' }, 'gold'], [{ kind: 'gold', held: true }, 'goldHeld'], [{ kind: 'red', swinging: true }, 'swinging'], [{ kind: 'around' }, 'around'], [{ kind: 'circle', stuck: true }, 'stuck'], [{ kind: 'hollow' }, 'hollow'], [{ kind: 'hit' }, null], [null, null]].every(([h, k]) => lessonOf(h) === k);
+  start({}); game.taught = {}; const fall = () => { P.hp = 1; P.inv = 0; P.down = 0; game.hurtPlayer(5, null, { from: B, parry: true, by: { who: 'morrow', kind: 'gold' } }); };
+  fall(); out.say1 = document.querySelector('.overlay .why')?.textContent || ''; out.fade1 = game.fadeT; game.afterFade();
+  start({}); fall(); out.say2 = document.querySelector('.overlay .why')?.textContent || ''; out.fade2 = game.fadeT; game.afterFade();
+  Object.assign(game.save, { beaten: keep.beaten, quill: keep.quill, third: keep.third }); game.resetVale();
+  return out;
+});
+check(rise.max.map((q) => q[0]).join() === '0,1,2' && rise.max[0][1] < rise.max[1][1] && rise.max[2][1] < rise.max[0][1] * 1.3, `the later a rival is met, the more health, but never a third as much again (${JSON.stringify(rise.max)})`);
+check(rise.first === 'combo,combo2,combo3,crush' && rise.later === 'combo,combo2,combo3,crush,crush2', `met first, Morrow's combo ends in gold; met later it may end in red (${rise.first} / ${rise.later})`);
+check(Math.abs(rise.plain.at - rise.red) < 0.03 && Math.abs(rise.held.at - rise.red) < 0.03 && rise.held.t > rise.plain.t + 0.4, `a red blow flares ${rise.red} s before it lands, also one held back (${rise.plain.t} s and ${rise.held.t} s)`);
+check(rise.hollow[0] === 0 && rise.hollow[1] === 0 && rise.hollow[2] > 0 && rise.hollow[3] === 0, `the hollow ring: 0 in its middle, ${rise.hollow[2]} half way out, 0 outside`);
+check(rise.kinds && /Morrow/.test(rise.say1) && rise.fade1 > 5 && rise.say2 === '' && rise.fade2 < 3, `a fade says what felled you and what answers it, once per fight ("${rise.say1}")`);
+
 // ---------- poise and stagger ----------
 const poise = await page.evaluate(() => {
   const P = game.player, out = {};

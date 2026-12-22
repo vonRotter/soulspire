@@ -12,6 +12,9 @@ function fade(color, opacity = 0.8) {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
 }
 
+/** Is someone at (x, z), rad wide, where the warning w will burst? (A hollow one spares its middle.) */
+export const inWarn = (w, x, z, rad = 0) => { const d = Math.hypot(x - w.x, z - w.z); return d < w.r + rad && d > (w.inner || 0) - rad * 0.3; };
+
 export class Fx {
   constructor(scene) { this.scene = scene; this.list = []; }
 
@@ -61,8 +64,10 @@ export class Fx {
     this.add(m, 0.45, (e) => { const k = e.t / e.life; m.scale.setScalar(0.5 + k * r); mat.opacity = 0.6 * (1 - k); }).geo = geo;
   }
 
-  /** A warning circle on the ground that fills up until it bursts (the boss's rune slam). onBurst() then. */
-  warn(x, y, z, r, dur, onBurst, color = 0xff5d73) {
+  /** A warning circle on the ground that fills up until it bursts (the boss's rune slam). onBurst() then. inner: a
+   * hollow one, with a safe middle that wide (pale and still, with an edge of its own): stand in it. */
+  warn(x, y, z, r, dur, onBurst, color = 0xff5d73, inner = 0) {
+    if (inner) return this.warnHollow(x, y, z, r, inner, dur, onBurst, color);
     const g = new THREE.Group();
     const edge = new THREE.Mesh(ringGeo, fade(color, 0.9));
     edge.scale.setScalar(r);
@@ -72,6 +77,19 @@ export class Fx {
     const e = this.add(g, dur, (q) => { const k = q.t / q.life; fill.scale.setScalar(Math.max(0.01, r * k)); edge.material.opacity = 0.6 + 0.4 * Math.abs(Math.sin(q.t * 10)); });
     e.done = onBurst;
     e.warn = { x, z, r }; // where it will burst (the tests' autopilot steps out)
+    return e;
+  }
+
+  warnHollow(x, y, z, r, inner, dur, onBurst, color) {
+    const g = new THREE.Group(), geo = new THREE.RingGeometry(inner / r, 1, 48).rotateX(-Math.PI / 2);
+    const edge = new THREE.Mesh(ringGeo, fade(color, 0.9)), fill = new THREE.Mesh(geo, fade(color, 0.12));
+    const safe = new THREE.Mesh(discGeo, fade(0xd8fff0, 0.3)), rim = new THREE.Mesh(ringGeo, fade(0xe8fff4, 0.95));
+    edge.scale.setScalar(r); fill.scale.setScalar(r); safe.scale.setScalar(inner); rim.scale.setScalar(inner);
+    g.add(edge, fill, safe, rim);
+    g.position.set(x, y + 0.06, z);
+    const e = this.add(g, dur, (q) => { const k = q.t / q.life; fill.material.opacity = 0.1 + 0.42 * k; edge.material.opacity = 0.6 + 0.4 * Math.abs(Math.sin(q.t * 10)); rim.scale.setScalar(inner * (1 + 0.06 * Math.sin(q.t * 6))); });
+    e.done = onBurst; e.geo = geo;
+    e.warn = { x, z, r, inner };
     return e;
   }
 

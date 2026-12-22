@@ -222,7 +222,7 @@ export const SpireMixin = {
       return;
     }
     if (E.state === 'duel') {
-      this.hud.setBoss(t('echo.morrow'), E.hp / E.max);
+      this.hud.setBoss(t('echo.morrow'), E.hp / E.max, this.balance(E));
       const dx = P.x - E.x, dz = P.z - E.z, d = Math.hypot(dx, dz) || 1;
       const busy = this.rivalCombat(E, dt);
       if (E.mode === 'duel' && !busy) {
@@ -329,7 +329,7 @@ export const SpireMixin = {
       if (this.state !== 'play') return;
       this.fx.ring(x, f.y, z, DRIP.r + 0.2, 0xffb040, 0.35); this.fx.poof(x, f.y + 0.3, z, 0xf0a020, 16, 0.14, 3);
       sfx('boom'); this.shake = Math.max(this.shake, 0.1);
-      if (Math.hypot(this.player.x - x, this.player.z - z) < DRIP.r + PLAYER.r) this.hurtPlayer(DRIP.dmg, null, { unblockable: true });
+      if (Math.hypot(this.player.x - x, this.player.z - z) < DRIP.r + PLAYER.r) this.hurtPlayer(DRIP.dmg, null, { unblockable: true, by: { who: 'amber', kind: 'circle' } });
       for (const c of [...this.friends]) if (Math.hypot(c.x - x, c.z - z) < DRIP.r + c.def.r) this.hurtFriend(c, DRIP.army);
     }, 0xff8a4a);
   },

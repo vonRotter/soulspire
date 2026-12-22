@@ -1,3 +1,4 @@
+import { RANK } from './bosses.js';
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
 import { sfx } from '../core/audio.js';
@@ -318,7 +319,9 @@ export const SacrificeMixin = {
     const A = ARENAS[id] || { x: B.x, z: B.z, r: 10 }, P = this.player;
     B.baseMax ??= B.max;
     const n = this.friends.length;
-    B.max = Math.round(B.baseMax * (1 + RIVAL_ARMY.hpPer * Math.min(6, n))); B.hp = B.max;
+    B.rank = this.rivalRank(id); // (the second and third rival you meet show more: bosses.js)
+    B.max = Math.round(B.baseMax * (1 + RIVAL_ARMY.hpPer * Math.min(6, n)) * (1 + RANK.hp * B.rank)); B.hp = B.max;
+    this.resetRival(B); // (its balance, by rank)
     const ux = A.x - P.x, uz = A.z - P.z, ul = Math.hypot(ux, uz) || 1;
     this.friends.forEach((c, i) => {
       if (this.save.order === 'hold') return;
@@ -329,9 +332,9 @@ export const SacrificeMixin = {
     if (this.save.order === 'hold') this.save.order = 'follow';
     if (n >= RIVAL_ARMY.helpFrom) {
       const kind = id === 'quill' ? 'wisp' : 'moss';
-      for (const s of [-1, 1]) {
+      for (const s of this.helpersWanted(B)) {
         const x = A.x + s * (A.r * 0.5), z = A.z + (id === 'quill' ? 2 : 0) + (id === 'morrow' ? s * 3 : 0);
-        const f = this.makeFoe(kind, x, z, { minion: true, state: 'chase', notice: 1, t: 1.2 });
+        const f = this.makeFoe(kind, x, z, { minion: true, helper: true, state: 'chase', notice: 1, t: 1.2 });
         if (kind === 'wisp') { f.hp = f.max = 20; }
         this.foes.push(f);
         this.fx.poof(x, heightAt(x, z) + 1, z, RIVAL_COL[id], 14, 0.12, 3);

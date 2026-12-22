@@ -55,7 +55,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120f16; fon
 .bossbar .name { font-size: 19px; letter-spacing: 1px; text-shadow: 0 2px 6px #000; margin-bottom: 4px; }
 .bossbar .track { position: relative; height: 10px; background: rgba(10, 8, 12, 0.75); border: 1px solid var(--edge); }
 .bossbar i, .bossbar b { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
-.bossbar i { background: linear-gradient(#b0303c, #6e1622); } .bossbar b { background: #e8c87a; opacity: 0.85; }
+.bossbar .bal { position: relative; height: 4px; margin: 3px 12% 0; background: rgba(10, 8, 12, 0.7); }
+.bossbar .bal i { background: #d8c48a; } .bossbar .bal.open { background: #ffd24a; box-shadow: 0 0 10px #ffc23a; }
+.bossbar .track i { background: linear-gradient(#b0303c, #6e1622); } .bossbar b { background: #e8c87a; opacity: 0.85; }
 
 .lockmark { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: radial-gradient(#fff 0 30%, rgba(255, 220, 160, 0.6) 31% 55%, transparent 56%); box-shadow: 0 0 10px rgba(255, 210, 140, 0.9); display: none; }
 .lockmark.on { display: block; }
@@ -76,6 +78,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120f16; fon
 .overlay.on { display: grid; }
 .overlay.title, .overlay.gods { background: radial-gradient(ellipse at 50% 40%, rgba(8, 6, 10, 0) 30%, rgba(8, 6, 10, 0.7)); }
 .overlay.fade { background: rgba(6, 4, 10, 0.7); align-items: end; padding-bottom: 18vh; }
+.fade .why { display: block; margin-bottom: 8px; font-size: 24px; font-weight: 600; color: #ffe2a8; text-shadow: 0 2px 8px #000; }
 .panel { background: var(--panel); border: 1px solid var(--edge); padding: 24px 32px; max-width: min(780px, 92vw); text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
 .title .panel, .fade .panel { background: transparent; border: none; box-shadow: none; }
 .panel h1 { margin: 0 0 4px; font-size: clamp(48px, 8vw, 92px); font-weight: 600; letter-spacing: 0.14em; color: #efe6d4; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.8), 0 0 40px rgba(200, 160, 255, 0.25); }

@@ -106,7 +106,23 @@ cannot (roll).
 
 Each waits in an arena behind a fog wall that seals when the duel starts. Your creatures come through with you (not
 those holding a place). With an army, a rival has 10% more health for each creature with you (up to six) and, from
-two creatures, brings two helpers of their own; each rival also has ways to punish creatures that bunch together.
+two creatures, brings two helpers of their own (Quill one), who go for your creatures first; each rival also has ways to punish
+creatures that bunch together.
+
+**The fights are meant to be lost first, and learned.** What to do is always on the screen; doing it in time is the game:
+
+- **A rising curve, in whatever order** (`RANK` in `src/game/bosses.js`): the rival you meet second or third has 12%
+  more health, 20% more balance to break and hits 8% harder for each rival already beaten (you have grown too), rests less,
+  and shows moves the first one did not: blows held back a moment, a combo that may
+  end in red, the hollow ring, and, met last, a second move on the heels of the first (Morrow's charge comes back,
+  Quill turns two pages of your spells, Tansy walks in behind her bees).
+- **Red blows flare** 0.42 s before they land (gold: 0.26 s), also those held back: answer the flare, not the swing.
+- **The hollow ring**: it bursts everywhere but in its pale middle. The one danger on the floor to stay in.
+- **Swinging without looking** is answered (`COUNTER`): three quick blows in a row outside an opening, or four in one,
+  bring the rival's red move; and quick blows hardly shake a rival in the middle of a blow of its own (a heavy one does).
+- **The thin line under the health bar** is the rival's balance. Empty, it reels.
+- **A fade says why** (`src/game/lessons.js`): what felled you and what answers it, in one sentence, from what really
+  happened, once for each cause in each fight.
 Beaten, a rival kneels, yields, leaves souls on the ground and a gift (a piece of gear), then goes to their altar.
 
 - **Morrow** (the chapel ruins' stone ring): volleys of bolts aimed a little ahead of you (roll through them), slams
@@ -148,16 +164,19 @@ tower with the vale below you. A hall solved stays solved.
 
 **Alma, the Lampkeeper**, waits at the top. She lit the lamp so that lost souls could find the way home; she grew lonely
 and kept them, and her three pupils sealed the door to guard her light. She is not evil: you show her she can let go.
-Her fight (`KEEPER`, `ACTS`, `LAMP`, `HELP` in `src/game/keeper.js`; 980 health, 6% more a creature) needs both the
+Her fight (`KEEPER`, `ACTS`, `LAMP`, `HELP` in `src/game/keeper.js`; 1090 health, 6% more a creature) needs both the
 staff and the army. A creature's blow counts 35% (70% while she is off balance), and only the staff ends a part:
 
-1. **The keeper** (to 68%): two gold sweeps, a red burst all round, slow lights, and a red beam along the floor.
+1. **The keeper** (to 68%): gold sweeps that may end in a gold or a red blow, a red burst all round (sometimes held
+   back), then she glides out of reach and works from afar: lights in two waves, a red beam that may come twice, or a
+   hollow ring. A parry takes about half her balance, so it takes two in a row, or one and some blows, to make her reel;
+   and she gets up from it with a red burst. Drink in front of her and she comes for you.
 2. **The lamp**: she rises out of reach, fed by three small lamps. Whoever stands in a lamp's ring 1.9 s puts it out
    for 6 s (about 9 s while a creature keeps watch at a dark lamp), and it stays dark while they stay: creatures on **hold** at one, you at the others. Red light falls on
-   creatures that stand together (2.3 s ahead: **fall back**) and on you; lamplings run to light the lamps
+   creatures that stand together (2.3 s ahead: **fall back**), on you, or as a hollow ring round you, and between them she sends lights at whoever walks from lamp to lamp; lamplings run to light the lamps
    (**attack**). All three dark: she falls, open to everyone for 7 s. Twice.
 3. **The ring of light** (from 36%): it closes round you and her, creatures outside, where they stop lamplings from
-   bringing her light. Off balance, she drops the ring for 5.5 s and everyone can reach her.
+   bringing her light. Her combos are longer and quicker, and a great hollow ring may close round *her*: run in to her. Off balance, she drops the ring for 5.5 s and everyone can reach her.
 
 Two souls slip free each time she loses her balance or a lamp goes out, so an army that fell can be called again.
 Gentle: with a creature on watch lamps stay dark 13 s (6.4 s without), she lies 9 s, and at most two lamplings at once.
@@ -273,7 +292,8 @@ The numbers below are for the normal game.
 - **Magic** (100 at Spirit 1, the blue bar) pays for spells (Ember Bolt and Bubble Shot 12, Flame Ring 30, Tide Wave 28). It
   does not simply refill: resting fills it, each staff blow that lands gives 5 back (10 for a riposte or backstab),
   and it trickles back at 1.2 a second (0.8 more for each well you hold). A cast has a wind-up; a hit during it stops the spell (the magic is not spent).
-- **Foes** notice you, chase, and take turns: in a group only two attack at once. Run far enough and a foe goes
+- **Foes** notice you, chase, and take turns: in a group only two attack at once, and the second one comes round to your
+  side. They harden with each rival you have beaten (25% more health, 35% more poise, 12% more damage: `TOUGH`). Run far enough and a foe goes
   home, healed. After each blow they leave an opening (a rest) to punish.
 - **Feel**: a short hit-stop on every blow that lands (longer for heavy blows and ripostes), sparks, a camera shake
   on big hits, and sounds for swings, parries, guard breaks, staggers, the gold glint before a parryable blow, and
@@ -365,6 +385,12 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   Alma's moves (glow, time, what stops it) and each part of her fight; that neither an army alone, nor standing back,
   nor a wizard without creatures wins; calling creatures again in the fight; Gentle; both endings, before and after loading; old saves; what the
   island is told.
+- `tests/challenge.mjs`: how hard the rival fights and Alma are for people. Players with human limits (`tests/profiles.js`:
+  reaction time, tells missed or misread, panic, one blow too many, orders used or not, and learning from try to try)
+  fight each of them many times: someone who only presses the buttons, a first-time player, and one who knows the fight.
+  The values are assumptions, written down there with their reasons. Without arguments a short check; `table` prints the
+  whole table (over an hour), `run` and `campaign` one line of it. `tests/camps.mjs` does the same for groups of
+  ordinary foes (a table only).
 - `tests/play.mjs`: an autopilot (`tests/bot.js`) plays the whole game for both gods through the real input: it
   claims the hub's well, then (Hearth: ruins, library, terraces; Tide the other way round) lights and rests at each
   region's shrine, takes a piece of gear, beats the rival, banishes them at their altar, opens the shortcut from its
@@ -382,7 +408,7 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
 `src/game/game.js` runs the game (shrines, souls, camera, fading, the save) and mixes in the rest:
 `src/game/combat.js` (the wizard: stamina, staff, guard and parry, lock-on, spells, getting hit), `src/game/foes.js`
 (the foes' moves, awareness, turns, poise, souls), `src/game/bosses.js` (Morrow's duel and the rivals' close
-fighting), `src/game/library.js` (the library and Quill), `src/game/rival3.js` and `src/game/rival3model.js`
+fighting, `RANK` and `COUNTER`), `src/game/lessons.js` (what a fade says), `src/game/library.js` (the library and Quill), `src/game/rival3.js` and `src/game/rival3model.js`
 (Tansy), `src/game/army.js` (creatures, summoning, orders, souls on the ground), `src/game/sacrifice.js` (wells,
 altars, seals), `src/game/towermap.js`, `src/game/tower.js` and `src/game/spire.js` (the tower: where, how it looks, the
 climb), `src/game/keeper.js` and `src/game/keepermodel.js` (Alma), `src/game/ending.js` (the choice and the changed vale;

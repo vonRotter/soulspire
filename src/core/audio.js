@@ -71,6 +71,7 @@ const SFX = {
   guardBreak: () => { tone({ f: 260, f2: 90, d: 0.4, type: 'sawtooth', v: 0.15 }); tone({ f: 1500, f2: 400, d: 0.3, noise: true, v: 0.12 }); },
   stagger: () => { [660, 520, 660, 520].forEach((f, i) => tone({ f, d: 0.08, type: 'triangle', v: 0.07, at: i * 0.07 })); },
   glint: () => { tone({ f: 2200, f2: 2600, d: 0.12, type: 'sine', v: 0.08 }); },
+  redcue: () => { tone({ f: 330, f2: 220, d: 0.22, type: 'sawtooth', v: 0.08 }); tone({ f: 165, f2: 110, d: 0.25, type: 'triangle', v: 0.12 }); },
   notice: () => { tone({ f: 520, f2: 780, d: 0.14, type: 'triangle', v: 0.09 }); },
   buzz: () => { tone({ f: 210, f2: 240, d: 0.45, type: 'sawtooth', v: 0.06 }); tone({ f: 420, f2: 380, d: 0.4, type: 'square', v: 0.03 }); },
   glob: () => { tone({ f: 260, f2: 120, d: 0.2, type: 'sine', v: 0.14 }); tone({ f: 700, d: 0.12, noise: true, v: 0.06 }); },

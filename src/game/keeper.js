@@ -8,8 +8,9 @@ import { FLOOR, CROWN_R, at } from './towermap.js';
 // The fight at the top of the Soulspire: Alma, who keeps the lamp. Long ago she lit it so that lost souls could find
 // the way home; she grew lonely, and kept them. She is not evil, and she is not beaten down: she is shown that she can
 // let go. It takes your staff and your army, in three parts:
-//   1. The keeper. A duel up close: gold sweeps to parry, a red burst of her lantern all round, and from afar slow
-//      lights and a red beam along the floor. Your creatures' blows do little while she keeps her balance.
+//   1. The keeper. A duel up close: gold sweeps to parry (a parry takes half her balance, two in a row all of it),
+//      which may end in gold or in red; a red burst of her lantern all round, also when she gets up again; and from
+//      afar lights in two waves, a red beam that may come twice, and a hollow ring with its safe place in the middle. Your creatures' blows do little while she keeps her balance.
 //   2. The lamp. She rises into its light, out of reach. The three small lamps feed it: all three dark at once, and
 //      she falls, open to everyone. Whoever stands in a lamp's ring puts it out, and it stays dark a while after. So:
 //      creatures on hold at one, you at the others. Red light falls on whoever stands still (fall back!), and
@@ -20,17 +21,21 @@ import { FLOOR, CROWN_R, at } from './towermap.js';
 // be called again in the fight. No blow of a creature ends a part of it; that is yours to do.
 
 export const KEEPER = {
-  hp: 980, hpPer: 0.06, r: 0.75, scale: 1.5, speed: 3.3, start: 9,
+  hp: 1090, hpPer: 0.06, r: 0.75, scale: 1.5, speed: 3.3, start: 9,
   army: 0.35, armyOpen: 0.7, spell: 0.7, // (the share of a creature's blow that counts, and of a spell's)
   part2: 0.68, fall1: 0.5, part3: 0.36, // (the shares of her health where each part ends)
   open: 7, openGentle: 9, lift: 4.4, ring: 7.2, ringOpen: 5.5,
 };
 /** Her moves from afar (wind: the wind-up, s; Gentle makes it half as long again). */
 export const ACTS = {
-  lights: { wind: 0.95, n: 3, v: 9, dmg: 13, spread: 0.32, cool: 1.5 },
-  beam: { wind: 1.2, len: 17, w: 2.3, dmg: 18, army: 20, cool: 1.8 },
+  lights: { wind: 0.95, n: 3, waves: 2, gap: 0.75, v: 10, dmg: 17, spread: 0.32, cool: 1.3 },
+  beam: { wind: 1.1, again: 0.75, twice: 0.5, len: 17, w: 2.3, dmg: 25, army: 20, cool: 1.4 },
+  // the hollow ring: round you (stay in the middle), and in the last part round her (run in to her)
+  hollow: { wind: 1.4, r: 5.8, inner: 1.7, dmg: 25, army: 22, cool: 1.0 }, close: { wind: 1.4, r: 7.4, inner: 2.6, dmg: 25, army: 22, cool: 0.2 },
+  // up in the lamp's light: lights at whoever walks from lamp to lamp
+  rain: { every: 5.1, wind: 0.95, n: 3, spread: 0.2, v: 10.5, dmg: 14 },
   // the lamp's gaze: a red circle where creatures stand together, or where you are
-  gazeArmy: { wind: 2.3, r: 3.3, army: 30, dmg: 18 }, gazeYou: { wind: 1.5, r: 2.3, army: 18, dmg: 18 },
+  gazeArmy: { wind: 2.3, r: 3.3, army: 30, dmg: 24 }, gazeYou: { wind: 1.5, r: 2.3, army: 18, dmg: 24 },
 };
 /** The small lamps: how long someone must stand in the ring to put one out, and how long it stays dark after. */
 // a lamp left alone lights again after `dark` seconds: less than the best sprint round all three takes one wizard
@@ -40,19 +45,25 @@ export const LAMP = { snuff: 1.9, dark: 6, darkGentle: 6.4, watch: 0.65, watchGe
 /** Lamplings: how many at once, how often one comes, how long lighting a lamp takes; what one brings her (part 3). */
 export const HELP = { max: 3, maxGentle: 2, every: 8, work: 1.5, heal: 0.02, heals: 5 };
 const RIVAL_K = {
-  p1: { poise: 84, stagger: 2.4, guard: 0, press: 0.85, glow: 'keeperGlow',
+  p1: { poise: 96, counter: 'toll', parryPoise: 50, stagger: 2.2, guard: 0, press: 0.85, afterCool: 0.3, near: 3.6, rise: 'rise', glow: 'keeperGlow',
     moves: {
-      sweep: { w: 3, wind: 0.7, parry: true, dmg: 15, reach: 2.8, arc: 0.1, lunge: 1.2, next: 'sweep2', pose: 'l1' },
-      sweep2: { combo: true, wind: 0.5, parry: true, dmg: 16, reach: 2.9, arc: -0.1, lunge: 1.0, rest: 1.3, delay: 0.4, hold: 0.45, pose: 'l3' },
-      toll: { w: 2, wind: 1.05, parry: false, dmg: 22, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
+      sweep: { w: 3, wind: 0.7, parry: true, dmg: 21, reach: 2.8, arc: 0.1, lunge: 1.2, delay: 0.25, hold: 0.4, next: ['sweep2', 'sweep2', 'thrust2'], pose: 'l1' },
+      sweep2: { combo: true, wind: 0.5, parry: true, dmg: 22, reach: 2.9, arc: -0.1, lunge: 1.0, rest: 1.10, delay: 0.4, hold: 0.45, next: ['', '', 'toll2'], pose: 'l3' },
+      thrust2: { combo: true, wind: 0.75, parry: false, dmg: 25, reach: 3.4, arc: 0.72, lunge: 1.6, rest: 1.10, weight: 55, pose: 'run' },
+      toll: { w: 2, wind: 1.05, parry: false, dmg: 31, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.27, delay: 0.4, hold: 0.45, pose: 'heavy' },
+      toll2: { combo: true, wind: 0.85, parry: false, dmg: 28, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.27, pose: 'heavy' },
+      rise: { combo: true, wind: 0.8, parry: false, dmg: 28, ring: 3.7, push: 3.5, knock: true, quake: true, rest: 0.94, pose: 'heavy' },
     } },
-  p3: { poise: 90, stagger: 2.4, guard: 0, press: 0.95, glow: 'keeperGlow',
+  p3: { poise: 105, counter: 'toll', parryPoise: 40, stagger: 2.2, guard: 0, press: 0.95, afterCool: 0.15, near: 4, rise: 'rise', glow: 'keeperGlow',
     moves: {
-      sweep: { w: 3, wind: 0.62, parry: true, dmg: 16, reach: 2.8, arc: 0.1, lunge: 1.3, next: 'sweep2', pose: 'l1' },
-      sweep2: { combo: true, wind: 0.42, parry: true, dmg: 16, reach: 2.8, arc: 0.1, lunge: 1.0, next: 'sweep3', pose: 'l2' },
-      sweep3: { combo: true, wind: 0.6, parry: true, dmg: 19, reach: 3.0, arc: -0.1, lunge: 1.0, rest: 1.4, delay: 0.55, hold: 0.5, pose: 'l3' },
-      thrust: { w: 2, wind: 0.85, parry: false, dmg: 19, reach: 3.5, arc: 0.72, lunge: 1.8, rest: 1.3, weight: 55, pose: 'run' },
-      toll: { w: 1.5, wind: 1.05, parry: false, dmg: 22, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
+      sweep: { w: 3, wind: 0.62, parry: true, dmg: 22, reach: 2.8, arc: 0.1, lunge: 1.3, delay: 0.25, hold: 0.4, next: ['sweep2', 'sweep2', 'thrust2'], pose: 'l1' },
+      sweep2: { combo: true, wind: 0.42, parry: true, dmg: 22, reach: 2.8, arc: 0.1, lunge: 1.0, next: ['sweep3', 'toll2'], pose: 'l2' },
+      sweep3: { combo: true, wind: 0.6, parry: true, dmg: 27, reach: 3.0, arc: -0.1, lunge: 1.0, rest: 1.19, delay: 0.55, hold: 0.5, pose: 'l3' },
+      thrust: { w: 2, wind: 0.85, parry: false, dmg: 27, reach: 3.5, arc: 0.72, lunge: 1.8, rest: 1.02, weight: 55, delay: 0.4, hold: 0.45, next: ['', 'sweep3'], pose: 'run' },
+      thrust2: { combo: true, wind: 0.75, parry: false, dmg: 27, reach: 3.5, arc: 0.72, lunge: 1.8, rest: 1.10, weight: 55, pose: 'run' },
+      toll: { w: 1.5, wind: 1.05, parry: false, dmg: 31, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.27, delay: 0.5, hold: 0.5, pose: 'heavy' },
+      toll2: { combo: true, wind: 0.85, parry: false, dmg: 29, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.27, pose: 'heavy' },
+      rise: { combo: true, wind: 0.8, parry: false, dmg: 28, ring: 3.7, push: 3.5, knock: true, quake: true, rest: 0.94, pose: 'heavy' },
     } },
 };
 export const KEEPER_MOVES = RIVAL_K;
@@ -107,7 +118,7 @@ export const KeeperMixin = {
     B.obj.visible = B.state !== 'free' || !S.choice;
     if (B.state === 'wait' && Math.hypot(P.x - C.cx, P.z - C.cz) < KEEPER.start) { this.keeperBegins(); return; }
     if (B.state === 'duel') {
-      this.hud.setBoss(t('keeper.name'), B.hp / B.max);
+      this.hud.setBoss(t('keeper.name'), B.hp / B.max, B.phase === 2 && B.mode !== 'fallen' ? null : this.balance(B));
       if (B.pace > 0) this.keeperPause(dt);
       else if (B.phase === 2) this.keeperLamp(dt);
       else this.keeperDuel(dt);
@@ -129,7 +140,7 @@ export const KeeperMixin = {
     B.model.update(dt, walk);
     if (B.flash > 0) B.model.hurt();
     this.keeperGlow.position.set(B.x + Math.sin(B.face) * 0.3, C.y + B.lift + 3.1, B.z + Math.cos(B.face) * 0.3);
-    if (B.state !== 'duel' || B.phase === 2) this.keeperGlow.material.opacity = 0;
+    if (B.state !== 'duel' || (B.phase === 2 && !(this.rain > 0 && B.mode === 'lamp'))) this.keeperGlow.material.opacity = 0;
   },
 
   /** Into the middle: a curtain closes behind you, and she speaks. */
@@ -157,19 +168,47 @@ export const KeeperMixin = {
     const B = this.keeper, P = this.player, p3 = B.phase === 3, dx = P.x - B.x, dz = P.z - B.z, d = Math.hypot(dx, dz) || 1;
     if (B.phase === 1 && B.hp <= Math.round(B.max * KEEPER.part2) && !(B.held > 0)) { this.keeperRises(); return; }
     const glow = this.keeperGlow.material, busy = this.rivalCombat(B, dt);
+    // two moves up close, then she glides back out of reach and works from afar: staying at her side is no plan
+    if (B.mode === 'after' && B.was !== 'after') B.closeN = (B.closeN || 0) + 1;
+    B.was = B.mode;
     if (B.mode !== 'stagger') B.stg = false; else if (!B.stg) { B.stg = true; this.keeperStaggered(); }
+    // a sip from the flask right in front of her does not go unanswered (get far away, or wait until she reels)
+    if (P.drink && !B.sip && B.mode === 'duel' && !(B.dodge > 0)) { B.sip = true; B.cool = 0; B.mcool = 0; } else if (!P.drink) B.sip = false;
     if (!busy) {
       if (B.mode === 'duel') {
         glow.opacity = 0; glow.color.setHex(LIGHT);
+        if (B.closeN >= 2) {
+          B.closeN = 0;
+          // (away from you, but not into the edge: round you instead)
+          const lim = p3 ? KEEPER.ring - 1.6 : CROWN_R - 3; let a = Math.atan2(-dx, -dz);
+          for (const s of [0, 0.7, -0.7, 1.4, -1.4]) if (Math.hypot(B.x + Math.sin(a + s) * 5 - C.cx, B.z + Math.cos(a + s) * 5 - C.cz) < lim) { a += s; break; }
+          B.dodge = 0.36; B.dodgeV = { x: Math.sin(a) * 14, z: Math.cos(a) * 14 }; B.cool = 0.4; B.mcool = 1.9; B.pcool = 1.6; B.glide = true;
+          sfx('dodge'); this.fx.poof(B.x, C.y + 0.6, B.z, LIGHT, 12, 0.1, 2.5);
+        }
+        if (B.dodge > 0) { B.dodge -= dt; B.x += B.dodgeV.x * dt; B.z += B.dodgeV.z * dt; return; }
         // a few steps off, circling; then a move from afar, or in with the staff
         const lo = p3 ? 2.6 : 4.5, hi = p3 ? 4.2 : 7, want = d > hi ? 1 : d < lo ? -0.7 : 0, side = Math.sin(this.time * 0.5) > 0 ? 0.5 : -0.5, sp = KEEPER.speed * (B.slow > 0 ? 0.6 : 1);
         B.x += ((dx / d) * want + (-dz / d) * side) * sp * dt; B.z += ((dz / d) * want + (dx / d) * side) * sp * dt;
         B.face = turnTo(B.face, Math.atan2(dx, dz), dt * 6);
         if (B.cool <= 0) {
           const inRing = !p3 || this.inRing(P);
-          const pick = !inRing ? 'lights' : p3 ? (Math.random() < 0.5 ? 'press' : 'beam') : Math.random() < 0.5 ? 'lights' : 'beam';
-          if (pick === 'press') { B.mode = 'press'; B.pressT = 2.2; } else this.keeperAct(pick);
+          // (never the same from afar twice running)
+          const all = (!inRing ? ['lights'] : p3 ? B.glide ? ['lights', 'beam', 'close', 'hollow'] : ['press', 'press', 'beam', 'close', 'hollow'] : ['lights', 'beam', 'hollow']).filter((q, i, a) => a.length === 1 || q === 'press' || q !== B.lastAct);
+          const pick = B.lastAct = all[Math.floor(Math.random() * all.length)];
+          B.glide = false;
+          if (pick === 'press') { B.mode = 'press'; B.pressT = 2.2; }
+          else if (pick === 'hollow' || pick === 'close') {
+            // round you: stay in the middle, and mind what she does meanwhile. Round her: run in to her
+            const A = ACTS[pick], q = pick === 'close' ? B : P;
+            this.hollow('alma', q.x, q.z, 0xffd27a, A); B.model.cast(1); B.cool = A.cool + (pick === 'close' ? A.wind * this.windK : 0);
+            if (pick === 'close') { B.mode = 'gather'; B.wind = B.t = A.wind * this.windK; }
+          } else this.keeperAct(pick);
         }
+      } else if (B.mode === 'gather') {
+        // (the light gathers round her: she stands still in its middle)
+        glow.color.setHex(0xff8a60); glow.opacity = 0.8 * Math.min(1, 1 - B.t / B.wind);
+        B.face = turnTo(B.face, Math.atan2(dx, dz), dt * 5);
+        if (B.t <= 0) { B.mode = 'duel'; glow.opacity = 0; }
       } else if (B.mode === 'lights' || B.mode === 'beam') {
         const A = ACTS[B.mode];
         glow.color.setHex(B.mode === 'beam' ? 0xff5a40 : LIGHT); glow.opacity = 0.85 * Math.min(1, 1 - B.t / B.wind);
@@ -179,10 +218,14 @@ export const KeeperMixin = {
           B.model.swing = null; glow.opacity = 0;
           if (B.mode === 'lights') {
             const yaw = Math.atan2(dx, dz);
-            for (let i = 0; i < A.n; i++) { const a = yaw + (i - (A.n - 1) / 2) * A.spread; this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 1.0, z: B.z + Math.cos(a) * 1.0, y: C.y + 1.3, vx: Math.sin(a) * A.v, vz: Math.cos(a) * A.v, dmg: A.dmg, r: 0.34, color: 0xffd27a, life: 2.6 }); }
+            for (let i = 0; i < A.n; i++) { const a = yaw + (i - (A.n - 1) / 2) * A.spread; this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 1.0, z: B.z + Math.cos(a) * 1.0, y: C.y + 1.3, vx: Math.sin(a) * A.v, vz: Math.cos(a) * A.v, dmg: A.dmg, r: 0.34, color: 0xffd27a, life: 2.6, by: { who: 'alma', kind: 'shots' } }); }
             sfx('ember');
+            // a second wave, aimed anew
+            if (++B.waves < A.waves) { B.model.cast(); B.wind = B.t = A.gap * this.windK; return; }
           }
           B.model.cast(); B.mode = 'duel'; B.cool = A.cool * (p3 ? 0.8 : 1);
+          // the beam may come once more at once, where you are now (never a third time)
+          if (B.lastAct === 'beam' && !B.twice && Math.random() < A.twice) { B.twice = true; this.keeperAct('beam', A.again); } else B.twice = false;
         }
       }
     }
@@ -191,9 +234,9 @@ export const KeeperMixin = {
   },
 
   /** A move from afar: slow lights at you, or a beam along the floor (at you, or at your creatures when they crowd). */
-  keeperAct(id) {
+  keeperAct(id, wind = ACTS[id].wind) {
     const B = this.keeper, P = this.player, A = ACTS[id];
-    B.mode = id; B.wind = B.t = A.wind * this.windK;
+    B.mode = id; B.wind = B.t = wind * this.windK; B.waves = 0;
     sfx('warn');
     if (id !== 'beam') return;
     const clump = B.phase === 1 ? this.armyClump(2.6, B, 14) : null, q = clump && clump.n >= 2 && Math.random() < 0.45 ? clump : P;
@@ -203,7 +246,7 @@ export const KeeperMixin = {
       sfx('charge'); this.shake = Math.max(this.shake, 0.15);
       this.beamFlash(x, z, yaw, A);
       const hit = (o, r) => { const rx = o.x - x, rz = o.z - z, along = rx * Math.sin(yaw) + rz * Math.cos(yaw), side = Math.abs(rx * Math.cos(yaw) - rz * Math.sin(yaw)); return along > 0 && along < A.len && side < A.w / 2 + r; };
-      if (hit(P, PLAYER.r * 0.7)) this.hurtPlayer(A.dmg, { x: Math.sin(yaw), z: Math.cos(yaw) }, { unblockable: true });
+      if (hit(P, PLAYER.r * 0.7)) this.hurtPlayer(A.dmg, { x: Math.sin(yaw), z: Math.cos(yaw) }, { unblockable: true, by: { who: 'alma', kind: 'strip' } });
       for (const c of [...this.friends]) if (hit(c, c.def.r * 0.6)) this.hurtFriend(c, A.army);
     });
   },
@@ -241,7 +284,7 @@ export const KeeperMixin = {
     for (const l of Object.values(T.lamps)) { l.lit = true; l.p = 0; l.dark = 0; l.beamOn = 1; }
     sfx('bell');
     this.fx.ring(B.x, C.y, B.z, 6, LIGHT, 0.7);
-    this.gazeT = again ? 4 : 6; this.gazeN = 0; this.helpT = again ? 2.5 : 5;
+    this.gazeT = again ? 3 : 4.5; this.rainT = again ? 3.5 : 6; this.rain = 0; this.gazeN = 0; this.helpT = again ? 2.5 : 5;
     this.keeperSays(again ? 'keeper.rise2' : 'keeper.rise', 4);
     if (!again) this.tipOnce('lamps', t('tip.lamps'));
   },
@@ -259,14 +302,29 @@ export const KeeperMixin = {
     B.x += (C.cx - B.x) * Math.min(1, dt * 2.5); B.z += (C.cz - B.z) * Math.min(1, dt * 2.5);
     B.lift += (KEEPER.lift - B.lift) * Math.min(1, dt * 2);
     B.face = turnTo(B.face, Math.atan2(P.x - B.x, P.z - B.z), dt * 3);
+    // between the gazes, lights at you, aimed where you are heading: turn to them with your guard up, or roll
+    if ((this.rainT -= dt) <= 0) {
+      this.rainT = ACTS.rain.every * this.windK * (B.falls ? 0.8 : 1);
+      this.rain = ACTS.rain.wind * this.windK; sfx('warn');
+    }
+    if (this.rain > 0) {
+      const G = this.keeperGlow.material; G.color.setHex(LIGHT); G.opacity = 0.9 * (1 - this.rain / (ACTS.rain.wind * this.windK));
+      if ((this.rain -= dt) <= 0) {
+        G.opacity = 0; B.model.cast(); sfx('ember');
+        const A = ACTS.rain, d = Math.hypot(P.x - B.x, P.z - B.z), lead = (d / A.v) * 0.75, yaw = Math.atan2(P.x + P.vx * lead - B.x, P.z + P.vz * lead - B.z);
+        for (let i = 0; i < A.n; i++) { const a = yaw + (i - (A.n - 1) / 2) * A.spread; this.shoot({ from: 'boss', x: B.x + Math.sin(a), z: B.z + Math.cos(a), y: C.y + 1.3, vx: Math.sin(a) * A.v, vz: Math.cos(a) * A.v, dmg: A.dmg, r: 0.34, color: 0xffd27a, life: 2.4, by: { who: 'alma', kind: 'shots' } }); }
+      }
+    }
     // the lamp's gaze: by turns where creatures stand together (time to call them back), and where you are
     if ((this.gazeT -= dt) <= 0) {
-      const clump = this.friends.length ? this.armyClump(3, null, 99) : null, army = clump && this.gazeN % 2 === 0;
-      this.gazeN++;
-      this.gazeT = (B.falls ? 4.2 : 5) * this.windK;
-      this.lampGaze(army ? clump : P, army ? ACTS.gazeArmy : ACTS.gazeYou);
+      const clump = this.friends.length ? this.armyClump(3, null, 99) : null, army = clump && this.gazeN % 3 === 0;
+      const n3 = this.gazeN++ % 3 === 2;
+      this.gazeT = (B.falls ? 3.1 : 3.8) * this.windK;
+      // (every third time a hollow ring round you)
+      if (n3) this.hollow('alma', P.x, P.z, 0xffd27a, ACTS.hollow);
+      else this.lampGaze(army ? clump : P, army ? ACTS.gazeArmy : ACTS.gazeYou);
       B.model.cast(1);
-      if (army && !B.told.back) { B.told.back = true; this.tipOnce('gaze', t('tip.gaze')); }
+      if (army && !n3 && !B.told.back) { B.told.back = true; this.tipOnce('gaze', t('tip.gaze')); }
     }
   },
 
@@ -279,7 +337,7 @@ export const KeeperMixin = {
     this.fx.warn(x, C.y, z, A.r, wind, () => {
       if (this.state !== 'play' || this.keeper.state !== 'duel') return;
       this.fx.ring(x, C.y, z, A.r + 0.3, 0xffb080, 0.4); sfx('boom'); this.shake = Math.max(this.shake, 0.18);
-      if (Math.hypot(this.player.x - x, this.player.z - z) < A.r + PLAYER.r * 0.7) this.hurtPlayer(A.dmg, null, { unblockable: true });
+      if (Math.hypot(this.player.x - x, this.player.z - z) < A.r + PLAYER.r * 0.7) this.hurtPlayer(A.dmg, null, { unblockable: true, by: { who: 'alma', kind: 'circle' } });
       for (const c of [...this.friends]) if (Math.hypot(c.x - x, c.z - z) < A.r + c.def.r * 0.6) this.hurtFriend(c, A.army);
     }, 0xff6a50);
   },

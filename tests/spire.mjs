@@ -250,7 +250,7 @@ const moves = await page.evaluate(() => {
       if (K.cue && cue === null) cue = K.mt;
       P.stam = 100; T.hold(1, held, move, null, 1 / 60); t += 1 / 60;
     }
-    P.rolled = false; const r = { t: +t.toFixed(2), glow, cue: cue === null ? null : +cue.toFixed(2), hurt: h - P.hp, mode: K.mode, say: mv.wind, parry: mv.parry };
+    P.rolled = false; const r = { t: +t.toFixed(2), glow, cue: cue === null ? null : +cue.toFixed(2), hurt: h - P.hp, mode: K.mode, say: mv.wind, parry: mv.parry, poise: K.poise, full: K.rival.poise };
     K.mode = 'duel'; return r;
   };
   for (const [ph, set] of [[1, 'p1'], [3, 'p3']]) for (const id of Object.keys(T.K.KEEPER_MOVES[set].moves)) { out[`${set} ${id}`] = { stand: run(ph, id, 'stand'), guard: run(ph, id, 'guard'), roll: run(ph, id, 'roll'), gentle: run(ph, id, 'stand', true) }; }
@@ -259,14 +259,14 @@ const moves = await page.evaluate(() => {
 });
 for (const [n, m] of Object.entries(moves)) {
   const w = m.stand.say, gold = m.stand.parry;
-  check(Math.abs(m.stand.t - w) < 0.05 && m.stand.glow === (gold ? 'gold' : 'red') && m.stand.hurt > 0 && (gold ? m.stand.cue > 0.2 && m.guard.hurt === 0 && m.guard.mode === 'stagger' : m.guard.mode !== 'stagger') && m.roll.hurt === 0, `${n}: ${m.stand.glow}, lands after ${m.stand.t} s, ${m.stand.hurt} if you stand there; ${gold ? `a glint ${m.stand.cue} s before, and a guard then throws her off balance` : `a guard does not parry it`}; a roll away: 0`);
+  check(Math.abs(m.stand.t - w) < 0.05 && m.stand.glow === (gold ? 'gold' : 'red') && m.stand.hurt > 0 && (gold ? m.stand.cue > 0.2 && m.guard.hurt === 0 && m.guard.mode === 'after' && m.guard.poise < m.guard.full : m.guard.mode !== 'stagger') && m.roll.hurt === 0, `${n}: ${m.stand.glow}, lands after ${m.stand.t} s, ${m.stand.hurt} if you stand there; ${gold ? `a glint ${m.stand.cue} s before, and a guard then takes ${Math.round(m.guard.full - m.guard.poise)} of her ${m.guard.full} balance (three parries, or two and a few blows, make her reel)` : `a guard does not parry it`}; a roll away: 0`);
   check(Math.abs(m.gentle.t - w * 1.5) < 0.05 && m.gentle.hurt < m.stand.hurt, `${n}, Gentle: ${m.gentle.t} s, ${m.gentle.hurt}`);
 }
 const acts = await page.evaluate(() => {
   const K = T.fight({ army: ['coal', 'pup'] }), P = game.player, out = {}, A = T.K.ACTS;
   const base = () => { game.setGentle(false); K.phase = 1; K.rival = T.K.KEEPER_MOVES.p1; K.mode = 'duel'; game.resetRival(K); K.cool = K.mcool = K.pcool = 99; T.face(8); game.friends.forEach((c, i) => { c.hp = c.max; c.x = P.x + 9; c.z = 5 + i; }); game.save.order = 'hold'; game.holdAt = { x: P.x + 9.5, z: 5, face: 0 }; }; // (out of the way: a creature between you takes a light for you)
   const rnd = Math.random;
-  const act = (id, move) => { base(); Math.random = () => 0.99; game.keeperAct(id); Math.random = rnd; const h = P.hp, col = []; let t = 0, seen = 0; T.hold(150, [], move, () => { t += 1 / 60; K.cool = K.mcool = 99; if (K.mode === id) seen = t; }, 1 / 60); return { tell: +seen.toFixed(2), hurt: h - P.hp }; };
+  const act = (id, move) => { base(); Math.random = () => 0.99; game.keeperAct(id); Math.random = rnd; const h = P.hp, col = []; let t = 0, seen = 0, waves = 0; T.hold(150, [], move, () => { t += 1 / 60; K.cool = K.mcool = 99; if (K.mode === id && !(K.waves > 0)) seen = t; waves = Math.max(waves, K.mode === id ? K.waves + 1 : 0); }, 1 / 60); return { waves, tell: +seen.toFixed(2), hurt: h - P.hp }; };
   out.lights = act('lights'); out.lightsStep = act('lights', { x: 1, y: 0.0 }); out.beam = act('beam'); out.beamStep = act('beam', { x: 1, y: 0 });
   base(); game.keeperAct('lights'); let n = 0; T.hold(80, [], undefined, () => { n = Math.max(n, game.shots.length); K.cool = 99; }, 1 / 60); out.n = n;
   // the lamp's gaze, on creatures and on you (part 2)
@@ -274,10 +274,10 @@ const acts = await page.evaluate(() => {
   out.gazeArmy = gaze('army', true); game.friends.length < 2 && game.spawnCreature('pup', P.x, P.z + 2); out.gazeBack = gaze('army', false); out.gazeYou = gaze('you', true); out.gazeStep = gaze('you', false);
   return out;
 });
-check(Math.abs(acts.lights.tell - 0.95) < 0.06 && acts.n === 3 && acts.lights.hurt > 0 && acts.lightsStep.hurt === 0, `slow lights: ${acts.lights.tell} s of raising the lantern, then ${acts.n} at once; ${acts.lights.hurt} if you stand, 0 if you walk aside`);
-check(Math.abs(acts.beam.tell - 1.2) < 0.06 && acts.beam.hurt === 18 && acts.beamStep.hurt === 0, `the beam: a red strip ${acts.beam.tell} s ahead, ${acts.beam.hurt} if you stay in it, 0 if you step off`);
+check(Math.abs(acts.lights.tell - 0.95) < 0.06 && acts.n === 3 && acts.lights.waves === 2 && acts.lights.hurt > 0 && acts.lightsStep.hurt === 0, `slow lights: ${acts.lights.tell} s of raising the lantern, then ${acts.n} at once, and ${acts.n} more aimed anew; ${acts.lights.hurt} if you stand, 0 if you walk aside`);
+check(Math.abs(acts.beam.tell - 1.1) < 0.06 && acts.beam.hurt === 25 && acts.beamStep.hurt === 0, `the beam: a red strip ${acts.beam.tell} s ahead, ${acts.beam.hurt} if you stay in it, 0 if you step off`);
 check(Math.abs(acts.gazeArmy.life - 2.3) < 0.02 && acts.gazeArmy.army >= 30 && acts.gazeBack.army === 0, `the lamp's gaze on your creatures: ${acts.gazeArmy.life} s ahead, ${acts.gazeArmy.army} to those that stay; called back in time: ${acts.gazeBack.army}`);
-check(Math.abs(acts.gazeYou.life - 1.5) < 0.02 && acts.gazeYou.hurt === 18 && acts.gazeStep.hurt === 0, `the gaze on you: ${acts.gazeYou.life} s ahead, ${acts.gazeYou.hurt}, or 0 if you walk off`);
+check(Math.abs(acts.gazeYou.life - 1.5) < 0.02 && acts.gazeYou.hurt === 24 && acts.gazeStep.hurt === 0, `the gaze on you: ${acts.gazeYou.life} s ahead, ${acts.gazeYou.hurt}, or 0 if you walk off`);
 
 // ---------- the parts of the fight ----------
 const parts = await page.evaluate(() => {
