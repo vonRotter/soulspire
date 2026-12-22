@@ -420,6 +420,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   The values are assumptions, written down there with their reasons. Without arguments a short check; `table` prints the
   whole table (over an hour), `run` and `campaign` one line of it. `tests/camps.mjs` does the same for groups of
   ordinary foes (a table only).
+- `tests/camera.mjs`: the view at 48 awkward spots (by rocks, columns, cliffs, and the tower's walls), turned all the way round
+  and walked past: he is never hidden, the view is never under the ground, never jumps, and seldom swings by itself.
 - `tests/voice.mjs`: read-aloud with different voices on the device (never an English one for Norwegian), the menu's line,
   and that characters talk in their own voices when nobody reads.
 - `tests/sound.mjs`: the sound, rendered offline and measured: levels, that notes belong to their scale, that tells sound
@@ -439,6 +441,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
 
 ## Code
 
+`src/game/camera.js` is the view behind the wizard: it feels its way back through the scenery that is really drawn
+(`src/core/trace.js`), glides in before a wall instead of jumping, and lets what stands between open up round him.
 `src/game/game.js` runs the game (shrines, souls, camera, fading, the save) and mixes in the rest:
 `src/game/combat.js` (the wizard: stamina, staff, guard and parry, lock-on, spells, getting hit), `src/game/foes.js`
 (the foes' moves, awareness, turns, poise, souls), `src/game/bosses.js` (Morrow's duel and the rivals' close

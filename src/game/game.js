@@ -8,6 +8,7 @@ import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
 import { inTower, stairWay } from './towermap.js';
 import { World, heightAt, SHRINES, shrineSeat } from './world.js';
+import { CameraMixin } from './camera.js';
 import { LibraryMixin } from './library.js';
 import { CAMPS, SPIRE } from './layout.js';
 import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
@@ -87,6 +88,7 @@ export class Game {
     fill.position.set(20, 15, 40);
     this.scene.add(hemi, this.sun, this.sun.target, fill);
     this.world = new World(this.scene);
+    this.makeSolids();
     this.motes = new Motes(this.scene, this.gfx === 'low' ? 110 : 300);
     this.composer = makeComposer(this.renderer, this.scene, this.camera);
     this.setGfx(this.gfx);
@@ -635,25 +637,10 @@ export class Game {
       if (O.go) O.k -= dt / 1.4;
       if (O.k <= 0) this.opening = null;
     }
-    // look a little ahead of and above the wizard (over the shoulder), so the way ahead shows
-    const head = new THREE.Vector3(P.x + f.x * 1.6, P.y + 1.55, P.z + f.z * 1.6);
-    const dist = this.camDist, up = Math.sin(this.camPitch) * dist, back = Math.cos(this.camPitch) * dist;
-    const want = new THREE.Vector3(P.x - f.x * back, P.y + 1.3 + up, P.z - f.z * back);
-    // keep the camera inside the walkable space: the columns, walls and cliffs stand at its edge, and the camera
-    // behind one of them would hide the fight
-    let reach = 1;
-    for (let i = 1; i <= 12; i++) {
-      const s = i / 12, x = P.x + (want.x - P.x) * s, z = P.z + (want.z - P.z) * s;
-      if (this.world.camBlocked(x, z)) { reach = Math.max(0.45, (i - 1) / 12); break; }
-    }
-    // pulled in at the edge: rise instead, so the view stays wide and looks down over the wizard's shoulder
-    if (reach < 1) { want.x = P.x + (want.x - P.x) * reach; want.z = P.z + (want.z - P.z) * reach; want.y += (1 - reach) * 2.6; }
-    want.y = Math.max(want.y, heightAt(want.x, want.z) + 0.8);
-    if (this.opening) { const k = O.k * O.k * (3 - 2 * O.k); want.lerp(O.pos, k); head.lerp(O.look, k); }
-    const k = this.camSnap ? 1 : Math.min(1, dt * 10); // (no glide across the vale after coming back at a shrine)
+    // the view behind him (camera.js); the first look eases into it
+    this.follow(dt);
+    if (this.opening) { const k = O.k * O.k * (3 - 2 * O.k); this.camPos.lerp(O.pos, k); this.camLook.lerp(O.look, k); }
     this.camSnap = false;
-    this.camPos.lerp(want, k);
-    this.camLook.lerp(head, k);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     // a shake when a heavy blow lands
@@ -677,6 +664,7 @@ export class Game {
 
   render() {
     this.sky.position.copy(this.camera.position);
+    this.seeWho();
     this.motes.update(this.lastDt || 0.016, this.camLook);
     const g = this.composer.grade.uniforms;
     g.hurt.value = Math.max(0, g.hurt.value - (this.lastDt || 0.016) * 1.8);
@@ -707,4 +695,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, SoundMixin);
+Object.assign(Game.prototype, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, SoundMixin);

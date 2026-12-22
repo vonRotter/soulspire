@@ -140,7 +140,7 @@ export const SpireMixin = {
     if (!v.f) { this.leaveSpire(); return; }
     const dx = v.x - P.x, dz = v.z - P.z, up = v.f.y > floorAt(P.x).y;
     P.x = v.x; P.z = v.z;
-    this.camPos.x += dx; this.camPos.z += dz; this.camLook.x += dx; this.camLook.z += dz;
+    this.camPos.x += dx; this.camPos.z += dz; this.camLook.x += dx; this.camLook.z += dz; this.view.x += dx; this.view.z += dz;
     this.opening = null; P.lock = null;
     if (this.save.order === 'hold') this.save.order = 'follow';
     this.friends.forEach((c, i) => {
