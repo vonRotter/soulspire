@@ -866,3 +866,4 @@ export function makeSoulPile() {
 }
 
 export { darken };
+export { makeLampling } from './keepermodel.js';

@@ -384,6 +384,7 @@ export const CombatMixin = {
     if (this.boss.state === 'duel') list.push(this.boss);
     if (this.quill.state === 'duel') list.push(this.quill);
     if (this.third?.state === 'duel') list.push(this.third);
+    for (const B of [this.echo, this.keeper]) if (B?.state === 'duel' && !B.away) list.push(B); // (inside the Soulspire)
     return list;
   },
 
@@ -624,6 +625,7 @@ export const CombatMixin = {
       }
     }
     if (big && e.def.shield) e.guardOff = 3; // the burst knocks the shield aside (the warden's pose shows it)
+    if (e.armor) { dmg = e.armor(dmg, o); if (dmg <= 0) return 'miss'; } // (an echo, the keeper: spire.js, keeper.js)
     e.hp -= dmg;
     e.flash = 0.12;
     if (push) { e.push.x += push.x; e.push.z += push.z; }
@@ -632,7 +634,7 @@ export const CombatMixin = {
     const poise = o.poise ?? (big ? 30 : 4);
     if (e.boss) {
       e.recent += o.crit ? 0 : o.staff ? dmg * 0.6 : o.creature ? dmg * 0.3 : dmg; // (pressed hard, a rival blinks away; ripostes do not count)
-      if (e.hp <= 0) { (e === this.third ? this.thirdYields() : e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
+      if (e.hp <= 0) { (e.onYield ? e.onYield() : e === this.third ? this.thirdYields() : e === this.quill ? this.quillYields() : this.bossYields()); return 'hit'; }
       this.rivalHurt(e, poise);
       return 'hit';
     }

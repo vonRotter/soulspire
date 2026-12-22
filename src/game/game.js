@@ -10,6 +10,7 @@ import { LibraryMixin } from './library.js';
 import { CAMPS, SPIRE } from './layout.js';
 import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
 import { GODS } from './strings.js';
+import './strings-spire.js';
 import { makeSoulPile } from './models.js';
 import { ArmyMixin, costOf } from './army.js';
 import { SacrificeMixin, wellStart } from './sacrifice.js';
@@ -19,6 +20,9 @@ import { BossMixin } from './bosses.js';
 import { GearMixin } from './gear.js';
 import { ThirdMixin } from './rival3.js';
 import { IslandMixin } from './island.js';
+import { SpireMixin, freshSpire } from './spire.js';
+import { KeeperMixin } from './keeper.js';
+import { EndingMixin } from './ending.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -38,7 +42,7 @@ const SAVE_KEY = 'soulspire.v1';
 // holds each: 'me' or a rival), altars (each rival: 'yielded' or 'banished'), seals, loose (souls on the ground), called)
 export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false, third: false,
   world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0,
-  army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false });
+  army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false, spire: freshSpire() });
 
 export class Game {
   constructor(root) {
@@ -100,6 +104,7 @@ export class Game {
     this.makeBoss();
     this.makeQuill();
     this.makeThird(); // (the terraces' rival: rival3.js)
+    this.makeSpire(); // (inside the Soulspire: spire.js)
     this.buildAltarBeams();
     this.spawnFoes();
     this.placeAtShrine();
@@ -260,9 +265,9 @@ export class Game {
     this.applyPlaces();
     this.applyWells();
     this.applySeals();
-    this.endCam = false;
     this.recomputeStats();
     this.applyGear();
+    this.setMood(this.save.spire?.choice, true); // (how the ending left the vale)
     this.resetVale();
     this.placeAtShrine();
     this.loadArmy();
@@ -371,6 +376,7 @@ export class Game {
     this.resetQuill();
     this.resetRival(this.quill);
     this.resetThird();
+    this.resetSpire();
     this.placeRivals();
     this.hud.setBoss(null);
     this.player.lock = null;
@@ -405,6 +411,7 @@ export class Game {
       this.idleWorld(dt);
       return;
     }
+    if (this.state === 'pass') { this.updatePass(dt); this.idleWorld(dt); return; } // (through the Soulspire's door)
     if (this.state !== 'play') { this.idleWorld(dt); return; }
     if (I.pressed('pause')) { this.pause(); return; }
     this.updatePlayer(dt);
@@ -416,6 +423,7 @@ export class Game {
     if (qLock && Q.state === 'duel') { Q.face = qFace; Q.obj.rotation.y = qFace; }
     this.updateArmy(dt);
     this.updateThird(dt); // (after the army: amber slows the creatures)
+    this.updateSpire(dt);
     this.updateShots(dt);
     this.updateSouls(dt);
     this.updateSites(dt);
@@ -437,6 +445,7 @@ export class Game {
     this.boss.model.update(dt, 0);
     this.quill.model.update(dt, 0);
     this.third.model.update(dt, 0);
+    this.towerIdle(dt);
     this.updateCamera(dt);
     if (this.state !== 'title' && this.state !== 'god') this.hud.update(dt, this);
   }
@@ -461,7 +470,7 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return this.nearGear() || this.nearPlace() || this.nearSite(); // gear to take, a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
+    return this.nearSpire() || this.nearAlma() || this.nearGear() || this.nearPlace() || this.nearSite(); // gear to take, a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
   }
 
   checkPlaces() {
@@ -470,7 +479,7 @@ export class Game {
     if (this.player.rest) this.hud.setPrompt(t('p.restMenu'), this.input.usedPad ? 'B' : 'E'); // (by the fire: the shrine's menu)
     else if (R) this.hud.setPrompt(t(R.kind === 'well' ? 'p.wellRitual' : (this.altarCreature(R.site) ? 'p.altarRitual' : 'p.altarNeed')), false);
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
-    else this.hud.setPrompt(this.siteHint() || this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
+    else this.hud.setPrompt(this.spireHint() || this.siteHint() || this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
@@ -578,7 +587,7 @@ export class Game {
       const want = Math.atan2(-(P.lock.x - P.x), -(P.lock.z - P.z));
       this.camYaw = turnTo(this.camYaw, want, dt * 5);
     }
-    if (this.endCam) { this.endCamera(dt); return; }
+    if (this.viewCam) { this.towerCamera(dt); return; }
     if (this.state === 'title' || this.state === 'god') {
       // the title: a slow look across the vale up at the spire
       this.camYaw = 0.15 * Math.sin(this.time * 0.1);
@@ -671,4 +680,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin);

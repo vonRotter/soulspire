@@ -13,6 +13,7 @@
 // over the souls foes leave on the ground. At a well or an altar it starts the ritual and keeps kneeling (a guard
 // only pauses it) while its army deals with what comes; a hit breaks it, and it fights and starts again.
 import { GOD_ARMY, costOf } from '../src/game/army.js';
+import { FLOORS, STAIR, SCALES, LAMPS, LOOKS, at as towerAtPolar, inTower, floorAt, towerAt } from '../src/game/towermap.js';
 
 /** The army the autopilot calls, in order (roles: 0 fighter, 1 ranged, 2 sturdy, 3 helper). */
 const WANT = [0, 2, 1, 0, 3, 1];
@@ -47,14 +48,16 @@ export function installBot(game, FL, plan) {
     for (const [n, s] of Object.entries(bot.hold)) { if (s > 0) { F.held.add(n); bot.hold[n] = s - 1; } }
     if (game.player.stam < 12 && bot.hold.block) { bot.hold.block = 0; F.held.delete('block'); } // (a guard with no stamina breaks)
     if (game.state !== bot.lastState) { bot.log.push(game.state); bot.lastState = game.state; }
-    if (game.hud.menuState) { bot.hold = {}; if (game.state === 'win') press('confirm'); else if (game.state === 'shrine') bot.shrine(); return; }
+    if (game.hud.menuState) { bot.hold = {}; if (game.state === 'choice' && bot.pickLight && game.hud.menuState.index !== bot.pickLight) press('right'); else if (game.state === 'win' || game.state === 'choice') press('confirm'); else if (game.state === 'shrine') bot.shrine(); return; }
     if (game.state === 'dialog') { bot.hold = {}; press('confirm'); return; }
     if (game.state !== 'play') return;
     // (for the report: how big the army is as each rival's duel begins)
     bot.duelArmy ||= {};
-    for (const [id, B] of [['morrow', game.boss], ['quill', game.quill], ['third', game.third]]) if (B?.state === 'duel' && bot.duelArmy[id] === undefined) bot.duelArmy[id] = game.friends.length;
-    const L = plan[bot.leg];
+    for (const [id, B] of [['morrow', game.boss], ['quill', game.quill], ['third', game.third], ['alma', game.keeper]]) if (B?.state === 'duel' && bot.duelArmy[id] === undefined) bot.duelArmy[id] = game.friends.length;
+    let L = plan[bot.leg];
     if (!L) return;
+    // (faded on the way up, or out by the door: in at the spire's door again)
+    if (L.region === 'spire' && !inTower(P.x)) L = { ...L, region: 'hub', home: L.hub, to: L.door, use: true, floor: undefined, shrine: null };
     // after fading you come back at the last shrine you rested at: the way counts from there
     if ((game.save.faded || 0) !== (bot.fadedSeen ?? (bot.fadedSeen = game.save.faded || 0))) { bot.fadedSeen = game.save.faded || 0; bot.regions = new Set(); bot.legFaded = true; bot.fromReg = null; }
     bot.regions.add(FL.regionAt(P.x, P.z));
@@ -74,7 +77,8 @@ export function installBot(game, FL, plan) {
     const roll = (dx, dz) => { bot.hold = {}; F.held.clear(); press('dodge', dirOf(dx, dz)); bot.rolls = (bot.rolls || 0) + 1; };
     // light the leg's shrine, then rest at it once (lighting no longer heals: resting does, and wakes the foes again);
     // hurt with no flask left, back to a fire for another rest: the region's shrine once rested at, else the hub's
-    const worn = P.hp < 55 && P.flasks === 0 && !(bot.t < bot.noBack);
+    const inside = inTower(P.x); // (inside the Soulspire there is one fire, by the gallery: no going back in between)
+    const worn = !inside && P.hp < 55 && P.flasks === 0 && !(bot.t < bot.noBack);
     const home = bot.rested[L.region] ? { id: L.region, to: L.home } : { id: 'landing', to: L.hub };
     for (const s of game.world.shrines) {
       const mine = L.shrine === s.id && !bot.rested[s.id], back = worn && home.id === s.id;
@@ -168,7 +172,7 @@ export function installBot(game, FL, plan) {
     if (bot.hold.block > 0) return; // (holding the guard a moment after a blow)
     // a sip from the flask when it is safe: nothing flying this way, no rival about to cast (a blow mid-sip spills it)
     const calm = !game.shots.some((s) => s.from !== 'player' && Math.hypot(s.x - P.x, s.z - P.z) < 9)
-      && ![game.boss, game.quill, game.third].some((B) => B && B.state === 'duel' && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press', 'lob', 'swarm', 'burst'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)))
+      && ![game.boss, game.quill, game.third, game.echo, game.keeper].some((B) => B && B.state === 'duel' && !B.away && (['feathers', 'mirror', 'shoot', 'volley', 'melee', 'press', 'lob', 'swarm', 'burst'].includes(B.mode) || (B.mode === 'duel' && B.cool < 0.8)))
       && !(game.third?.swarms.length);
     if (P.hp < 45 && P.flasks > 0 && !P.drink && !busy && (calm || P.hp < 20) && (!foe || fd > 5 || foe.state === 'stagger' || P.hp < 25)) { press('flask'); return; }
     // ---- the army ----
@@ -177,7 +181,8 @@ export function installBot(game, FL, plan) {
     // calling a creature: keep the button held until it comes (the dangers above may roll out of it)
     if (P.channel || bot.hold.summon > 0) { if (!P.channel && bot.hold.summon < 30) { bot.hold.summon = 0; bot.sumRest = bot.t + 0.5; } return; }
     const army = game.friends, fight = foe && fd < 15 && game.engaged(foe), o = game.save.order;
-    if (army.length && bot.t - (bot.orderT ?? -9) > 2) {
+    if (inside && bot.inTower(L, go, roll, busy, foe, fd)) return;
+    if (army.length && !(inside && o === 'hold') && bot.t - (bot.orderT ?? -9) > 2) {
       // (fall back, a long press of follow, when going back to a fire hurt; attack in a fight; follow on the way)
       if (worn && !fight && o !== 'back') { bot.orderT = bot.t; holdFor('orderFollow', 22); return; }
       if (fight && o !== 'attack') { bot.orderT = bot.t; press('orderAttack'); return; }
@@ -185,7 +190,7 @@ export function installBot(game, FL, plan) {
     }
     // (souls go to levels too: outside a duel, an army of two or more is only filled from what is left over after the
     // next level's price)
-    const want = bot.wantKind(), duel = [game.boss, game.quill, game.third].some((B) => B?.state === 'duel');
+    const want = bot.wantKind(), duel = [game.boss, game.quill, game.third, game.keeper].some((B) => B?.state === 'duel');
     const spare = game.save.souls - (duel || army.length < 2 ? 0 : Math.min(game.levelPrice?.() ?? 0, 99));
     if (want && spare >= costOf(want).souls && !busy && !(bot.sumRest > bot.t) && (!foe || (fd > 14 && !fight) || fd > 20) && !game.summonBlock(want)) {
       if (game.pickKind() !== want) { press('summon'); return; } // (a tap: the next kind)
@@ -228,6 +233,7 @@ export function installBot(game, FL, plan) {
       if (bot.t - bot.soulT > 6) bot.ignore.set(soul, bot.t + 600);
       else { go(soul.x - P.x, soul.z - P.z); return; }
     }
+    if (inside) { bot.climb(L, go); return; }
     // on along the leg (or back to the fire): down the slope of walking distance to its goal
     const goal = worn ? home.to : L.to;
     const fl = fieldTo(goal);
@@ -253,6 +259,96 @@ export function installBot(game, FL, plan) {
     if (nx) go(nx[0] - P.x, nx[1] - P.z); else go(goal[0] - P.x, goal[1] - P.z);
     // sprint on the way (the roll button held a good while: let go quickly, it would roll)
     if (P.stam > 60 && !P.sprint && here > 8) holdFor('dodge', 12);
+  };
+
+  /** Inside the Soulspire: on towards the leg's floor (by the halls' doors and the stairs round the outside), then to
+   * the leg's spot on it. */
+  bot.climb = (L, go) => {
+    const P = game.player, f = floorAt(P.x), i = L.floor ?? f.i;
+    const to = (p) => go(p.x - P.x, p.z - P.z);
+    // stuck for a while: a little shake
+    const here = `${Math.round(P.x / 2)},${Math.round(P.z / 2)}`;
+    if (here !== bot.towerHere) { bot.towerHere = here; bot.towerT = bot.t; }
+    if (bot.t - bot.towerT > 5 && f.i < i) { bot.towerT = bot.t; bot.unstick = bot.t + 0.5; bot.unstickA = Math.random() * 6.28; bot.stuck = (bot.stuck || 0) + 1; }
+    if (bot.unstick > bot.t) { go(Math.sin(bot.unstickA), Math.cos(bot.unstickA)); return; }
+    if (f.i >= i) { go(L.to[0] - P.x, L.to[1] - P.z); return; }
+    const dx = P.x - f.cx, dz = P.z - f.cz, r = Math.hypot(dx, dz), a = Math.atan2(dx, dz), part = towerAt(P.x, P.z).part;
+    if (part === 'hall' && r < 12.6) {
+      // to the door (first to in front of it), out of it
+      const off = Math.abs(Math.atan2(Math.sin(a - f.out), Math.cos(a - f.out)));
+      to(towerAtPolar(f, f.out, r > 7.5 && off < 0.16 ? 13.9 : 8.2));
+      return;
+    }
+    let up = (a - f.out) % (Math.PI * 2); if (up < -0.6) up += Math.PI * 2;
+    if (up > STAIR.sweep - 0.1) { to(towerAtPolar(f, f.out + STAIR.sweep, 10.2)); return; }
+    to(towerAtPolar(f, f.out + Math.min(STAIR.sweep, up + 0.22), STAIR.r));
+  };
+  /** The halls' own rules: the amber hall's scales (an army on hold on one, you on the other). True: it acted. */
+  bot.inTower = (L, go, roll, busy, foe, fd) => {
+    const P = game.player, f = floorAt(P.x), S = game.save.spire, army = game.friends;
+    const near = (p, d) => Math.hypot(P.x - p.x, P.z - p.z) < d;
+    if (f.id === 'amber' && S.stage < 2 && towerAt(P.x, P.z).part === 'hall') {
+      if (!army.length) {
+        if (game.springNeeded()) { const s = game.world.tower.spring; if (near(s, 1.9)) press('use'); else go(s.x - P.x, s.z - P.z); return true; }
+        return false; // (the rules below call one)
+      }
+      if (game.save.order !== 'hold') {
+        if (near(SCALES[0], 0.7)) press('orderHold'); else go(SCALES[0].x - P.x, SCALES[0].z - P.z);
+        return true;
+      }
+      const c = army.find((q) => Math.hypot(q.x - SCALES[0].x, q.z - SCALES[0].z) < SCALES[0].r);
+      if (!c && near(SCALES[0], 3)) return true; // (waiting for them to come to it)
+      if (!near(SCALES[1], 0.7)) go(SCALES[1].x - P.x, SCALES[1].z - P.z);
+      return true;
+    }
+    if (f.id === 'crown' && game.keeper?.state === 'duel') return bot.keeperFight(go, roll, busy, foe, fd);
+    if (game.save.order === 'hold' && f.id !== 'crown') { press('orderFollow'); return true; }
+    return false;
+  };
+
+  /** The keeper at the top. The duels: as with any rival (in the ring of light, only her). The three lamps: the army
+   * on hold at one, itself at the others in turn; lamplings close by are fought off; a red circle on the army: fall
+   * back. When she falls, everyone at her. Souls that lie about are turned into creatures when nobody is near. */
+  bot.keeperFight = (go, roll, busy, foe, fd) => {
+    const P = game.player, K = game.keeper, army = game.friends, o = game.save.order, dist = (q) => Math.hypot(q.x - P.x, q.z - P.z), kd = dist(K);
+    const order = (id) => { if (o === id || !army.length || bot.t - (bot.orderT ?? -9) < 0.8) return false; bot.orderT = bot.t; if (id === 'back') holdFor('orderFollow', 22); else press({ hold: 'orderHold', attack: 'orderAttack', follow: 'orderFollow' }[id]); return true; };
+    if (busy && !P.atk) return true;
+    // a creature called while there is room to (between the parts, or with nobody close)
+    const want = bot.wantKind(), calm = K.pace > 0.8 || (K.phase === 2 && K.mode === 'lamp' && (!foe || fd > 7)) || (K.sealed && !game.inRing(P));
+    if (want && calm && !busy && !(bot.sumRest > bot.t) && game.save.souls >= costOf(want).souls && !game.summonBlock(want)) {
+      if (game.pickKind() !== want) { press('summon'); return true; }
+      holdFor('summon', 48); I.fake.held.add('summon'); return true;
+    }
+    if (K.pace > 0) { // souls on the ground meanwhile
+      const s = game.souls.filter((q) => q.state === 'ground').sort((a, b) => dist(a) - dist(b))[0];
+      if (s) go(s.x - P.x, s.z - P.z);
+      return true;
+    }
+    if (K.phase !== 2 || K.mode === 'fallen') {
+      if (order('attack')) return true;
+      if (foe && !foe.boss && fd < 3 && !(K.phase === 3 && K.sealed)) { bot.fight(foe, fd, go, roll, busy); return true; }
+      bot.fight(K, kd, go, roll, busy);
+      return true;
+    }
+    // ---- the lamps ----
+    const lamps = Object.values(game.world.tower.lamps), out = (l) => !l.lit;
+    const q = game.fx.list.find((e) => e.warn && e.warn.r > 3 && army.some((c) => Math.hypot(c.x - e.warn.x, c.z - e.warn.z) < e.warn.r));
+    if (q && q.life - q.t < 1.9) { if (order('back')) { bot.armyLamp = null; } }
+    if (foe && fd < 3.2) { bot.fight(foe, fd, go, roll, busy); return true; }
+    const spot = (l) => { const dx = -Math.sin(l.a), dz = -Math.cos(l.a); return { x: l.x + dx * 1.3, z: l.z + dz * 1.3 }; }; // (in its ring, on the floor's side of it)
+    if (army.length && !(q && o === 'back')) {
+      if (o !== 'hold') {
+        bot.armyLamp ||= lamps.slice().sort((a, b) => dist(a) - dist(b))[0];
+        const s = spot(bot.armyLamp);
+        if (dist(s) < 0.6) order('hold'); else go(s.x - P.x, s.z - P.z);
+        return true;
+      }
+    } else bot.armyLamp = null;
+    // the lamp that is lit (nearest first); all but one's own dark: wait in the ring for the last
+    const mine = lamps.filter((l) => l !== bot.armyLamp), lit = mine.filter((l) => !out(l)).sort((a, b) => dist(a) - dist(b)), l = lit[0] || mine.sort((a, b) => a.dark - b.dark)[0];
+    const s = spot(l);
+    if (dist(s) > 0.5) { go(s.x - P.x, s.z - P.z); if (dist(s) > 5 && P.stam > 30 && !P.sprint) holdFor('dodge', 12); }
+    return true;
   };
 
   /** The shrine's menu, through the menu's own keys (down, up, confirm): a point at a time in the stats while the
@@ -298,7 +394,7 @@ export function installBot(game, FL, plan) {
       if (t === null || !near(e, e.mv, d)) continue;
       if (!best || t < best.t) best = { e, t, mv: e.mv, d };
     }
-    for (const B of [game.boss, game.quill, game.third]) {
+    for (const B of [game.boss, game.quill, game.third, game.echo, game.keeper]) {
       if (!B || B.state !== 'duel' || B.mode !== 'melee' || !B.mv) continue;
       const d = Math.hypot(B.x - P.x, B.z - P.z);
       if (near(B, B.mv, d) && (!best || B.mt < best.t)) best = { e: B, t: B.mt, mv: B.mv, d };
@@ -315,7 +411,7 @@ export function installBot(game, FL, plan) {
   /** Fight one foe (or a rival): close in, strike in its openings, mind the stamina. */
   bot.fight = (foe, fd, go, roll, busy) => {
     const P = game.player, F = I.fake, dx = foe.x - P.x, dz = foe.z - P.z, reach = 1.5 + foe.def.r;
-    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot', 'lob', 'swarm', 'burst', 'harden'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
+    const open = foe.boss ? ['after', 'stagger', 'duel', 'volley', 'slam', 'charge', 'feathers', 'moon', 'mirror', 'shoot', 'lob', 'swarm', 'burst', 'harden', 'lights', 'beam', 'fallen'].includes(foe.mode) : ['rest', 'stagger', 'flinch', 'chase', 'idle', 'home'].includes(foe.state) || (foe.state === 'wind' && foe.mv?.shot);
     // spells: when the foe is far (a bolt), or a burst when it is close and magic is plenty
     const g = game.god, sp0 = g.spells[0], sp1 = g.spells[1];
     if (!busy && P.mana >= sp1.mana + 20 && fd < (sp1.kind === 'ring' ? sp1.radius - 0.5 : sp1.radius - 1.5) && (foe.def.shield ? !(foe.guardOff > 0) : foe.boss)) { press('cast2'); return; }
@@ -399,7 +495,21 @@ export function playPlan(order, L, W) {
     if (gearLeg) regLegs.splice(regLegs.findIndex((l) => l.name === `${reg}: ${gw.before}`), 0, gearLeg);
     legs.push(...regLegs);
   }
-  // all three seals broken: the spire's door is open; in (the ending)
-  legs.push({ region: 'hub', home: seat('landing'), hub: seat('landing'), name: 'hub: spire', to: [L.SPIRE.door.x, L.SPIRE.door.z + 1.6], use: true, done: (g) => !!g.save.ended });
+  legs.push(...spirePlan(L, W));
   return legs;
+}
+
+/** All three seals broken: in at the spire's door, up through the three halls, a rest at the fire near the top (and a
+ * look out of its windows), and the keeper at the top, until the ending. */
+export function spirePlan(L, W) {
+  const seat = (id) => { const s = W.shrineSeat(L.SHRINES.find((q) => q.id === id), 2.0); return [s.x, s.z]; };
+  const G = FLOORS[2], C = FLOORS[3], at = { region: 'spire', home: seat('spire'), hub: seat('landing'), door: [L.SPIRE.door.x, L.SPIRE.door.z + 1.6] };
+  return [
+    { region: 'hub', home: seat('landing'), hub: seat('landing'), name: 'hub: spire', to: [L.SPIRE.door.x, L.SPIRE.door.z + 1.6], use: true, done: (g) => inTower(g.player.x) },
+    { ...at, name: 'spire: echo hall', floor: 1, to: [FLOORS[1].cx, 0], done: (g) => floorAt(g.player.x).i >= 1 },
+    { ...at, name: 'spire: amber hall', floor: 2, to: [G.cx, 0], done: (g) => floorAt(g.player.x).i >= 2 && g.save.spire.met.quill },
+    ...LOOKS.map((l) => ({ ...at, name: `spire: window ${l.id}`, floor: 2, to: [l.x, l.z], use: true, done: (g) => !!g.save.spire.looks[l.id] && g.state === 'play' })),
+    { ...at, name: 'spire: shrine', floor: 2, to: seat('spire'), shrine: 'spire', done: (g, b) => !!b.rested.spire && !g.player.rest },
+    { ...at, name: 'spire: keeper', floor: 3, to: [C.cx, C.cz], done: (g) => !!g.save.spire.won && g.state === 'play' },
+  ];
 }

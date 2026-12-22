@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
-import { couch } from '../couch.js';
+import { sfx } from '../core/audio.js';
 import { heightAt, outside } from './terrain.js';
 import { WELLS, ALTARS, SPIRE, ARENA, READ, SUMMIT } from './layout.js';
 
@@ -354,34 +353,4 @@ export const SacrificeMixin = {
 
   /** Creatures within r of (x, z). */
   armyNear(x, z, r) { return this.friends.filter((c) => Math.hypot(c.x - x, c.z - z) < r); },
-
-  // ---------- the ending ----------
-
-  enterSpire() {
-    const P = this.player, g = this.god;
-    this.save.ended = true; this.store();
-    P.lock = null; P.ritual = null;
-    P.x = SPIRE.door.x; P.z = SPIRE.door.z + 2.2; P.face = Math.PI; this.camYaw = 0;
-    this.endCam = true;
-    drone('vale');
-    sfx('win');
-    const who = t(g.name);
-    this.dialog(who, [t('end.1'), t('end.2'), t('end.3')], () => {
-      this.state = 'win';
-      this.input.setMouseLook(false);
-      this.hud.menu({ cls: 'win', title: t('end.title'), text: `${t('end.text')}<br><br>${t('end.stats', { s: this.save.collected, f: this.save.faded, c: this.save.called || 0 })}`,
-        items: [{ label: t('win.ok'), cls: 'primary', act: () => { this.endCam = false; this.resume(); } }, ...(couch?.back ? [{ label: t('pause.back'), act: () => this.backToIsland() }] : [])] });
-      this.say(`${t('end.title')} ${t('end.text')}`);
-    });
-  },
-
-  /** The ending's view: from the foot of the stair, up past the wizard at the open door to the spire's top. */
-  endCamera(dt) {
-    const k = Math.min(1, dt * 1.5);
-    this.camPos.lerp(new THREE.Vector3(SPIRE.door.x + 4, 5.5, SPIRE.door.z + 13), k);
-    this.camLook.lerp(new THREE.Vector3(SPIRE.door.x, 7, SPIRE.door.z), k);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
-  },
 };
-

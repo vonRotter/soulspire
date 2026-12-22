@@ -2,7 +2,7 @@ import { t } from '../core/i18n.js';
 import { sfx } from '../core/audio.js';
 import { heightAt, inWater } from './world.js';
 import { WISP } from './library.js';
-import { makeMossling, makeSpitter, makeWarden, setGlow } from './models.js';
+import { makeMossling, makeSpitter, makeWarden, setGlow, makeLampling } from './models.js';
 import { turnTo } from './combat.js';
 
 // The foes: each kind has two to four moves with their own tells (a pose and a glow), wind-ups, delays, combos and
@@ -53,6 +53,13 @@ export const FOE = {
       bolt: { min: 2.6, max: 14, w: 3, wind: 0.8, parry: false, shot: { n: 1, v: 10, dmg: 12 }, rest: 1.3, pose: 'bolt' },
       twin: { min: 3, max: 14, w: 1.5, wind: 0.95, parry: false, shot: { n: 2, gap: 0.35, v: 10, dmg: 10 }, rest: 1.5, pose: 'bolt' },
       splash: { min: 0, max: 2.7, w: 5, wind: 0.6, parry: false, dmg: 12, ring: 2.6, push: 3, rest: 1.4, pose: 'splash' },
+    } },
+  // the lampling (inside the Soulspire): small and brave; it bumps you with its hot head (gold), or puffs a ring of
+  // sparks (red). goal: it has a lamp to light first (keeper.js)
+  lampling: { hp: 26, poise: 14, speed: 3.9, aggro: 14, hear: 6, leash: 40, r: 0.38, keep: 2.6, turn: 5, stagger: 1.4, flinch: true, make: makeLampling,
+    moves: {
+      bump: { min: 0, max: 1.7, w: 3, wind: 0.6, parry: true, dmg: 9, reach: 1.5, arc: 0.3, lunge: 0.9, rest: 1.1, pose: 'bump' },
+      puff: { min: 0, max: 1.5, w: 1, wind: 0.75, parry: false, dmg: 9, ring: 1.7, push: 1.5, rest: 1.3, pose: 'puff' },
     } },
 };
 
@@ -131,6 +138,7 @@ export const FoesMixin = {
         if (distP < D.aggro * 0.6) this.foeSense(e, dt * 2, distP);
       } else if (e.state === 'chase') {
         if (fromHome > D.leash && distP > 8) { e.state = 'home'; e.notice = 0; }
+        else if (e.goal && this.foeGoal(e, dt)) { /* (on its way to a lamp) */ }
         else if (this.foeChase(e, dt, tg, free)) busy++;
       }
       if (D.shield) {
@@ -153,7 +161,7 @@ export const FoesMixin = {
       const reel = e.state === 'stagger' || e.held > 0 ? 1 : e.state === 'flinch' ? 0.5 : 0;
       e.reel = (e.reel || 0) + (reel - (e.reel || 0)) * Math.min(1, dt * 10);
       const wind = e.state === 'wind' ? Math.min(1, (e.wind - e.t) / e.windBase) : e.state === 'leap' ? 1 : -1;
-      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind, atk: e.pose, strike: e.strike, guardOff: e.guardOff, fade: e.fade || 0, stagger: e.reel, air: e.air || 0 });
+      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind, atk: e.pose, strike: e.strike, guardOff: e.guardOff, fade: e.fade || 0, stagger: e.reel, air: e.air || 0, busy: e.busy });
     }
     this.maxAttackers = Math.max(this.maxAttackers || 0, busy); // (tests)
   },
@@ -186,6 +194,17 @@ export const FoesMixin = {
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.8 : 1.9), e.z, 0xffe070, 6, 0.07, 1.6);
     sfx('notice');
     for (const o of this.foes) if (o.alive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 7) o.notice = Math.max(o.notice, 0.7);
+  },
+
+  /** A foe with an errand (e.goal: { x, z, near, work, done() }): there first, then its work there; true while at it. */
+  foeGoal(e, dt) {
+    const G = e.goal, dx = G.x - e.x, dz = G.z - e.z, d = Math.hypot(dx, dz) || 1;
+    if (G.off?.()) { e.goal = null; e.busy = false; return false; }
+    e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 6);
+    if (d > G.near) { const v = e.def.speed * (e.slow > 0 ? 0.55 : 1) * dt; e.x += (dx / d) * v; e.z += (dz / d) * v; G.t = 0; e.busy = false; return true; }
+    e.busy = true; G.t = (G.t || 0) + dt;
+    if (G.t >= G.work) { e.goal = null; e.busy = false; G.done(e); }
+    return true;
   },
 
   /** Aware: come closer and attack when it may; else keep a few steps off and circle. Returns true if it started one. */
@@ -342,7 +361,7 @@ export const FoesMixin = {
   foeDown(e) {
     e.alive = false;
     this.scene.remove(e.obj);
-    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : 0xc06ad8, 14, 0.12, 3);
+    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : e.kind === 'lampling' ? 0xffd080 : 0xc06ad8, 14, 0.12, 3);
     sfx('poof');
     if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? FOE_SOULS.shield : FOE_SOULS.small); // (they wait on the ground; the Soul Ring counts when picked up)
     this.beatenCount = (this.beatenCount || 0) + 1;

@@ -6,6 +6,8 @@ import { lightPool, lightShaft, makeFogWall, flagstoneTex, runeTex, softDot } fr
 import { heightAt, outside, groundAt, gridHeights, regionAt, setShortcutOpen, noise, smooth, GRID, SHAPES, inArena, inRead } from './terrain.js';
 import { SHRINES, ARENA, READ, LIB, LIB_O, libXZ, ruinsXZ, RUINS_YAW, SPIRE, HUB, STREAM, POOLS, PITS, DECKS, SHORTCUTS, SECRETS, WELLS, ALTARS, SIGNS, SUMMIT, WALK } from './layout.js';
 import { buildTerraces, amberTree } from './terraces.js';
+import { buildTower, updateTower } from './tower.js';
+import { inTower, floorAt, indoors, towerCamBlocked, WALL } from './towermap.js';
 
 // The world: one connected map round the hub (the landing in the Hollow Vale, the Soulspire on its crag in the
 // middle), with three regions you can take in any order (layout.js says where everything is, terrain.js how the
@@ -196,6 +198,7 @@ export class World {
     this.buildRuins();
     this.buildLibrary();
     buildTerraces(this);
+    buildTower(this);
     this.buildSites();
     this.bakeTiles();
     this.buildLive();
@@ -231,6 +234,7 @@ export class World {
 
   /** Whether the camera would sit in or behind solid scenery here (the camera stays in front of it). */
   camBlocked(x, z) {
+    if (inTower(x)) return towerCamBlocked(x, z, this.indoors !== false);
     if (outside(x, z) > 0.6) return true;
     for (const o of this.camBlocks) if (Math.hypot(o.x - x, o.z - z) < o.r + 0.45) return true;
     for (const o of this.obstacles) if (o.r >= 0.5 && !o.low && Math.hypot(o.x - x, o.z - z) < o.r + 0.3) return true;
@@ -248,6 +252,70 @@ export class World {
       if (ray.intersectObject(t.g, true).length) return false;
     }
     return true;
+  }
+
+  /** The wizard is at (x, z): in the tower, the vale lies under the floor (and the far ridges round it), and the
+   * outside of the spire is not drawn (you are in it). */
+  setTowerView(x, z) {
+    const f = inTower(x) ? floorAt(x) : null;
+    this.indoors = f ? indoors(x, z) : true;
+    if (f === this.towerFloor) return;
+    this.towerFloor = f;
+    this.spire.visible = !f;
+    this.ridges.position.set(f ? f.cx : 0, 0, f ? f.cz : 0); this.ridges.scale.y = f ? 0.55 : 1; // (lower, from up here)
+    if (f) { this.vale ??= this.makeVale(); this.vale.position.set(f.cx, 0, f.cz); this.vale.shaft.visible = !f.crown; this.vale.shaft.scale.y = Math.max(0.5, f.y - 13.5); }
+    if (this.vale) this.vale.visible = !!f;
+    this.lastCull = null;
+  }
+
+  /** The vale from above, for the tower's windows and stairs: one small mesh cut from the ground's own heights and
+   * colours (a point every 6 m), a scatter of trees, and what you would know from up there: the landing's fire, the
+   * library's lit roofs, the ring, the standing stones, a thin light over each region. */
+  makeVale() {
+    const g = new THREE.Group(), S = 6, nx = Math.floor((GRID.x1 - GRID.x0) / S) + 1, nz = Math.floor((GRID.z1 - GRID.z0) / S) + 1;
+    const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), idx = [], c = new THREE.Color(), gi = {};
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = (j * nx + i) * 3, x = GRID.x0 + i * S, z = GRID.z0 + j * S, h0 = groundAt(x, z, gi), near = Math.min(1, Math.max(0, (Math.hypot(x, z) - 20) / 16)), h = Math.min(h0, 0.4 + (h0 - 0.4) * near); // (no crag inside the tower)
+      pos.set([x, h - (i === 0 || j === 0 || i === nx - 1 || j === nz - 1 ? 14 : 0), z], k);
+      groundColor(x, z, h0, gi, c);
+      const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, Math.min(1, hsl.s * 1.35), Math.min(0.6, hsl.l * 2));
+      col.set([c.r, c.g, c.b], k);
+      if (i < nx - 1 && j < nz - 1) { const a = j * nx + i, b = a + nx; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
+    // trees: small cones along the edges of the ways
+    const r = seeded(91), spots = [];
+    for (let k = 0; k < 6000 && spots.length < 420; k++) {
+      const x = GRID.x0 + r() * (GRID.x1 - GRID.x0), z = GRID.z0 + r() * (GRID.z1 - GRID.z0), o = outside(x, z, true);
+      if (o > 0.6 && o < 9 && Math.hypot(x, z) > 34 && regionAt(x, z) !== 'library') spots.push([x, z]);
+    }
+    const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(2.1, 7, 5).translate(0, 3.5, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), spots.length), m4 = new THREE.Matrix4();
+    spots.forEach(([x, z], i) => {
+      const s = 0.7 + r() * 0.7; m4.makeScale(s, s, s).setPosition(x, groundAt(x, z), z); trees.setMatrixAt(i, m4);
+      trees.setColorAt(i, c.setHex(regionAt(x, z) === 'terraces' ? (r() < 0.5 ? 0xc07028 : 0xa8622a) : r() < 0.5 ? 0x3c5a40 : 0x48684a));
+    });
+    g.add(trees);
+    // buildings and marks, merged
+    const parts = new THREE.Group(), stone = toon(0x9a94a8, { flat: true }), roof = toon(0x4a5470, { flat: true }), lit = toon(0xffc070, { emissive: 0xffa850, glow: 1.6, fog: false });
+    const box = (w, h, d, x, y, z, m, ry = 0) => { const b = mesh(AG.box(w, h, d), m, x, y, z, false); b.rotation.y = ry; parts.add(b); };
+    box(24, 9, 30, LIB.x, 4, (LIB.z0 + LIB.z1) / 2, stone); box(22, 2, 28, LIB.x, 9, (LIB.z0 + LIB.z1) / 2, roof);
+    parts.add(mesh(AG.cyl(10, 11, 11, 10), stone, READ.x, 5, READ.z, false), mesh(AG.cone(11, 7, 10), roof, READ.x, 14, READ.z, false));
+    for (let i = 0; i < 5; i++) box(1.6, 3, 0.6, LIB.x - 8 + i * 4, 5, LIB.z0 + 0.4, lit);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; box(1.6, 7, 1.6, ARENA.x + Math.sin(a) * 14, RY + 3, ARENA.z + Math.cos(a) * 14, stone); box(1.8, 6, 1.2, SUMMIT.x + Math.sin(a) * 11, 17, SUMMIT.z + Math.cos(a) * 11, stone, a); }
+    for (const x of [-62, -49, -36, -23]) box(2.4, 13, 2.4, x, 6, -88, stone); box(42, 1.6, 2.8, -42, 13.4, -88, stone);
+    { const s = SHRINES[0]; parts.add(mesh(AG.ico(1.1, 1), lit, s.x, 1.5, s.z, false)); }
+    g.add(bake(parts));
+    for (const [id, x, z, y] of [['morrow', ARENA.x, ARENA.z, 0], ['quill', READ.x, READ.z, 8], ['third', SUMMIT.x, SUMMIT.z, 12]]) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.6, 90, 10, 1, true), new THREE.MeshBasicMaterial({ color: RIVAL_COLORS[id], transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+      b.position.set(x, y + 45, z); g.add(b);
+    }
+    // the tower below the floor you are on
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(WALL, WALL + 1.6, 1, 24, 1, true).translate(0, 0.5, 0), toon(0x4c4658, { flat: true, rough: 0.95 }));
+    g.add(shaft); g.shaft = shaft;
+    this.scene.add(g);
+    return g;
   }
 
   bakeTiles() {
@@ -1336,6 +1404,7 @@ export class World {
     }
     for (const s of this.secrets) if (!s.taken && shown(s.g)) { s.glowMesh.position.y = (s.kind === 'cache' ? 0.98 : 0.96) + Math.sin(t * 2 + s.x) * 0.04; s.pool.material.opacity = 0.3 + Math.sin(t * 3 + s.z) * 0.06; }
     for (const a of this.anim) a(dt, t);
+    if (this.towerFloor) updateTower(this, dt, t);
     const dk = this.spireOpen ? 1 : 0;
     if (this.spireDoorK !== dk) { this.spireDoorK += Math.sign(dk - this.spireDoorK) * Math.min(Math.abs(dk - this.spireDoorK), dt * 0.35); this.poseSpireDoor(); }
     const sp = this.spire.userData;

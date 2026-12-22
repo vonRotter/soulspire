@@ -1,4 +1,5 @@
 import { WALK, DECKS, PITS, STREAM, POOLS, HUB, hubR, LIB, READ, LIB_O, SHORTCUTS, ARENA, REGIONS } from './layout.js';
+import { inTower, towerAt } from './towermap.js';
 
 // The ground of the whole map, from the layout's shapes. The walkable space is the union of the WALK shapes (and
 // the decks, and any opened shortcut); outside(x, z) is how far outside it a point is (0 or less: inside). Outside it
@@ -138,14 +139,17 @@ const SK = 1.2;
 function smin(a, b) { const h = Math.max(SK - Math.abs(a - b), 0) / SK; return Math.min(a, b) - h * h * SK * 0.25; }
 /** How far outside the walkable space (0 or less: inside). static: without the opened shortcuts. */
 export function outside(x, z, stat = false) {
+  if (inTower(x)) return towerAt(x, z).d; // (inside the Soulspire: towermap.js)
   const c = cellOf(x, z);
   let d = 60;
   if (c !== null) for (const s of WALK_B[c]) d = smin(d, s.ev(x, z, tmp).d);
   if (!stat) for (const s of SC_SHAPES) if (open.has(s.id)) d = smin(d, s.ev(x, z, tmp).d);
   return d;
 }
+const TOWER_SHAPE = { region: 'spire', kind: 'tower', ground: 'stone', flat: true };
 /** The walkable shape nearest (x, z) (the one you are in). */
 export function shapeAt(x, z) {
+  if (inTower(x)) return TOWER_SHAPE;
   const c = cellOf(x, z);
   let d = Infinity, best = null;
   if (c !== null) for (const s of TERR_B[c]) { const v = s.ev(x, z, tmp).d; if (v < d) { d = v; best = s; } }
@@ -218,6 +222,7 @@ function gridAt(x, z) {
 
 /** The height of the ground (or of the deck you stand on) at (x, z). */
 export function heightAt(x, z) {
+  if (inTower(x)) return towerAt(x, z).h;
   for (const s of DECK_SHAPES) { const e = s.ev(x, z, tmp); if (e.d < 0.3) return e.h; }
   for (const s of SC_SHAPES) if (open.has(s.id)) { const e = s.ev(x, z, tmp); if (e.d < 0.3) return e.h; }
   return gridAt(x, z);

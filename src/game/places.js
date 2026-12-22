@@ -31,7 +31,7 @@ export function migrateSave(s) {
   return s;
 }
 
-const FOE_DRAW = 75, WALLED_DRAW = 60, USE_R = 1.7, fogCols = {};
+const FOE_DRAW = 75, WALLED_DRAW = 60, USE_R = 1.7, fogWant = new THREE.Color();
 
 export const PlacesMixin = {
   /** The world as the save has it: shortcuts open, secrets taken. */
@@ -46,15 +46,25 @@ export const PlacesMixin = {
     const title = this.state === 'title' || this.state === 'god', c = this.camera.position, P = this.player;
     // inside the library's walls nothing far off can be seen (only the spire, over them): draw less
     const walled = !title && (inLibrary(P.x, P.z) || inRead(P.x, P.z));
+    this.world.setTowerView(title ? 0 : P.x, P.z);
     this.world.cull(c.x, c.z, false, walled ? WALLED_DRAW : undefined);
     // foes: past 75 m one is a speck deep in the fog (and inside the library's walls, nothing beyond them shows)
     const fd = walled ? 45 : FOE_DRAW;
     for (const f of this.foes) if (f.alive) f.obj.visible = Math.hypot(f.x - c.x, f.z - c.z) < fd;
     for (const B of [this.boss, this.quill, this.third]) if (B) B.obj.visible = B.state !== 'banished' && Math.hypot(B.x - c.x, B.z - c.z) < fd;
+    this.moodTick(dt); this.almaTick(dt); // (after the ending: the vale's new light, and Alma)
     // the fog's tint follows the region (slowly)
     const reg = title ? 'hub' : regionAt(P.x, P.z);
-    const want = (fogCols[reg] ??= new THREE.Color(REGIONS[reg].fog)), fog = this.scene.fog.color;
+    const want = this.fogFor(reg, fogWant), fog = this.scene.fog.color;
     fog.lerp(want, this.fogSet ? Math.min(1, dt * 0.8) : 1);
+    // (up in the tower the air is clear: you see out over the vale)
+    const thick = reg === 'spire' ? (this.world.indoors && !this.world.towerFloor?.crown ? 0.006 : 0.0032) : 0.0135 * (this.valeMood?.fogK ?? 1);
+    this.scene.fog.density += (thick - this.scene.fog.density) * (this.fogSet && !this.fogJump ? Math.min(1, dt * 1.5) : 1);
+    this.fogJump = false;
+    // (in the halls more of the light comes from all round: only the eye in the ceiling lets the lamp's in)
+    const inHall = reg === 'spire' && this.world.indoors && !this.world.towerFloor?.crown ? 1.7 : reg === 'spire' ? 1.25 : 1;
+    this.hallK = this.hallK === undefined ? inHall : this.hallK + (inHall - this.hallK) * Math.min(1, dt * 3);
+    this.hemi.intensity = (this.gfx === 'low' ? 2.3 : 1.25) * this.hallK * (this.valeMood?.hemiK ?? 1);
     this.fogSet = true;
     this.scene.background.copy(fog);
     this.sky?.material.uniforms.low.value.copy(fog);

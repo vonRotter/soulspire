@@ -93,6 +93,7 @@ export class HiveWizard extends Wizard {
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; crook.add(m(sharedGeo('t3Bar', () => new THREE.CylinderGeometry(0.01, 0.01, 0.26, 4)), iron, lx + Math.sin(a) * 0.13, ly - 0.01, lz + Math.cos(a) * 0.13)); }
     compact(crook);
     this.staff.add(crook);
+    this.staff.add(this.orb); // (it was in the staff's own kit, which is gone: the hive's light)
     this.orb.position.set(lx, ly, lz);
     this.orb.scale.setScalar(0.85);
     // ---- the bees round her hat: a body, a dark head and stripe, two wings ----

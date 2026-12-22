@@ -59,6 +59,7 @@ const SFX = {
   select: () => { tone({ f: 660, d: 0.08, type: 'triangle', v: 0.1 }); },
   boom: () => { tone({ f: 120, f2: 50, d: 0.5, type: 'sawtooth', v: 0.16 }); tone({ f: 400, d: 0.4, noise: true, v: 0.12 }); },
   win: () => { [523, 659, 784, 1046, 1318].forEach((f, i) => tone({ f, d: 0.5, type: 'triangle', v: 0.12, at: i * 0.12 })); },
+  ending: () => { [[392, 0], [523, 0.5], [659, 1], [784, 1.5], [698, 2.25], [659, 2.75], [587, 3.25], [659, 3.75], [523, 4.5], [659, 5], [784, 5.5], [1046, 6]].forEach(([f, at]) => { tone({ f, d: 1.4, type: 'triangle', v: 0.1, at }); tone({ f: f / 2, d: 1.8, type: 'sine', v: 0.07, at }); }); },
   block: () => { tone({ f: 1250, f2: 1100, d: 0.25, type: 'square', v: 0.07 }); tone({ f: 2600, d: 0.12, noise: true, v: 0.1 }); },
   charge: () => { tone({ f: 300, f2: 900, d: 0.5, noise: true, v: 0.14 }); tone({ f: 110, f2: 70, d: 0.5, type: 'sawtooth', v: 0.1 }); },
   bell: () => { [196, 294, 392].forEach((f, i) => tone({ f, d: 1.6, type: 'sine', v: 0.09, at: i * 0.02 })); },

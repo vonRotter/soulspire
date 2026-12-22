@@ -208,9 +208,13 @@ export const ArmyMixin = {
   /** The foe the attack order goes for: the locked one, else the nearest within 22 m of the wizard. */
   attackTarget() {
     const P = this.player;
-    if (P.lock?.alive && !P.lock.friend) return P.lock;
+    if (P.lock?.alive && !P.lock.friend && !P.lock.echo && !P.lock.sealed) return P.lock;
     let best = null, bd = 22;
-    for (const e of this.targets()) { const d = Math.hypot(e.x - P.x, e.z - P.z); if (d < bd) { bd = d; best = e; } }
+    for (const e of this.targets()) {
+      if (e.echo || e.sealed) continue;
+      const d = Math.hypot(e.x - P.x, e.z - P.z);
+      if (d < bd) { bd = d; best = e; }
+    }
     return best;
   },
 
@@ -227,7 +231,7 @@ export const ArmyMixin = {
     if (this.armyFace === undefined) this.armyFace = P.face;
     if (sp > 0.5) this.armyFace = turnTo(this.armyFace, Math.atan2(P.vx, P.vz), dt * 2.5);
     const atk = order === 'attack' ? this.attackTarget() : null;
-    const tgs = this.targets();
+    const tgs = this.targets().filter((e) => !e.echo && !e.sealed); // (creatures cannot touch an echo, nor the keeper inside her ring)
     this.friends.forEach((c, i) => {
       const D = c.d;
       c.t += dt; c.cool -= dt; c.flash -= dt; c.slow = Math.max(0, c.slow - dt);

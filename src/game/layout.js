@@ -16,6 +16,8 @@
 // water, a gorge), so every edge is something you see. Decks (bridges) are walkable over a pit. Shortcuts add
 // walkable shapes (or open a gate line) once opened from their far side.
 
+import { TOWER_SHRINE } from './towermap.js';
+
 const deg = Math.PI / 180;
 
 /** The hub: an irregular bowl round the spire's crag (radius r(θ); the crag is a hole of radius crag). */
@@ -41,6 +43,7 @@ export const REGIONS = {
   ruins: { name: 'region.ruins', fog: 0x786a72 },
   library: { name: 'region.library', fog: 0x5f6f7a },
   terraces: { name: 'region.terraces', fog: 0x8a6c5a },
+  spire: { name: 'region.spire', fog: 0x6e6482 }, // (inside the Soulspire: towermap.js)
 };
 
 // ---- the walkable space ----
@@ -195,6 +198,7 @@ export const SHRINES = [
   { id: 'ruins', region: 'ruins', ...xz(ruinsXZ(-8.0, -94.4)), ox: -0.8, oz: 0.6, side: -1, style: 'ruin', ahead: ruinsXZ(0, -98.5) },
   { id: 'library', region: 'library', ...xz(libXZ(7.3, -133.1)), ox: -0.9, oz: -0.44, side: 1, style: 'ruin', ahead: libXZ(0, -146) },
   { id: 'terraces', region: 'terraces', x: 140, z: 46.5, ox: 0.55, oz: -0.83, side: -1, style: 'rocks', ahead: [150, 30] },
+  TOWER_SHRINE, // (inside the Soulspire, under its crown)
 ];
 
 /** The rivals' arenas. Morrow's ring (its gate faces west; the back gate east opens when Morrow yields, onto the
