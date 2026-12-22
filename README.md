@@ -85,7 +85,7 @@ builds the ground from it.
 - **Old saves** (from the one-valley world) start at the hub's shrine with everything they had; souls left on the
   ground come back to you.
 - **Speed**: scenery is baked into 32 m tiles and only what is near is drawn (tiles to 135 m, live things to
-  115 m, grass in 40 m patches, foes to 75 m, less inside the library's walls).
+  115 m, grass to about 75 m ahead, foes to 75 m, less inside the library's walls).
 
 ## Foes
 
@@ -422,6 +422,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   ordinary foes (a table only).
 - `tests/camera.mjs`: the view at 48 awkward spots (by rocks, columns, cliffs, and the tower's walls), turned all the way round
   and walked past: he is never hidden, the view is never under the ground, never jumps, and seldom swings by itself.
+- `tests/grass.mjs`: where grass grows (never on a road, a floor, an arena, a cliff, or in a rock), that it bends for the
+  wizard and his creatures, and what it costs.
 - `tests/voice.mjs`: read-aloud with different voices on the device (never an English one for Norwegian), the menu's line,
   and that characters talk in their own voices when nobody reads.
 - `tests/sound.mjs`: the sound, rendered offline and measured: levels, that notes belong to their scale, that tells sound
@@ -441,6 +443,7 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
 
 ## Code
 
+`src/game/grass.js` is the grass and flowers round the view (blades moved by the graphics card, thinner when the computer falls behind).
 `src/game/camera.js` is the view behind the wizard: it feels its way back through the scenery that is really drawn
 (`src/core/trace.js`), glides in before a wall instead of jumping, and lets what stands between open up round him.
 `src/game/game.js` runs the game (shrines, souls, camera, fading, the save) and mixes in the rest:
@@ -461,7 +464,7 @@ are in `src/game/layout.js`; the models in `src/game/models.js` and `src/core/be
 
 **High** (the default): physically based materials, ACES tone mapping, fog, a sky dome, bloom at half
 resolution, a vignette that flashes red when you are hit, light shafts, and grass. **Low**: no
-post-processing, grass, or light shafts, fewer embers, a pixel ratio of 1, and a brighter exposure.
+post-processing or light shafts, a thin ring of grass near the wizard, fewer embers, a pixel ratio of 1, and a brighter exposure.
 The game steps down to low by itself if the first seconds of play run slower than about 22 frames a
 second; the pause menu switches by hand (remembered), and `?gfx=low` or `?gfx=high` forces it.
 

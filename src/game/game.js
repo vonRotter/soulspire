@@ -665,10 +665,19 @@ export class Game {
   render() {
     this.sky.position.copy(this.camera.position);
     this.seeWho();
+    this.walkGrass(this.lastDt || 0.016);
     this.motes.update(this.lastDt || 0.016, this.camLook);
     const g = this.composer.grade.uniforms;
     g.hurt.value = Math.max(0, g.hurt.value - (this.lastDt || 0.016) * 1.8);
     if (this.gfx === 'high') this.composer.render(); else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The grass round the view, bending away from whoever is nearest in it. */
+  walkGrass(dt) {
+    const c = this.camera.position, M = this.world.meadow; M.group.visible = !this.world.towerFloor; if (!M.group.visible) return;
+    const f = this.camera.getWorldDirection(this.fwd ??= new THREE.Vector3()), l = Math.hypot(f.x, f.z) || 1, P = this.player, w = [[P.x, P.z, P.roll > 0 ? 1.5 : 1.1]];
+    const others = [...this.foes.filter((e) => e.alive), ...this.friends].map((e) => [e.x, e.z, 1.2, (e.x - P.x) ** 2 + (e.z - P.z) ** 2]).sort((a, b) => a[3] - b[3]);
+    M.update(this.state === 'pause' ? 0 : dt, c.x, c.z, { x: f.x / l, z: f.z / l }, [...w, ...others.slice(0, 7)]);
   }
 
   /** Graphics: 'high' or 'low' (saved when chosen in a menu; auto otherwise). */
@@ -690,6 +699,8 @@ export class Game {
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 120) return;
     const sorted = [...this.frameTimes].sort((a, b) => a - b), med = sorted[60];
+    // a little slow: thinner grass first, then see how that goes
+    if (med > 0.024 && !this.thinned) { this.thinned = true; this.world.meadow.thin(); this.frameTimes = []; return; }
     this.frameTimes = null;
     if (med > 0.045) { this.setGfx('low'); this.hud.toast(t('toast.gfxLow'), 4); }
   }

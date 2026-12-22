@@ -7,6 +7,7 @@ import { heightAt, outside, groundAt, gridHeights, regionAt, setShortcutOpen, no
 import { SHRINES, ARENA, READ, LIB, LIB_O, libXZ, ruinsXZ, RUINS_YAW, SPIRE, HUB, STREAM, POOLS, PITS, DECKS, SHORTCUTS, SECRETS, WELLS, ALTARS, SIGNS, SUMMIT, WALK } from './layout.js';
 import { buildTerraces, amberTree } from './terraces.js';
 import { buildTower, updateTower } from './tower.js';
+import { Meadow } from './grass.js';
 import { inTower, floorAt, indoors, towerCamBlocked, WALL } from './towermap.js';
 
 // The world: one connected map round the hub (the landing in the Hollow Vale, the Soulspire on its crag in the
@@ -344,6 +345,7 @@ export class World {
     const { h, nx, nz } = gridHeights(), st = GRID.step, gi = { o: 0, shape: null, f: 0, pit: 99, pitShape: null }, c = new THREE.Color();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 });
     this.groundTiles = [];
+    this.soil = new Float32Array(nx * nz * 3);
     const per = Math.round(TILE / st);
     for (let tj = 0; tj < nz - 1; tj += per) for (let ti = 0; ti < nx - 1; ti += per) {
       const ni = Math.min(per, nx - 1 - ti), nj = Math.min(per, nz - 1 - tj);
@@ -357,7 +359,7 @@ export class World {
         nor.set([v.x, v.y, v.z], k * 3);
         groundAt(x, z, gi);
         groundColor(x, z, y, gi, c);
-        col.set([c.r, c.g, c.b], k * 3);
+        col.set([c.r, c.g, c.b], k * 3); this.soil.set([c.r, c.g, c.b], (gj * nx + gi0) * 3);
         k++;
       }
       const idx = [];
@@ -1261,17 +1263,8 @@ export class World {
       this.addLive(l, x, z, 1); this.addLive(pool, x, z, 1);
       this.lanterns.push({ l, x, y, z, ph: x * 1.7 + z });
     }
-    // grass tufts on the floors (off the roads), one patch per region, drawn when near
-    // (in patches of 40 m, so only the ones near are drawn)
-    const green = [0x6a8a4c, 0x7a9050, 0x8a9256, 0x5f7f4a], amber = [0xb08a3c, 0xc09a48, 0x9a7a38, 0xa88440];
-    this.grass = [];
-    for (const [rect, region, cols, dens] of [[[-64, -66, 66, 66], 'hub', green, 0.2], [[-100, -250, 44, -44], 'ruins', green, 0.24], [[48, -100, 236, 80], 'terraces', amber, 0.16]]) {
-      const [x0, z0, x1, z1] = rect, P = 40;
-      for (let z = z0; z < z1; z += P) for (let x = x0; x < x1; x += P) {
-        const g = this.makeGrass(Math.round(P * P * dens), [x, z, Math.min(x1, x + P), Math.min(z1, z + P)], region, cols);
-        if (g) this.grass.push(g);
-      }
-    }
+    this.meadow = new Meadow(this.whatGrows(), this.soil);
+    this.scene.add(this.meadow.group);
     // light shafts slanting through the ruins, the library and the terraces
     this.shafts = [];
     for (const [x, z, w, h] of this.shaftSpots) {
@@ -1283,53 +1276,27 @@ export class World {
     }
   }
 
-  makeGrass(n, [x0, z0, x1, z1], region, colors) {
-    const r = seeded(11 + Math.abs(Math.round(x0 * 31 + z0 * 7)));
-    // one blade (and one material) for all the patches
-    if (!this.blade) this.blade = this.makeBlade();
-    const blade = this.blade;
-    const im = new THREE.InstancedMesh(blade, this.grassMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }), n);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
-    const gi = {}, tmp = { d: 0, h: 0, w: 0 };
-    let k = 0;
-    for (let tries = 0; tries < n; tries++) {
-      const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
-      if (outside(x, z, true) > -0.3) continue;
+  /** What grows at each point of the ground's grid: [how thick, how tall, green 0 .. amber 1]. In drifts, never on a road,
+   * a trail, a floor or a cliff, thin round whatever stands there. */
+  whatGrows() {
+    const { nx, nz } = gridHeights(), out = new Float32Array(nx * nz * 3), gi = { o: 0, shape: null, f: 0, pit: 99, pitShape: null }, tmp = { d: 0, h: 0, w: 0 };
+    const ease = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = GRID.x0 + i * GRID.step, z = GRID.z0 + j * GRID.step;
       groundAt(x, z, gi);
-      const s0 = gi.shape;
-      if (!s0 || s0.region !== region || s0.flat || s0.ground === 'stone' || s0.ground === 'road' || s0.ground === 'flag') continue;
-      if (s0.kind === 'path') { s0.ev(x, z, tmp); if (tmp.w + tmp.d < 2.1) continue; }
-      if (Math.abs(z - STREAM.z) < STREAM.w + 0.6 && x > STREAM.x0 - 2 && x < STREAM.x1 + 2) continue;
-      if (this.obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.2)) continue;
-      e.set(0, r() * 6, 0); q.setFromEuler(e);
-      const s = 0.6 + r() * 0.6;
-      sc.set(s, s * (0.7 + r() * 0.6), s);
-      m4.compose(v.set(x, heightAt(x, z) - 0.02, z), q, sc);
-      im.setMatrixAt(k, m4);
-      im.setColorAt(k, c.setHex(colors[Math.floor(r() * colors.length)]));
-      k++;
+      const s = gi.shape; if (!s || s.flat || s.ground === 'stone' || s.ground === 'road' || s.ground === 'flag' || s.ground === 'wood' || gi.pit < 0.8) continue;
+      let k = 1 - ease(0.1, 1.6, gi.o); if (k <= 0) continue; // (up the foot of a cliff a little)
+      if (s.kind === 'path' && !s.open) { s.ev(x, z, tmp); k *= ease(1.7, 3, tmp.w + tmp.d); }
+      if (s.region === 'hub') k *= ease(1, 2.4, trailDist(x, z));
+      if (x > STREAM.x0 - 2 && x < STREAM.x1 + 2) k *= ease(STREAM.w + 0.3, STREAM.w + 1.4, Math.abs(z - STREAM.z));
+      const drift = noise(x * 0.55 + 9, z * 0.55), fine = noise(x * 1.7, z * 1.7 + 5);
+      out.set([k * Math.min(1, Math.max(s.ground === 'meadow' ? 0.7 : 0.12, 0.72 + drift * 0.5 + fine * 0.25)), Math.min(1, Math.max(s.ground === 'meadow' ? 0.5 : 0.1, 0.5 + drift * 0.55 + fine * 0.2 + (s.ground === 'meadow' ? 0.15 : 0))), s.region === 'terraces' || s.ground === 'meadow' ? 1 : s.region === 'library' ? 0.15 : Math.max(0, fine * 0.35)], (j * nx + i) * 3);
     }
-    if (k === 0) { im.dispose(); return null; }
-    im.count = k;
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    this.addLive(im, (x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2);
-    return im;
-  }
-
-  makeBlade() {
-    const blade = new THREE.BufferGeometry();
-    const pos = [], col = [];
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI, c = Math.cos(a), s = Math.sin(a), w = 0.16, w2 = 0.07, h = 0.26, lean = 0.06;
-      pos.push(-c * w, 0, -s * w, c * w, 0, s * w, c * w2 + lean, h * 0.75, s * w2,
-        -c * w, 0, -s * w, c * w2 + lean, h * 0.75, s * w2, -c * w2 + lean, h, -s * w2);
-      col.push(0.7, 0.75, 0.6, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 0.7, 0.75, 0.6, 1.25, 1.25, 1.05, 1.3, 1.3, 1.1);
+    for (const o of this.obstacles) { // (nothing grows through a rock)
+      const i0 = Math.round((o.x - GRID.x0) / GRID.step), j0 = Math.round((o.z - GRID.z0) / GRID.step), R = Math.ceil(o.r) + 1;
+      for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) if (i >= 0 && j >= 0 && i < nx && j < nz && Math.hypot(GRID.x0 + i * GRID.step - o.x, GRID.z0 + j * GRID.step - o.z) < o.r) out[(j * nx + i) * 3] = 0;
     }
-    blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    blade.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    blade.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
-    return blade;
+    return out;
   }
 
   setShrineLit(id, lit) {
@@ -1354,7 +1321,7 @@ export class World {
   setReadWall(on) { this.readWall.visible = on; this.readOn2 = on; }
   setReadGate(closed) { this.readClosed = closed; }
   setReadDuel(on) { this.readOn = on; for (const m of this.moonFires) { m.fire.visible = on; m.pool.visible = on; } }
-  setQuality(q) { for (const g of this.grass) g.visible = q !== 'low'; for (const s of this.shafts) s.visible = q !== 'low'; }
+  setQuality(q) { this.meadow.setQuality(q); for (const s of this.shafts) s.visible = q !== 'low'; }
 
   update(dt) {
     this.t += dt;
