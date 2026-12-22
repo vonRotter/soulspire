@@ -33,7 +33,10 @@ export const ACTS = {
   gazeArmy: { wind: 2.3, r: 3.3, army: 30, dmg: 18 }, gazeYou: { wind: 1.5, r: 2.3, army: 18, dmg: 18 },
 };
 /** The small lamps: how long someone must stand in the ring to put one out, and how long it stays dark after. */
-export const LAMP = { snuff: 1.9, dark: 9, darkGentle: 13, warn: 3, souls: 2, mana: 15 };
+// a lamp left alone lights again after `dark` seconds: less than the best sprint round all three takes one wizard
+// (tests/spire.mjs). While a creature keeps watch at any dark lamp the time runs slower (`watch`), so with an army
+// there is room to walk to the other two.
+export const LAMP = { snuff: 1.9, dark: 6, darkGentle: 6.4, watch: 0.65, watchGentle: 0.48, warn: 2.5, souls: 2, mana: 15 };
 /** Lamplings: how many at once, how often one comes, how long lighting a lamp takes; what one brings her (part 3). */
 export const HELP = { max: 3, maxGentle: 2, every: 8, work: 1.5, heal: 0.02, heals: 5 };
 const RIVAL_K = {
@@ -286,9 +289,11 @@ export const KeeperMixin = {
     const B = this.keeper, T = this.world.tower, P = this.player, G = this.gaze, on2 = B.phase === 2 && B.mode === 'lamp' && B.pace <= 0;
     if (G.visible) { G.t += dt; G.material.opacity = 0.1 + 0.22 * Math.min(1, G.t / G.life); if (G.t >= G.life) G.visible = false; }
     const darkFor = this.gentle ? LAMP.darkGentle : LAMP.dark;
+    const lamps = Object.values(T.lamps), inIt = (q, l) => Math.hypot(q.x - l.x, q.z - l.z) < l.r + 0.15;
+    const run = lamps.some((l) => !l.lit && this.friends.some((q) => inIt(q, l))) ? (this.gentle ? LAMP.watchGentle : LAMP.watch) : 1;
     let dark = 0;
-    for (const l of Object.values(T.lamps)) {
-      const there = (q) => Math.hypot(q.x - l.x, q.z - l.z) < l.r + 0.15;
+    for (const l of lamps) {
+      const there = (q) => inIt(q, l);
       const who = on2 && P.down <= 0 && (there(P) ? P : this.friends.find(there));
       l.fill.material.opacity = 0.55;
       if (!on2) { l.p = 0; l.fill.scale.setScalar(1); if (B.phase !== 2) { l.lit = B.phase === 1; l.beamOn = 0; } l.ring.visible = l.fill.visible = B.phase === 2; continue; }
@@ -298,7 +303,7 @@ export const KeeperMixin = {
         if (l.p >= LAMP.snuff) this.lampOut(l, darkFor);
         l.fill.scale.setScalar(Math.max(0.02, Math.min(1, l.p / LAMP.snuff)));
       } else {
-        if (who) l.dark = darkFor; else l.dark -= dt;
+        if (who) l.dark = darkFor; else l.dark -= dt * run;
         // (nearly lit again: the ring shrinks, and the flame starts to flicker up)
         l.fill.scale.setScalar(Math.max(0.02, l.dark / darkFor));
         if (l.dark < LAMP.warn && Math.sin(this.time * 16) > 0.2) l.k = Math.max(l.k, 0.35 * (1 - l.dark / LAMP.warn) + 0.1);

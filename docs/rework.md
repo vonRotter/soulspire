@@ -284,3 +284,26 @@ creatures, some of it the same souls coming back from fallen creatures; the army
 The level prices (the level plus 2) and the creature prices (2 to 4) stayed; the foes' souls doubled
 (`FOE_SOULS` in foes.js). What binds the army in the late fights is Spirit (the cap), not the souls.
 
+
+## Phase 3: the Soulspire itself (branch ccr-75b43f72-qvrr8g)
+
+Before, the open door played three lines and the game ended. Now it leads in. What was decided, and why:
+
+- **Where it is**: the world has one height per place, so the tower's inside is its own ground far east of the vale
+  (`towermap.js`: x 700, 900, 1100, 1300; floors at 4, 16, 28 and 40 m). A veil of light covers each step between
+  floors for about a second. The view out is a small model of the vale, seen from higher up on each floor.
+- **The halls** each ask for one thing learned: parry and poise (Morrow's echo), hold and ground (Tansy's scales), and
+  then nothing at all (Quill's windows, the fire). A solved hall stays solved; a fade comes back at the last fire lit.
+- **Alma** is lonely, not evil: the three rivals were her pupils and sealed the door to guard her. She is won over, not
+  killed, and sits in the vale afterwards.
+- **Staff and army**: only the staff ends a part of the fight, and creatures' blows count a third, so an army alone
+  cannot win. In the second part she is out of reach until three lamps are dark at once. An unwatched lamp lights
+  again after 6 s (Gentle 6.4), less than a perfect sprint round all three takes, so one wizard alone cannot do it
+  (at first it was 9 and 13 s, and a sprinting wizard could); with a creature on watch it is about 9 (13). The souls that come free in the fight rebuild an army from nothing.
+- **The ending** is a choice between two lights, kept in the save (`spire.choice`), and it can be made again.
+- **The first look**: straight behind a wizard who stands at a shrine is the fire's nook, so the camera was pulled in
+  to its shortest and raised, looking down at the ground. A shrine now opens on a view of its own, low and to the
+  side, until you move or turn (`openView` in `game.js`).
+- **The island** (`island.js`): first times go to `island.from.soulspire` in the Couch profile.
+- **Found on the way**: Tansy's staff light had come off her staff (fixed in `rival3model.js`); Alma's model stood
+  drawn inside the crag in the vale until you reached the top (112 draw calls; now hidden, with a test).

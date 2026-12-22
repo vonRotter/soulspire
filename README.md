@@ -153,14 +153,14 @@ staff and the army. A creature's blow counts 35% (70% while she is off balance),
 
 1. **The keeper** (to 68%): two gold sweeps, a red burst all round, slow lights, and a red beam along the floor.
 2. **The lamp**: she rises out of reach, fed by three small lamps. Whoever stands in a lamp's ring 1.9 s puts it out
-   for 9 s, and it stays dark while they stay: creatures on **hold** at one, you at the others. Red light falls on
+   for 6 s (about 9 s while a creature keeps watch at a dark lamp), and it stays dark while they stay: creatures on **hold** at one, you at the others. Red light falls on
    creatures that stand together (2.3 s ahead: **fall back**) and on you; lamplings run to light the lamps
    (**attack**). All three dark: she falls, open to everyone for 7 s. Twice.
 3. **The ring of light** (from 36%): it closes round you and her, creatures outside, where they stop lamplings from
    bringing her light. Off balance, she drops the ring for 5.5 s and everyone can reach her.
 
 Two souls slip free each time she loses her balance or a lamp goes out, so an army that fell can be called again.
-Gentle: lamps stay dark 13 s, she lies 9 s, and at most two lamplings at once.
+Gentle: with a creature on watch lamps stay dark 13 s (6.4 s without), she lies 9 s, and at most two lamplings at once.
 
 **The ending**: the lamp is yours, and you choose. *Let the souls go home*: the lamp goes out and a clear golden morning
 comes, with flowers along the ways. *Turn the lamp outwards*: a clear starry night, the spire's light turning over
@@ -328,7 +328,7 @@ Tests drive the game in headless Chromium (software WebGL) against a running dev
 
 ```sh
 npx vite --port 5174 --strictPort &
-npm test                         # smoke, combat, world, roll, models, army, levelling and gear, Tansy, the spire, then a play-through of both gods
+npm test                         # everything below, one after another (about half an hour)
 node tests/play.mjs hearth       # one god alone (hearth or tide)
 SHOTS_DIR=shots node tests/play.mjs   # with screenshots
 SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from three sides, and in its action poses
@@ -362,8 +362,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   and Gentle mode.
 - `tests/spire.mjs`: the first look of a new game; the spire's door; the tower's floors (all their ground hangs
   together, no drops, every edge drawn, running and rolling at the edges); each hall; the fire and fading; each of
-  Alma's moves (glow, time, what stops it) and each part of her fight; that neither an army alone nor standing back
-  wins; calling creatures again in the fight; Gentle; both endings, before and after loading; old saves; what the
+  Alma's moves (glow, time, what stops it) and each part of her fight; that neither an army alone, nor standing back,
+  nor a wizard without creatures wins; calling creatures again in the fight; Gentle; both endings, before and after loading; old saves; what the
   island is told.
 - `tests/play.mjs`: an autopilot (`tests/bot.js`) plays the whole game for both gods through the real input: it
   claims the hub's well, then (Hearth: ruins, library, terraces; Tide the other way round) lights and rests at each

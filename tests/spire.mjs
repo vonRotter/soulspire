@@ -267,6 +267,9 @@ const parts = await page.evaluate(() => {
   for (const f of game.foes) { f.alive = false; game.scene.remove(f.obj); } game.foes = []; game.friends.forEach((c) => { c.x = P.x; c.z = 0; });
   const hold = game.save.order; let t = 0; T.hold(90, [], undefined, () => { calm(); put(P, lamps[0]); t += 1 / 30; return !lamps[0].lit; }); out.snuff = +t.toFixed(1); out.souls = game.souls.length + game.save.souls;
   P.x = T.M.FLOOR.crown.cx; P.z = 0; game.friends.forEach((c) => { c.x = P.x; c.z = 1; }); t = 0; T.hold(500, [], undefined, () => { calm(); P.x = T.M.FLOOR.crown.cx; P.z = 0; game.friends.forEach((c) => { c.x = P.x; c.z = 1; }); t += 1 / 30; return lamps[0].lit; }); out.dark = +t.toFixed(1);
+  // (a creature keeping watch at a dark lamp: the time of the others runs slower)
+  game.save.order = 'hold'; game.holdAt = { x: lamps[1].x, z: lamps[1].z, face: 0 }; const watch = () => { calm(); P.x = T.M.FLOOR.crown.cx; P.z = 0; game.friends.forEach((c) => put(c, lamps[1])); }; game.lampOut(lamps[1], 6); game.lampOut(lamps[0], T.K.LAMP.dark); t = 0; T.hold(500, [], undefined, () => { watch(); t += 1 / 30; return lamps[0].lit; }); out.watched = +t.toFixed(1);
+  game.friends.forEach((c) => { c.x = P.x; c.z = 1; }); lamps[1].lit = true; lamps[1].p = 0; T.hold(2, [], undefined, calm);
   // creatures on hold keep theirs dark as long as they stay; you do the other two
   put(P, lamps[0]); game.armyHome(); P.inv = 9; T.tap('orderHold'); T.hold(80, [], undefined, () => { calm(); put(P, lamps[0]); }); let kept = true;
   put(P, lamps[1]); T.hold(330, [], undefined, () => { calm(); put(P, lamps[1]); if (lamps[0].lit) kept = false; }); out.kept = kept && !lamps[1].lit; put(P, lamps[2]); T.hold(70, [], undefined, () => { calm(); put(P, lamps[2]); return K.mode === 'fallen'; }); out.fell = [K.mode, K.away, K.falls];
@@ -288,7 +291,7 @@ const parts = await page.evaluate(() => {
 check(parts.seal && parts.shares[0] === 20 && parts.shares[1] < 20 && parts.shares[2] <= 8 && parts.openShare > parts.shares[2], `the fight: the stair closed by a fog; of a blow of 20 your staff does ${parts.shares[0]}, a spell ${parts.shares[1]}, a creature ${parts.shares[2]} (${parts.openShare} when she is off balance); her health ${parts.max} with two creatures`);
 check(parts.army1 === 1 && parts.spell1 === 1 && parts.still1 === 1 && parts.staff1 === 0 && parts.phase2[0] === 2 && parts.phase2[1], 'part 1 ends by your staff only (creatures and spells stop just short); then she rises');
 check(parts.away === 0 && parts.lift > 4 && parts.beams, `part 2: up in the light (${parts.lift} m) nothing reaches her; three lamps feed it`);
-check(Math.abs(parts.snuff - 1.9) < 0.15 && parts.souls >= 2 && parts.dark > 8.5 && parts.dark < 9.6, `someone in a lamp's ring ${parts.snuff} s puts it out (souls come free: ${parts.souls}); it stays dark ${parts.dark} s`);
+check(Math.abs(parts.snuff - 1.9) < 0.15 && parts.souls >= 2 && parts.dark > 5.5 && parts.dark < 6.5 && parts.watched > 8.5 && parts.watched < 9.8, `someone in a lamp's ring ${parts.snuff} s puts it out (souls come free: ${parts.souls}); it stays dark ${parts.dark} s, or ${parts.watched} s while a creature keeps watch at another`);
 check(parts.kept && parts.fell[0] === 'fallen' && !parts.fell[1] && parts.fell[2] === 1, 'creatures on hold keep theirs dark for as long as they stay; all three dark: she falls');
 check(parts.crit === 'riposte' && parts.army2 === 1 && parts.staff2 === 0 && parts.up[0] === 'lamp' && parts.up[1] && parts.up[2] === 2 && parts.up[3], 'fallen, she is open to a riposte and to everyone, to half her health; then up again, the lamps lit');
 check(parts.goal && parts.relit[0] && parts.relit[1] < 9 && parts.stopped, `a lampling runs to a dark lamp and lights it (${parts.relit[1]} s) unless it is stopped`);
@@ -297,6 +300,22 @@ check(parts.sealed && parts.outside && parts.army3 === 0 && parts.kept3 && parts
 check(parts.brought > 0 && parts.brought < parts.max * 0.03, `a lampling that gets to the ring brings her light (+${parts.brought})`);
 check(parts.stag[0] === 'stagger' && !parts.stag[1] && parts.stag[2] === 2 && parts.army4 > 0, 'off balance: the ring opens, creatures reach her too, and two souls slip free');
 check(parts.army5 === 1 && parts.spell5 === 1 && parts.end[0] === 'yielded' && parts.end[2] && parts.end[3] && !parts.end[4], 'and only the staff has the last word');
+
+// ---------- not without the army: the best sprint there is, straight from ring to ring, never tired, never hit ----------
+const solo = await page.evaluate(() => {
+  const go = (gentle, army, speed) => {
+    const K = T.fight({ gentle, army, spirit: 1 }), P = game.player, lamps = Object.values(game.world.tower.lamps); K.hp = Math.round(K.max * 0.68); game.keeperRises();
+    const calm = () => { P.inv = 9; P.stam = 100; game.gazeT = 99; game.helpT = 99; }; T.hold(95, [], undefined, calm);
+    if (army.length) { P.x = lamps[0].x - Math.sin(lamps[0].a) * 1.3; P.z = lamps[0].z - Math.cos(lamps[0].a) * 1.3; game.armyHome(); T.tap('orderHold'); }
+    let t = 0, most = 0; T.hold(30 * 60, [], undefined, () => { calm(); t += 1 / 30; most = Math.max(most, lamps.filter((l) => !l.lit).length); if (K.mode === 'fallen') return true;
+      const l = lamps.filter((q) => q.lit).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; if (!l) return false;
+      const dx = l.x - P.x, dz = l.z - P.z, d = Math.hypot(dx, dz), m = Math.min(speed / 30, Math.max(0, d - l.r)); P.x += dx / d * m; P.z += dz / d * m; return false; });
+    return { fell: K.mode === 'fallen', most, t: +t.toFixed(1) };
+  };
+  const out = { alone: go(false, [], 8.2), gentle: go(true, [], 8.2), with: go(false, ['pup'], 5.4), withGentle: go(true, ['pup'], 5.4) }; game.setGentle(false); return out;
+});
+check(!solo.alone.fell && !solo.gentle.fell && solo.alone.most === 2 && solo.gentle.most === 2, `alone, a minute of perfect sprinting from lamp to lamp never has more than ${solo.alone.most} dark (Gentle: ${solo.gentle.most})`);
+check(solo.with.fell && solo.withGentle.fell, `with one creature on hold at a lamp, walking to the other two is enough (${solo.with.t} s; Gentle ${solo.withGentle.t} s)`);
 
 // ---------- not by the army alone, not by standing back ----------
 const alone = await page.evaluate(() => {
@@ -332,7 +351,7 @@ const gentle = await page.evaluate(() => {
   game.lampOut(lamps[0], T.K.LAMP.darkGentle); out.dark = lamps[0].dark; for (const l of lamps) l.lit && game.lampOut(l, 13); T.hold(2); out.open = +K.open.toFixed(1); K.mode = 'lamp'; K.falls = 0; for (const l of lamps) l.lit = true; for (let i = 0; i < 6; i++) { game.helpT = 0; T.hold(2, [], undefined, () => { P.inv = 9; }); } out.helpers = game.foes.filter((e) => e.alive && e.kind === 'lampling').length;
   P.inv = 0; game.save.souls = 5; game.hurtPlayer(9999, null, { unblockable: true }); for (let i = 0; i < 200 && game.state !== 'play'; i++) T.hold(1); out.after = [game.save.souls >= 5, game.friends.length]; game.setGentle(false); return out;
 });
-check(gentle.dark === 13 && gentle.open > 8.8 && gentle.helpers === 2 && gentle.after[0] && gentle.after[1] === 1, `Gentle: lamps stay dark ${gentle.dark} s, she lies ${gentle.open} s, at most ${gentle.helpers} lamplings, and a fade costs neither souls nor creatures`);
+check(gentle.dark === 6.4 && gentle.open > 8.8 && gentle.helpers === 2 && gentle.after[0] && gentle.after[1] === 1, `Gentle: lamps stay dark ${gentle.dark} s, she lies ${gentle.open} s, at most ${gentle.helpers} lamplings, and a fade costs neither souls nor creatures`);
 
 // ---------- the ending, the changed vale, and after loading ----------
 const look = () => page.evaluate(() => { game.fogJump = true; T.hold(3); const u = game.sky.material.uniforms, P = game.player; return { fog: +game.scene.fog.density.toFixed(4), hemi: +game.hemi.intensity.toFixed(2), sun: game.sun.color.getHexString(), top: u.top.value.getHexString(), orb: game.world.spire.userData.orb.visible, rays: !!game.lampRays?.visible, stars: !!game.stars?.visible, mood: game.moodId, things: Object.entries(game.moodThings || {}).filter(([, q]) => q.g.visible).map(([k]) => k).join(), alma: game.keeper.state, open: game.spireOpen(), army: game.friends.length, x: +P.x.toFixed(1), z: +P.z.toFixed(1) }; });
