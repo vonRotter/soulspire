@@ -312,10 +312,10 @@ const rebuild = await page.evaluate(() => {
   for (const god of ['hearth', 'tide']) {
     const K = T.fight({ god, souls: 0 }), P = game.player, lamps = Object.values(game.world.tower.lamps); let souls = 0; P.mana = 0;
     const free = () => { for (const s of game.souls) if (s.state === 'ground') { s.x = P.x; s.z = P.z; } };
-    game.rivalStagger(K, true); T.hold(60, [], undefined, () => { P.inv = 9; free(); }); const a = game.save.souls;
+    game.rivalStagger(K, true); T.hold(60, [], undefined, () => { P.inv = 9; free(); }); const a = game.save.souls + game.souls.length;
     K.hp = Math.round(K.max * 0.68); game.keeperRises(); T.hold(95, [], undefined, () => { P.inv = 9; game.helpT = 99; game.gazeT = 99; free(); });
     const m0 = P.mana; for (const l of lamps.slice(0, 2)) { P.x = l.x - Math.sin(l.a) * 1.3; P.z = l.z - Math.cos(l.a) * 1.3; T.hold(70, [], undefined, () => { P.inv = 9; game.helpT = 99; game.gazeT = 99; P.x = l.x - Math.sin(l.a) * 1.3; P.z = l.z - Math.cos(l.a) * 1.3; free(); }); }
-    const b = game.save.souls; T.hold(60, ['summon'], undefined, () => { P.inv = 9; game.helpT = 99; game.gazeT = 99; }); out.push({ god, a, b, mana: Math.round(P.mana), m: Math.round(P.mana - m0), army: game.friends.length });
+    const b = game.save.souls + game.souls.length; T.hold(60, ['summon'], undefined, () => { P.inv = 9; game.helpT = 99; game.gazeT = 99; }); out.push({ god, a, b, mana: Math.round(P.mana), m: Math.round(P.mana - m0), army: game.friends.length });
   }
   return out;
 });

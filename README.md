@@ -148,7 +148,7 @@ tower with the vale below you. A hall solved stays solved.
 
 **Alma, the Lampkeeper**, waits at the top. She lit the lamp so that lost souls could find the way home; she grew lonely
 and kept them, and her three pupils sealed the door to guard her light. She is not evil: you show her she can let go.
-Her fight (`KEEPER`, `ACTS`, `LAMP`, `HELP` in `src/game/keeper.js`; 820 health, 6% more a creature) needs both the
+Her fight (`KEEPER`, `ACTS`, `LAMP`, `HELP` in `src/game/keeper.js`; 980 health, 6% more a creature) needs both the
 staff and the army. A creature's blow counts 35% (70% while she is off balance), and only the staff ends a part:
 
 1. **The keeper** (to 68%): two gold sweeps, a red burst all round, slow lights, and a red beam along the floor.

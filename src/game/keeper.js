@@ -20,15 +20,15 @@ import { FLOOR, CROWN_R, at } from './towermap.js';
 // be called again in the fight. No blow of a creature ends a part of it; that is yours to do.
 
 export const KEEPER = {
-  hp: 820, hpPer: 0.06, r: 0.75, scale: 1.5, speed: 3.3, start: 9,
+  hp: 980, hpPer: 0.06, r: 0.75, scale: 1.5, speed: 3.3, start: 9,
   army: 0.35, armyOpen: 0.7, spell: 0.7, // (the share of a creature's blow that counts, and of a spell's)
   part2: 0.68, fall1: 0.5, part3: 0.36, // (the shares of her health where each part ends)
   open: 7, openGentle: 9, lift: 4.4, ring: 7.2, ringOpen: 5.5,
 };
 /** Her moves from afar (wind: the wind-up, s; Gentle makes it half as long again). */
 export const ACTS = {
-  lights: { wind: 0.95, n: 3, v: 9, dmg: 11, spread: 0.32, cool: 2.0 },
-  beam: { wind: 1.2, len: 17, w: 2.3, dmg: 18, army: 20, cool: 2.4 },
+  lights: { wind: 0.95, n: 3, v: 9, dmg: 13, spread: 0.32, cool: 1.5 },
+  beam: { wind: 1.2, len: 17, w: 2.3, dmg: 18, army: 20, cool: 1.8 },
   // the lamp's gaze: a red circle where creatures stand together, or where you are
   gazeArmy: { wind: 2.3, r: 3.3, army: 30, dmg: 18 }, gazeYou: { wind: 1.5, r: 2.3, army: 18, dmg: 18 },
 };
@@ -37,19 +37,19 @@ export const LAMP = { snuff: 1.9, dark: 9, darkGentle: 13, warn: 3, souls: 2, ma
 /** Lamplings: how many at once, how often one comes, how long lighting a lamp takes; what one brings her (part 3). */
 export const HELP = { max: 3, maxGentle: 2, every: 8, work: 1.5, heal: 0.02, heals: 5 };
 const RIVAL_K = {
-  p1: { poise: 74, stagger: 2.4, guard: 0, press: 0.6, glow: 'keeperGlow',
+  p1: { poise: 84, stagger: 2.4, guard: 0, press: 0.85, glow: 'keeperGlow',
     moves: {
-      sweep: { w: 3, wind: 0.7, parry: true, dmg: 14, reach: 2.8, arc: 0.1, lunge: 1.2, next: 'sweep2', pose: 'l1' },
-      sweep2: { combo: true, wind: 0.5, parry: true, dmg: 15, reach: 2.9, arc: -0.1, lunge: 1.0, rest: 1.3, delay: 0.4, hold: 0.45, pose: 'l3' },
-      toll: { w: 2, wind: 1.05, parry: false, dmg: 20, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
+      sweep: { w: 3, wind: 0.7, parry: true, dmg: 15, reach: 2.8, arc: 0.1, lunge: 1.2, next: 'sweep2', pose: 'l1' },
+      sweep2: { combo: true, wind: 0.5, parry: true, dmg: 16, reach: 2.9, arc: -0.1, lunge: 1.0, rest: 1.3, delay: 0.4, hold: 0.45, pose: 'l3' },
+      toll: { w: 2, wind: 1.05, parry: false, dmg: 22, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
     } },
-  p3: { poise: 78, stagger: 2.4, guard: 0, press: 0.85, glow: 'keeperGlow',
+  p3: { poise: 90, stagger: 2.4, guard: 0, press: 0.95, glow: 'keeperGlow',
     moves: {
-      sweep: { w: 3, wind: 0.62, parry: true, dmg: 14, reach: 2.8, arc: 0.1, lunge: 1.3, next: 'sweep2', pose: 'l1' },
-      sweep2: { combo: true, wind: 0.42, parry: true, dmg: 14, reach: 2.8, arc: 0.1, lunge: 1.0, next: 'sweep3', pose: 'l2' },
-      sweep3: { combo: true, wind: 0.6, parry: true, dmg: 17, reach: 3.0, arc: -0.1, lunge: 1.0, rest: 1.4, delay: 0.55, hold: 0.5, pose: 'l3' },
-      thrust: { w: 2, wind: 0.85, parry: false, dmg: 18, reach: 3.5, arc: 0.72, lunge: 1.8, rest: 1.3, weight: 55, pose: 'run' },
-      toll: { w: 1.5, wind: 1.05, parry: false, dmg: 20, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
+      sweep: { w: 3, wind: 0.62, parry: true, dmg: 16, reach: 2.8, arc: 0.1, lunge: 1.3, next: 'sweep2', pose: 'l1' },
+      sweep2: { combo: true, wind: 0.42, parry: true, dmg: 16, reach: 2.8, arc: 0.1, lunge: 1.0, next: 'sweep3', pose: 'l2' },
+      sweep3: { combo: true, wind: 0.6, parry: true, dmg: 19, reach: 3.0, arc: -0.1, lunge: 1.0, rest: 1.4, delay: 0.55, hold: 0.5, pose: 'l3' },
+      thrust: { w: 2, wind: 0.85, parry: false, dmg: 19, reach: 3.5, arc: 0.72, lunge: 1.8, rest: 1.3, weight: 55, pose: 'run' },
+      toll: { w: 1.5, wind: 1.05, parry: false, dmg: 22, ring: 3.7, push: 3, knock: true, quake: true, rest: 1.6, pose: 'heavy' },
     } },
 };
 export const KEEPER_MOVES = RIVAL_K;
