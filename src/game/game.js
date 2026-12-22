@@ -1,3 +1,4 @@
+import { speak, voiceState } from '../core/voice.js';
 import * as THREE from 'three';
 import { Input } from '../core/input.js';
 import { t, getLang, setLang } from '../core/i18n.js';
@@ -154,7 +155,7 @@ export class Game {
     items.push({ label: t('title.new'), cls: has ? '' : 'primary', act: () => (has ? this.confirmNew() : this.chooseGod()) });
     items.push({ label: t('title.controls'), act: () => this.showControls(() => this.showTitle()) });
     items.push({ label: t('snd.title'), act: () => this.showSound(() => this.showTitle()) });
-    items.push({ label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.showTitle(); } });
+    items.push({ label: this.voiceLabel(), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.showTitle(); } });
     items.push({ label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.showTitle(); } });
     items.push(this.gentleItem(() => this.showTitle()));
     if (couch?.back) items.push({ label: t('back.island'), cls: 'small', act: () => this.backToIsland() });
@@ -213,7 +214,7 @@ export class Game {
       { label: t('pause.resume'), cls: 'primary', act: () => this.resume() },
       { label: t('pause.controls'), act: () => this.showControls(() => this.pause()) },
       { label: t('snd.title'), act: () => this.showSound(() => this.pause()) },
-      { label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.pause(); } },
+      { label: this.voiceLabel(), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.pause(); } },
       { label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.hud.slotsHtml = null; this.pause(); } },
       { label: t(this.gfx === 'high' ? 'gfx.high' : 'gfx.low'), cls: 'small', act: () => { this.setGfx(this.gfx === 'high' ? 'low' : 'high', true); this.pause(); } },
       this.gentleItem(() => this.pause()),
@@ -227,15 +228,11 @@ export class Game {
 
   backToIsland() { this.store(); location.href = couch.back; }
 
+  /** The menu line for read-aloud: on, off, or that this device has no voice for the language. */
+  voiceLabel() { return t(!this.voice ? 'title.voice.off' : voiceState() === 'ok' ? 'title.voice.on' : 'title.voice.none'); }
+
   say(text) {
-    if (!this.voice || !window.speechSynthesis) return;
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = getLang() === 'no' ? 'nb-NO' : 'en-GB';
-      u.rate = 0.95;
-      speechSynthesis.speak(u);
-    } catch { /* no voice */ }
+    if (this.voice) speak(text);
   }
 
   /** A line of dialog (the game waits for A / Enter), then next(). */

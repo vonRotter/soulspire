@@ -3,7 +3,7 @@ import { addStrings } from '../core/i18n.js';
 addStrings({
   en: {
     'title.tag': 'A little wizard, a misty vale, and a spire with three seals.',
-    'title.continue': 'Continue', 'title.new': 'New game', 'title.controls': 'Controls', 'title.voice.on': 'Read aloud: on', 'title.voice.off': 'Read aloud: off',
+    'title.continue': 'Continue', 'title.new': 'New game', 'title.controls': 'Controls', 'title.voice.on': 'Read aloud: on', 'title.voice.off': 'Read aloud: off', 'title.voice.none': 'Read aloud: no English voice on this device',
     'title.sure': 'Start again? Your god, souls and lit shrines are forgotten.', 'title.yes': 'Start again', 'title.no': 'Keep my game',
     'god.title': 'Choose your god', 'god.hint': 'Your god gives you two spells and a friend who fights beside you.',
     'god.hearth': 'Solenne, the Hearth Lantern', 'god.hearth.text': 'Warm and quick. Ember Bolt flies fast. Flame Ring bursts all around you. Your friend: Cinderpup, a little fire dog who runs at foes.',
@@ -78,7 +78,7 @@ addStrings({
   },
   no: {
     'title.tag': 'En liten trollmann, en tåkete dal og et tårn med tre segl.',
-    'title.continue': 'Fortsett', 'title.new': 'Nytt spill', 'title.controls': 'Kontroller', 'title.voice.on': 'Lese høyt: på', 'title.voice.off': 'Lese høyt: av',
+    'title.continue': 'Fortsett', 'title.new': 'Nytt spill', 'title.controls': 'Kontroller', 'title.voice.on': 'Lese høyt: på', 'title.voice.off': 'Lese høyt: av', 'title.voice.none': 'Lese høyt: ingen norsk stemme på denne enheten',
     'title.sure': 'Begynne på nytt? Guden, sjelene og de tente helligdommene blir glemt.', 'title.yes': 'Begynn på nytt', 'title.no': 'Behold spillet',
     'god.title': 'Velg din gud', 'god.hint': 'Guden din gir deg to trylleformler og en venn som kjemper ved siden av deg.',
     'god.hearth': 'Solenne, Ildlykten', 'god.hearth.text': 'Varm og rask. Glødepil flyr fort. Flammering smeller rundt deg. Vennen din: Glødevalp, en liten ildhund som løper mot fiendene.',
