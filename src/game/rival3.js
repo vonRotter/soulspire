@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t, addStrings } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { toon, sharedGeo } from '../core/palette.js';
 import { couch } from '../couch.js';
 import { heightAt } from './world.js';
@@ -204,7 +204,6 @@ export const ThirdMixin = {
       this.setThirdDuel(true);
       this.rivalDuelStart?.(T, 'third'); // (your creatures come in with you; with an army, Tansy is tougher and brings help)
       sfx('gate');
-      drone('duel');
       const m = this.save.beaten, q = this.save.quill, lines = [t(T.rank ? 'third.intro3' : 'third.intro1'), t('third.intro2')];
       if (m || q) lines.unshift(t(m && q ? 'third.introMQ' : m ? 'third.introM' : 'third.introQ'));
       this.dialog(t('third.name'), lines, () => { T.state = 'duel'; T.mode = 'duel'; T.cool = 1.2; T.lastHp = T.hp; P.lock = T; this.tipOnce('rival', t('tip.rival')); this.tipOnce('third', t('tip.third')); });
@@ -249,7 +248,7 @@ export const ThirdMixin = {
           for (const k of ['lob', 'swarm', 'burst']) { r -= w[k]; if (r <= 0) { pick = k; break; } }
           T.mode = pick; T.wind = T.t = MOVES3[pick].wind * wk;
           glow.color.setHex(pick === 'swarm' ? 0xffe060 : pick === 'burst' ? 0xff8a20 : AMBER_C);
-          sfx(pick === 'swarm' ? 'buzz' : 'warn');
+          sfx(pick === 'swarm' ? 'buzz' : pick === 'burst' ? 'floor' : 'shots', T);
           if (pick === 'swarm') this.tipOnce('swarm', t('tip.swarm'));
         }
       } else if (T.mode === 'lob' || T.mode === 'swarm' || T.mode === 'burst') {
@@ -271,7 +270,7 @@ export const ThirdMixin = {
         T.mt -= dt;
         T.model.shellK = Math.min(1, 1 - T.mt / T.mwind);
         glow.color.setHex(AMBER_C); glow.opacity = 0.6;
-        if (T.mt <= 0) { T.shell = MOVES3.shell.t; T.shellCd = MOVES3.shell.cd; T.pressed = 0; T.mode = 'duel'; T.cool = Math.max(T.cool, 0.6); glow.opacity = 0; sfx('block'); this.tipOnce('shell', t('tip.shell')); }
+        if (T.mt <= 0) { T.shell = MOVES3.shell.t; T.shellCd = MOVES3.shell.cd; T.pressed = 0; T.mode = 'duel'; T.cool = Math.max(T.cool, 0.6); glow.opacity = 0; sfx('block', T); this.tipOnce('shell', t('tip.shell')); }
       }
       if (T.mode !== 'harden') T.model.shellK += ((T.shell > 0 ? 1 : 0) - T.model.shellK) * Math.min(1, dt * 6);
       if (T.mode !== 'swarm') T.model.buzz = Math.max(0, T.model.buzz - dt * 2);
@@ -303,7 +302,7 @@ export const ThirdMixin = {
     this.say(t('third.half'));
     for (const a of [0.9, -0.9, 2.3, -2.3]) this.amberPool(SUMMIT.x + Math.cos(a) * 7.5, SUMMIT.z + Math.sin(a) * 7.5, 2.3, 60);
     this.fx.ring(T.x, heightAt(T.x, T.z), T.z, 5, AMBER_C, 0.5);
-    sfx('buzz');
+    sfx('buzz', T);
     const dx = P.x - T.x, dz = P.z - T.z, d = Math.hypot(dx, dz) || 1;
     if (d < 4.5) { P.x += (dx / d) * (4.5 - d); P.z += (dz / d) * (4.5 - d); }
     T.mv = null; T.model.swing = null; T.cue = false;
@@ -315,7 +314,7 @@ export const ThirdMixin = {
   thirdShell() {
     const T = this.third;
     T.mode = 'harden'; T.mwind = T.mt = MOVES3.shell.wind * this.windK; T.mv = null; T.model.swing = null;
-    sfx('warn');
+    sfx('warn', T);
   },
 
   // ---------- amber ----------
@@ -417,7 +416,7 @@ export const ThirdMixin = {
   stingBurst(s, creature) {
     const M = MOVES3.swarm, P = this.player;
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.1, s.z, 0xffd040, 18, 0.07, 3.5);
-    sfx('buzz');
+    sfx('buzz', s);
     if (creature) {
       for (const f of [...this.friends]) if (Math.hypot(f.x - s.x, f.z - s.z) < M.splash) this.hurtFriend(f, M.creature);
       if (Math.hypot(P.x - s.x, P.z - s.z) < M.splash * 0.7) this.hurtPlayer(M.dmg, null, { from: { x: s.x, z: s.z }, weight: 18, by: { who: 'third', kind: 'swarm' } });
@@ -428,7 +427,7 @@ export const ThirdMixin = {
   /** A swarm scattered (swatted, burnt, washed away) or tired out: a harmless puff. */
   popSwarm(s, tired = false) {
     this.fx.poof(s.x, heightAt(s.x, s.z) + 1.1, s.z, tired ? 0xc8a050 : 0xffe080, tired ? 8 : 14, 0.06, tired ? 1.5 : 3);
-    if (!tired) sfx('poof');
+    if (!tired) sfx('poof', s);
     this.removeSwarm(s);
   },
 
@@ -479,7 +478,7 @@ export const ThirdMixin = {
     for (const f of this.friends.slice(0, 2)) spots.push([f.x, f.z]);
     const n = p2 ? M.n2 : M.n;
     for (let i = 0; spots.length < n; i++) { const a = Math.random() * Math.PI * 2, r = 2.6 + Math.random() * 1.6; spots.push([P.x + Math.cos(a) * r, P.z + Math.sin(a) * r]); }
-    sfx('glob');
+    sfx('glob', T);
     for (const s of spots.slice(0, n)) {
       const o = { x: s[0], z: s[1] };
       this.keepOnSummit(o, 1.2);
@@ -488,7 +487,7 @@ export const ThirdMixin = {
       this.fx.add(glob, dur, (e) => { const k = e.t / e.life; glob.position.set(x0 + (x - x0) * k, y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 4.5, z0 + (z - z0) * k); });
       this.fx.warn(x, y1, z, M.r, dur, () => {
         if (this.state !== 'play' || T.state !== 'duel') return;
-        sfx('glob');
+        sfx('glob', { x, z });
         this.fx.ring(x, y1, z, M.r + 0.3, AMBER_C, 0.3);
         // (from above: no guard stops it; step out of the circle)
         if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true, by: { who: 'third', kind: 'circle' } });
@@ -535,7 +534,7 @@ export const ThirdMixin = {
         if (this.state !== 'play' || T.state !== 'duel') return;
         this.fx.ring(x, y, z, M.r + 0.4, 0xffa030, 0.4);
         this.fx.poof(x, y + 0.6, z, 0xffd060, 16, 0.12, 4);
-        sfx('boom');
+        sfx('boom', { x, z });
         this.shake = Math.max(this.shake, 0.15);
         if (Math.hypot(this.player.x - x, this.player.z - z) < M.r + PLAYER.r) this.hurtPlayer(M.dmg, null, { unblockable: true, by: { who: 'third', kind: 'circle' } });
         for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < M.r + (f.def?.r ?? 0.5)) this.hurtFriend(f, M.dmg);
@@ -562,7 +561,6 @@ export const ThirdMixin = {
       this.save.third = true;
       this.setThirdDuel(false);
       this.setThirdWalls(false);
-      drone('vale');
       this.store();
       // (phase 2: the army's side sends her to her altar; the gear's side gives what she leaves you)
       this.rivalYielded?.('third');

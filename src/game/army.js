@@ -1,5 +1,5 @@
 import { t } from '../core/i18n.js';
-import { sfx } from '../core/audio.js';
+import { sfx, voice } from '../core/audio.js';
 import { heightAt, inWater, outside } from './terrain.js';
 import { makePup, makeShell, makeMoth, makeCoalbear, makeWick, makeCrab, makeFish, makeSnail, makeSoul, setGlow } from './models.js';
 import { turnTo, GENTLE } from './combat.js';
@@ -81,7 +81,7 @@ export const ArmyMixin = {
     const cr = this.spawnCreature(kind, P.x + Math.sin(P.face) * 1.6, P.z + Math.cos(P.face) * 1.6, P.face);
     this.fx.poof(cr.x, heightAt(cr.x, cr.z) + 0.6, cr.z, cr.d.color, 16, 0.12, 3);
     this.fx.ring(cr.x, heightAt(cr.x, cr.z), cr.z, 1.4, cr.d.color, 0.45);
-    sfx('summon');
+    sfx('summon', cr); voice(kind, cr);
     this.hud.toast(t('toast.summon', { name: t(cr.d.name) }));
     this.armyStats.summoned++; this.save.called = (this.save.called || 0) + 1;
     this.tipOnce('orders', t('tip.orders'));
@@ -201,7 +201,7 @@ export const ArmyMixin = {
     let text = t('order.' + o);
     if (o === 'attack' && !this.attackTarget()) text = t('order.noFoe');
     if (this.friends.length) this.hud.toast(text, 1.8);
-    sfx('select');
+    sfx('select'); if (this.friends.length) voice(this.friends[0].kind, this.friends[0]); // (one answers for all)
     for (const c of this.friends) this.fx.ring(c.x, heightAt(c.x, c.z), c.z, 0.9, c.d.color, 0.3);
   },
 
@@ -352,7 +352,7 @@ export const ArmyMixin = {
       if (D.shot) {
         const S = D.shot, y = heightAt(c.x, c.z) + (D.fly ? 1.1 : 0.6), dx = tg.x - c.x, dz = tg.z - c.z, l = Math.hypot(dx, dz) || 1;
         this.shoot({ from: 'army', x: c.x + (dx / l) * 0.5, z: c.z + (dz / l) * 0.5, y, vx: (dx / l) * S.v, vz: (dz / l) * S.v, dmg: S.dmg, r: S.r, color: D.color, slow: S.slow || 0, life: (D.range + 3) / S.v, home: tg, poise: D.poise });
-        sfx(S.slow ? 'bubble' : 'ember');
+        sfx(S.slow ? 'bubble' : 'ember', c, 0.6);
       } else if (edge < D.reach + 0.6) {
         const l = d || 1;
         this.hurt(tg, D.dmg, { x: ((tg.x - c.x) / l) * 0.8, z: ((tg.z - c.z) / l) * 0.8 }, false, { poise: D.poise, creature: true });
@@ -373,7 +373,7 @@ export const ArmyMixin = {
     for (const o of hurt) { o.hp = Math.min(o.max, o.hp + H.ally); this.fx.poof(o.x, heightAt(o.x, o.z) + 0.8, o.z, 0xb8ffb0, 5, 0.06, 1.2); }
     if (you) { P.hp = Math.min(P.maxHp, P.hp + H.you); this.armyStats.healed += H.you; }
     this.fx.ring(c.x, heightAt(c.x, c.z), c.z, H.r * 0.5, 0xb8ffb0, 0.5);
-    sfx('soul');
+    sfx('soul', c, 0.5);
   },
 
   /** A blow, a shot or a burst on a creature. Gentle: softer, like on you. A small one is knocked out of its wind-up. */
@@ -381,6 +381,7 @@ export const ArmyMixin = {
     if (!c.alive) return;
     if (this.gentle) dmg = Math.round(dmg * GENTLE.dmg);
     c.hp -= dmg; c.flash = 0.12;
+    if (c.hp > 0) voice(c.kind, c, 'hurt');
     this.armyStats.taken += dmg;
     if (!c.d.steady && c.state === 'wind') { c.state = 'rest'; c.st = 0.35; setGlow(c.obj, 0); }
     if (c.hp <= 0) this.creatureDown(c);
@@ -396,7 +397,7 @@ export const ArmyMixin = {
     const y = heightAt(c.x, c.z);
     if (given) return;
     this.fx.poof(c.x, y + 0.5, c.z, c.d.color, 14, 0.1, 2.5);
-    sfx('poof');
+    sfx('poof', c); voice(c.kind, c, 'down');
     this.releaseSoul(c.x, c.z, costOf(c.kind).souls, true); // (its price back: not more with the Soul Ring)
     this.armyStats.fallen++;
     this.tipOnce('fallen', t('tip.fallen'));

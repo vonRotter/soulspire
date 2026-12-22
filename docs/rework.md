@@ -391,3 +391,35 @@ second and third for the learned player (she takes longer and hits more often ea
 by a little for the first-time player (Morrow met last is close). A campaign's player starts each fight as if new to
 the game, so someone who has beaten two rivals will do better against the third than the last columns say.
 The masher still won 2 of 180 fights against rivals and none against Alma: it is luck, not a plan, but it is not zero.
+
+## The sound (branch ccr-75b43f72-qvrr8g)
+
+Before: one drone for the vale, one for the duels, and synthesized effects in the middle of the head. What was decided:
+
+- **Sparse on the walks.** Someone hears the vale for hours, so its music is a few bars and then silence that belongs to
+  the wind. Each place has four or five short tunes, two or three instruments and four ways of playing them.
+- **One tune, Alma's**, in pieces, in minor and in major, so that the ending answers something you already know.
+- **Fights loop by phrase, not by recording**: three phrases (two for Alma) in changing order, a bar of drums between, small gaps.
+  The part of the fight changes the instruments at the next bar line.
+- **Instruments are computed once** into short samples (`instruments.js`) by a worker (`soundworker.js`), because it takes
+  most of a second. A note is then two nodes (a sample and a gain). The room is two crossed echoes, not a reverb.
+- **Information first**: the music steps back when foes hunt you, effects are limited to `MAX_LIVE` at once and the small
+  ones give way first.
+- **What plays is worked out from where you are** (`soundscape.js`, four times a second), not switched on and off by each scene; the old
+  `drone()` calls are gone.
+- **Nobody has listened to it yet.** It was written and checked by measuring: levels, scales, pitch of the tells, sides, what is left
+  sounding. Whether it is beautiful, and whether it tires, only ears can say.
+
+Measured (a four-core machine that was busy with other work):
+
+- **Script time**: 0.07 to 0.14 ms a frame in a duel, 95 of 100 frames under 0.3 ms, the worst one 6 ms.
+- **The sound thread**: a minute of sound takes 0.7 to 1.4 s of one core's time in the hub (1 to 2%), 1.8 to
+  2.5 s in the fullest fights (3 to 4%).
+- **Voices at once**: about 13 in the hub, 40 to 50 in the fullest fights; 36 notes and 13 effects at most over ten
+  minutes of changing places and fights, none left at the end.
+- **Loudness** (all volumes as set from the start): places -24 to -27 dB, the crown's lone music box -30, fights -22 to
+  -25. The highest peak of any piece is about half of full scale; a busy fight with blows and tells over its music
+  peaks at 0.75, and at 0.89 with every volume at its highest.
+- **Tells over music**: weighted for how the ear hears (A), the tells are at -18 to -25 dB and blows at -27 to -33, the
+  fights' music at -26 to -28. (Blows are short, and placed close by.) The first version had the red tell and the blows
+  about 10 dB weaker, under the music.

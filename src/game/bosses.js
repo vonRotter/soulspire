@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx, rumble } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { couch } from '../couch.js';
 import { heightAt, inArena, ARENA } from './world.js';
@@ -82,7 +82,6 @@ export const BossMixin = {
       this.rivalDuelStart?.(B, 'morrow'); // (your creatures come in with you; with an army, Morrow is tougher and brings help)
       this.world.setDuel(true);
       sfx('gate');
-      drone('duel');
       this.dialog(t('boss.name'), [t('boss.intro1'), t(B.rank ? 'boss.intro3' : 'boss.intro2')], () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.2; P.lock = B; this.tipOnce('rival', t('tip.rival')); });
     }
     let locked = false;
@@ -112,13 +111,13 @@ export const BossMixin = {
           const crowd = this.armyNear?.(B.x, B.z, NOVA.r + 1).length || 0;
           const pick = crowd >= 2 && Math.random() < 0.6 ? 'nova' : r < (p2 ? 0.4 : 0.45) ? 'volley' : r < (p2 ? 0.7 : 0.75) ? 'slam' : 'charge';
           B.mode = pick; B.wind = B.t = (pick === 'volley' ? 0.9 : pick === 'slam' ? 0.35 : pick === 'nova' ? NOVA.wind : 0.85) * this.windK;
-          sfx('warn');
+          sfx({ volley: 'shots', nova: 'red' }[pick] || 'floor', B);
           if (pick === 'nova') {
             const x = B.x, z = B.z;
             this.bossGlow.material.color.setHex(0xff8070);
             this.fx.warn(x, heightAt(x, z), z, NOVA.r, B.wind, () => {
               if (this.state !== 'play' || B.state !== 'duel') return;
-              this.fx.ring(x, heightAt(x, z), z, NOVA.r + 0.3, 0x9cffb0, 0.4); sfx('boom'); this.shake = Math.max(this.shake, 0.2);
+              this.fx.ring(x, heightAt(x, z), z, NOVA.r + 0.3, 0x9cffb0, 0.4); sfx('boom', { x, z }); this.shake = Math.max(this.shake, 0.2);
               const P2 = this.player, ex = P2.x - x, ez = P2.z - z, ed = Math.hypot(ex, ez) || 1;
               if (ed < NOVA.r + PLAYER.r) this.hurtPlayer(NOVA.dmg, { x: (ex / ed) * 2, z: (ez / ed) * 2 }, { unblockable: true, by: { who: 'morrow', kind: 'circle' } });
               for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < NOVA.r + f.def.r) this.hurtFriend(f, NOVA.army);
@@ -137,7 +136,7 @@ export const BossMixin = {
             const a = yaw + (i - (n - 1) / 2) * 0.22;
             this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 0.9, z: B.z + Math.cos(a) * 0.9, y: heightAt(B.x, B.z) + 1.5, vx: Math.sin(a) * v, vz: Math.cos(a) * v, dmg: 13, r: 0.3, color: 0x9cffb0, life: 2.4, by: { who: 'morrow', kind: 'shots' } });
           }
-          sfx('ember');
+          sfx('ember', B);
           B.model.cast();
           this.bossGlow.material.opacity = 0;
           B.mode = 'duel'; B.cool = B.phase === 2 ? 1.4 : 2.2;
@@ -160,7 +159,7 @@ export const BossMixin = {
             this.fx.warn(x, heightAt(x, z), z, 2.4, 1.25 * this.windK, () => {
               if (this.state !== 'play' || B.state !== 'duel') return;
               this.fx.ring(x, heightAt(x, z), z, 2.6, 0x9cffb0, 0.35);
-              sfx('boom');
+              sfx('boom', { x, z });
               this.shake = Math.max(this.shake, 0.15);
               // (from above: no guard stops it; step out of the circle)
               if (Math.hypot(this.player.x - x, this.player.z - z) < 2.4 + PLAYER.r) this.hurtPlayer(22, null, { unblockable: true, by: { who: 'morrow', kind: 'circle' } });
@@ -198,7 +197,7 @@ export const BossMixin = {
     this.bossGlow.material.color.setHex(0xff8070);
     this.fx.warnLine(B.x, heightAt(B.x, B.z), B.z, yaw, len, 2.2, B.wind, () => {
       if (this.state !== 'play' || B.state !== 'duel' || B.mode !== 'charge') return;
-      B.mode = 'dash'; B.t = len / 24; sfx('charge');
+      B.mode = 'dash'; B.t = len / 24; sfx('charge', B);
     });
   },
 
@@ -216,7 +215,7 @@ export const BossMixin = {
     const B = this.boss, P = this.player;
     this.bossGlow.material.color.setHex(0x9cffb0);
     this.fx.poof(B.x, heightAt(B.x, B.z) + 1, B.z, 0x9cffb0, 16, 0.14, 3);
-    sfx('poof');
+    sfx('poof', B);
     for (let k = 0; k < 20; k++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * (ARENA.r - 3);
       const x = ARENA.x + Math.cos(a) * r, z = ARENA.z + Math.sin(a) * r;
@@ -246,7 +245,6 @@ export const BossMixin = {
       this.world.setNorthGate(true); // the bars rise: the way to Morrow's altar is open
       this.world.setDuel(false);
       this.world.setFogWall(false);
-      drone('vale');
       this.rivalReward?.('morrow'); // (its gift: gear.js)
       this.store();
       this.state = 'win';
@@ -275,11 +273,11 @@ export const BossMixin = {
   hollow(who, x, z, color, { r = 5.6, inner = 1.7, wind = 1.35, dmg = 20, army = 20, then = null } = {}) {
     const y = heightAt(x, z), w = { x, z, r, inner };
     this.tipOnce('hollow', t('tip.hollow'));
-    sfx('warn');
+    sfx('hollow', { x, z });
     this.fx.warn(x, y, z, r, wind * this.windK, () => {
       const B = who === 'alma' ? this.keeper : who === 'quill' ? this.quill : who === 'third' ? this.third : this.boss;
       if (this.state !== 'play' || B.state !== 'duel') return;
-      this.fx.ring(x, y, z, r + 0.3, color, 0.4); sfx('boom'); this.shake = Math.max(this.shake, 0.18);
+      this.fx.ring(x, y, z, r + 0.3, color, 0.4); sfx('boom', { x, z }); this.shake = Math.max(this.shake, 0.18);
       if (inWarn(w, this.player.x, this.player.z, PLAYER.r)) this.hurtPlayer(dmg, null, { unblockable: true, by: { who, kind: 'hollow' } });
       for (const f of [...this.friends]) if (inWarn(w, f.x, f.z, f.def.r)) this.hurtFriend(f, army);
       then?.();
@@ -328,9 +326,9 @@ export const BossMixin = {
     if (B.mode === 'melee') {
       const mv = B.mv, k = Math.min(1, (B.mwind - B.mt) / B.windBase);
       B.mt -= dt;
-      if (mv.parry && !B.cue && B.mt <= 0.26) { B.cue = true; this.fx.poof(B.x + Math.sin(B.face) * 0.9, heightAt(B.x, B.z) + 2.6, B.z + Math.cos(B.face) * 0.9, 0xffe9a0, 8, 0.08, 1.2); sfx('glint'); }
+      if (mv.parry && !B.cue && B.mt <= 0.26) { B.cue = true; this.fx.poof(B.x + Math.sin(B.face) * 0.9, heightAt(B.x, B.z) + 2.6, B.z + Math.cos(B.face) * 0.9, 0xffe9a0, 8, 0.08, 1.2); sfx('glint', B); }
       glow.color.setHex(mv.parry ? GOLD : RED);
-      if (!mv.parry && !B.cue && B.mt <= RED_CUE) { B.cue = true; this.fx.poof(B.x + Math.sin(B.face) * 0.9, heightAt(B.x, B.z) + 2.6, B.z + Math.cos(B.face) * 0.9, 0xff8a70, 8, 0.08, 1.2); sfx('redcue'); }
+      if (!mv.parry && !B.cue && B.mt <= RED_CUE) { B.cue = true; this.fx.poof(B.x + Math.sin(B.face) * 0.9, heightAt(B.x, B.z) + 2.6, B.z + Math.cos(B.face) * 0.9, 0xff8a70, 8, 0.08, 1.2); sfx('redcue', B); }
       const cue = B.mt <= (mv.parry ? 0.26 : RED_CUE), held = B.mwind > B.windBase && k >= 1 && !cue;
       glow.opacity = cue ? 1 : held ? 0.4 + 0.2 * Math.sin(this.time * 9) : 0.4 + 0.5 * k; // (held back: the glow dims and breathes, then flares)
       if (B.mt > 0.22) B.face = turnTo(B.face, Math.atan2(dx, dz), dt * 5);
@@ -361,7 +359,7 @@ export const BossMixin = {
     if (R.guard && P.atk && P.atk !== B.seenAtk && d < 3.4 && B.guardCool <= 0 && !P.atk.def.crit) {
       B.seenAtk = P.atk;
       if (Math.random() < R.guard && P.atk.t < 0.12) {
-        B.mode = 'guard'; B.guardT = 1.1; B.guardCool = 3; sfx('block');
+        B.mode = 'guard'; B.guardT = 1.1; B.guardCool = 3; sfx('block', B);
         this.tipOnce('rivalGuard', t('tip.rivalGuard'));
         return true;
       }
@@ -398,7 +396,7 @@ export const BossMixin = {
     const hold = mv.delay && (mv.heldRank || 0) <= (B.rank || 0) && Math.random() < mv.delay ? mv.hold * this.windK : 0;
     B.mwind = B.mt = B.windBase + hold;
     B.burst = 0; // (Quill: no feathers mid-swing)
-    sfx('warn');
+    sfx(mv.parry ? 'gold' : 'red', B);
   },
 
   /** The close move lands: a blow in front or a burst round the rival. A parried blow staggers the rival. */
@@ -408,11 +406,11 @@ export const BossMixin = {
     if (mv.lunge) { B.x += fx * mv.lunge; B.z += fz * mv.lunge; }
     const y = heightAt(B.x, B.z), dx = P.x - B.x, dz = P.z - B.z, d = Math.hypot(dx, dz) || 1;
     let hit;
-    if (mv.ring) { this.fx.ring(B.x, y, B.z, mv.ring, 0xff9a80, 0.35); hit = d < mv.ring + PLAYER.r; sfx('ring'); }
+    if (mv.ring) { this.fx.ring(B.x, y, B.z, mv.ring, 0xff9a80, 0.35); hit = d < mv.ring + PLAYER.r; sfx('ring', B); }
     else {
       this.fx.ring(B.x + fx * mv.reach * 0.55, y, B.z + fz * mv.reach * 0.55, mv.reach * 0.65, mv.parry ? 0xfff0a0 : 0xff9a80, 0.25);
       hit = d < mv.reach + PLAYER.r + 0.25 && (dx * fx + dz * fz) / d > mv.arc;
-      sfx(mv.quake ? 'boom' : 'heavySwing');
+      sfx(mv.quake ? 'boom' : 'heavySwing', B);
     }
     if (mv.quake) { this.shake = Math.max(this.shake, 0.25); this.fx.ring(B.x + fx * 1.8, y, B.z + fz * 1.8, 2.4, 0xd8c8a8, 0.35); }
     if (hit) {
@@ -443,13 +441,13 @@ export const BossMixin = {
     this[B.rival.glow].material.opacity = 0;
     B.model.guard = 0;
     this.fx.poof(B.x, heightAt(B.x, B.z) + 3, B.z, 0xfff0a0, 12, 0.08, 2);
-    sfx('stagger');
+    sfx('stagger', B); rumble(0.4, 0.6, 180);
   },
 
   /** A heavy blow on the raised guard: it breaks. */
   rivalGuardBreak(B) {
     this.fx.poof(B.x, heightAt(B.x, B.z) + 1.6, B.z, 0xffa060, 16, 0.08, 3.5);
-    sfx('guardBreak');
+    sfx('guardBreak', B);
     this.rivalStagger(B);
   },
 

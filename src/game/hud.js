@@ -171,6 +171,9 @@ export class Hud {
     else if (Math.abs(stick) > 0.6 && this.stickT <= 0) { d = Math.sign(stick); this.stickT = 14; }
     if (Math.abs(stick) < 0.3) this.stickT = 0;
     if (d) { m.index = (m.index + d + n) % n; this.mark(); sfx('select'); }
+    // (a volume: left and right change it)
+    const it = m.items[m.index], turn = !m.row && it?.side ? (input.nav('left') ? -1 : input.nav('right') ? 1 : 0) : 0;
+    if (turn) { it.side(turn); return; }
     // A / Enter / Space picks (and E on the keyboard); B on the pad goes back
     if (input.pressed('confirm') || (input.pressed('use') && !input.usedPad)) { sfx('select'); this.pick(); }
     else if (m.back && (input.pressed('back') || input.pressed('pause'))) { sfx('select'); m.back(); }

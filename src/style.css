@@ -113,3 +113,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #120f16; fon
 .card .nm { font-size: 22px; font-weight: 600; } .card .nm em { font-style: normal; color: var(--gold-l); margin-left: 6px; }
 .card .tag { font-size: 16px; color: var(--gold-l); }
 .card .fx { grid-column: 2 / 4; font-size: 16px; font-weight: 500; opacity: 0.9; }
+
+/* the Sound page's volumes */
+.vol { display: inline-flex; gap: 0.8em; justify-content: space-between; min-width: 15em; }
+.vol i { font-style: normal; letter-spacing: 0.12em; color: #ffd98a; }

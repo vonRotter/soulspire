@@ -303,6 +303,31 @@ The numbers below are for the normal game.
   levelling, gear, amber) is explained once, when it first comes up, in one sentence
   that is read aloud if read-aloud is on.
 
+## Sound
+
+All of it is made in code, written for this game; there are no sound files. **Everything you hear goes with something
+you can see**, so the game can be played without sound.
+
+- **Music** (`src/core/music.js`): one tune runs through the game, Alma's. The hub and the tower play bits of it long
+  before you meet her, her fight is a waltz in minor on it, and both endings bring it home in major.
+  - *Places* (the hub, ruins, library, terraces, the tower, its crown): a few bars, then a quarter to half a minute of
+    wind, water and birds. Which tune, which instrument, alone or answered: never the same twice running.
+  - *Fights* (Morrow, Quill, Tansy, Alma, and Morrow's echo): a theme each, in phrases whose order changes. It follows
+    the fight's part: more instruments and a little faster at half health; Alma's second part is a slow music box
+    over a choir, without drums.
+  - It steps back by a fire, in menus, when someone speaks, and when foes are after you in the vale.
+- **The air of each place** (`AIRS` in `src/core/audio.js`): wind that rises and falls, water, and now and then a bird,
+  an owl, a drip, a frog, crickets, a creak.
+- **What the sounds tell you**: a foe's sounds come from its side of the picture, fainter farther off and duller behind you. A
+  gold tell is two bright notes going up, and rings as it flashes; a red one is a low growl going down, and knocks twice
+  as it flares. A ring on the floor hums, a hollow ring sings. Footsteps go by the ground (grass, stone, wood, water, amber); a
+  Stonewarden's are heavy. Each creature and foe has a voice. Fires, wells that are not yours, altars that wait and
+  the souls you left behind can be found by ear.
+- **The controller shakes** briefly for a hit, a block, a parry, a heavy blow that lands, and a rival that reels (where
+  the controller and the browser can).
+- **Sound** in the title and pause menus: music, effects, and wind and water each have a volume (left and right), all
+  sound can be switched off, and so can the shaking. Kept in the browser (`soulspire.sound`), not in the save.
+
 ## Controls
 
 | | Keyboard and mouse | Gamepad |
@@ -391,6 +416,9 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   The values are assumptions, written down there with their reasons. Without arguments a short check; `table` prints the
   whole table (over an hour), `run` and `campaign` one line of it. `tests/camps.mjs` does the same for groups of
   ordinary foes (a table only).
+- `tests/sound.mjs`: the sound, rendered offline and measured: levels, that notes belong to their scale, that tells sound
+  different, that sounds come from the side the picture shows, that nothing piles up in ten minutes, what plays
+  where, the Sound page, the shaking and the cost. `node tests/sound.mjs wav <dir>` writes everything as WAV files to listen to.
 - `tests/play.mjs`: an autopilot (`tests/bot.js`) plays the whole game for both gods through the real input: it
   claims the hub's well, then (Hearth: ruins, library, terraces; Tide the other way round) lights and rests at each
   region's shrine, takes a piece of gear, beats the rival, banishes them at their altar, opens the shortcut from its
@@ -413,7 +441,9 @@ fighting, `RANK` and `COUNTER`), `src/game/lessons.js` (what a fade says), `src/
 altars, seals), `src/game/towermap.js`, `src/game/tower.js` and `src/game/spire.js` (the tower: where, how it looks, the
 climb), `src/game/keeper.js` and `src/game/keepermodel.js` (Alma), `src/game/ending.js` (the choice and the changed vale;
 words in `src/game/strings-spire.js`), `src/game/island.js` (what Couch Party Island hears of), `src/game/stats.js` and `src/game/gear.js` (levelling and gear; words in
-`src/game/strings-gear.js`), `src/game/places.js` (shortcuts, secrets, the save's migration). The map's placements
+`src/game/strings-gear.js`), `src/game/places.js` (shortcuts, secrets, the save's migration), `src/game/soundscape.js` (what
+you hear where, the Sound page; `src/core/audio.js` plays it, `src/core/music.js` has the pieces and `src/core/instruments.js` the
+instruments). The map's placements
 are in `src/game/layout.js`; the models in `src/game/models.js` and `src/core/bean.js`; words in
 `src/game/strings.js`.
 

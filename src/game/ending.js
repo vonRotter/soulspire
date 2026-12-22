@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { couch } from '../couch.js';
 import { sharedGeo, toon } from '../core/palette.js';
 import { seeded } from '../core/shapes.js';
@@ -235,7 +235,6 @@ export const EndingMixin = {
       this.resetSpire();
       this.placeInTower({ x: SPIRE.door.x + 1.5, z: SPIRE.door.z + 17 }, Math.PI); // (looking back at the spire, and Alma by its stair)
       this.lastRegion = undefined;
-      drone('vale');
       this.input.setMouseLook(true);
       this.store();
     });

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { heightAt } from './terrain.js';
 import { SPIRE } from './layout.js';
@@ -193,7 +193,7 @@ export const SpireMixin = {
     this.camera.position.copy(this.camPos); this.camera.lookAt(this.camLook);
   },
   /** Out of the tower: what was going on there starts again next time. */
-  leftTower() { if (this.echo.state === 'duel') this.hud.setBoss(null); this.resetSpire(); drone('vale'); },
+  leftTower() { if (this.echo.state === 'duel') this.hud.setBoss(null); this.resetSpire(); },
 
   /** The echoes' models (also behind menus and dialogs). */
   towerModels(dt) {
@@ -213,9 +213,9 @@ export const SpireMixin = {
     E.flash -= dt; E.cool -= dt; E.slow = Math.max(0, E.slow - dt);
     if (E.state === 'gone') { E.fadeK = Math.max(0, E.fadeK - dt * 0.8); for (const m of E.model.ghostMats) m.opacity = 0.55 * E.fadeK; if (E.fadeK > 0) { E.obj.position.y += dt * 1.2; E.model.update(dt, 0); } return; }
     for (const m of E.model.ghostMats) m.opacity = 0.55;
-    if (f !== c) { if (E.state === 'duel') { this.hud.setBoss(null); drone('vale'); this.resetSpire(); } return; }
+    if (f !== c) { if (E.state === 'duel') { this.hud.setBoss(null); this.resetSpire(); } return; }
     if (E.state === 'wait' && Math.hypot(P.x - c.cx, P.z - c.cz) < ECHO.start) {
-      E.state = 'intro'; drone('duel'); this.world.tower.mossSeal.on = true;
+      E.state = 'intro'; this.world.tower.mossSeal.on = true;
       const S = this.spireSave(), first = !S.met.morrow; S.met.morrow = true;
       const go = () => { E.state = 'duel'; E.mode = 'duel'; E.cool = 0.6; P.lock = E; };
       if (first) this.dialog(t('echo.morrow'), [t('echo.m1'), t('echo.m2')], go); else go();
@@ -250,7 +250,7 @@ export const SpireMixin = {
     E.state = 'yielded'; E.hp = 0; E.mv = null; E.mode = null; E.model.swing = null; E.model.kneel = true;
     this.echoGlow.material.opacity = 0;
     this.player.lock = null; this.hud.setBoss(null); this.fx.clear();
-    sfx('win'); drone('vale');
+    sfx('win');
     this.dialog(t('echo.morrow'), [t('echo.m3'), t('echo.m4')], () => {
       E.state = 'gone';
       S.stage = Math.max(S.stage, 1);
@@ -328,7 +328,7 @@ export const SpireMixin = {
     this.fx.warn(x, f.y, z, DRIP.r, DRIP.wind * this.windK, () => {
       if (this.state !== 'play') return;
       this.fx.ring(x, f.y, z, DRIP.r + 0.2, 0xffb040, 0.35); this.fx.poof(x, f.y + 0.3, z, 0xf0a020, 16, 0.14, 3);
-      sfx('boom'); this.shake = Math.max(this.shake, 0.1);
+      sfx('boom', { x, z }); this.shake = Math.max(this.shake, 0.1);
       if (Math.hypot(this.player.x - x, this.player.z - z) < DRIP.r + PLAYER.r) this.hurtPlayer(DRIP.dmg, null, { unblockable: true, by: { who: 'amber', kind: 'circle' } });
       for (const c of [...this.friends]) if (Math.hypot(c.x - x, c.z - z) < DRIP.r + c.def.r) this.hurtFriend(c, DRIP.army);
     }, 0xff8a4a);

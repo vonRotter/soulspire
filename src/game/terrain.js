@@ -228,6 +228,14 @@ export function heightAt(x, z) {
   return gridAt(x, z);
 }
 
+/** On a bridge, a jetty, a fallen tree or a ladder (wood under your feet). */
+export function onDeck(x, z) {
+  if (inTower(x)) return false;
+  for (const s of DECK_SHAPES) if (s.ev(x, z, tmp).d < 0.3) return true;
+  for (const s of SC_SHAPES) if (open.has(s.id) && s.ev(x, z, tmp).d < 0.3) return true;
+  return false;
+}
+
 // ---- places ----
 export function inArena(x, z) { return Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r; }
 export function inRead(x, z) { return Math.hypot(x - READ.x, z - READ.z) < READ.r; }

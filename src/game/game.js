@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Input } from '../core/input.js';
 import { t, getLang, setLang } from '../core/i18n.js';
-import { sfx, drone, setMuted } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { PLAYER_COLORS, toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { couch, couchProfile, profileKey } from '../couch.js';
@@ -23,6 +23,7 @@ import { ThirdMixin } from './rival3.js';
 import { IslandMixin } from './island.js';
 import { SpireMixin, freshSpire } from './spire.js';
 import { KeeperMixin } from './keeper.js';
+import { SoundMixin } from './soundscape.js';
 import { LessonsMixin } from './lessons.js';
 import { EndingMixin } from './ending.js';
 import { Fx } from './fx.js';
@@ -120,6 +121,7 @@ export class Game {
       this.lastDt = dt;
       this.watchSpeed(raw);
       this.step(dt);
+      this.soundFrame(dt);
       this.render();
       requestAnimationFrame(() => this.loop());
     };
@@ -146,12 +148,12 @@ export class Game {
     this.state = 'title';
     this.input.setMouseLook(false);
     this.hud.show(false);
-    drone(null);
     const has = !!this.save.god;
     const items = [];
     if (has) items.push({ label: t('title.continue'), cls: 'primary', act: () => this.begin() });
     items.push({ label: t('title.new'), cls: has ? '' : 'primary', act: () => (has ? this.confirmNew() : this.chooseGod()) });
     items.push({ label: t('title.controls'), act: () => this.showControls(() => this.showTitle()) });
+    items.push({ label: t('snd.title'), act: () => this.showSound(() => this.showTitle()) });
     items.push({ label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.showTitle(); } });
     items.push({ label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.showTitle(); } });
     items.push(this.gentleItem(() => this.showTitle()));
@@ -210,6 +212,7 @@ export class Game {
     const items = [
       { label: t('pause.resume'), cls: 'primary', act: () => this.resume() },
       { label: t('pause.controls'), act: () => this.showControls(() => this.pause()) },
+      { label: t('snd.title'), act: () => this.showSound(() => this.pause()) },
       { label: t(this.voice ? 'title.voice.on' : 'title.voice.off'), cls: 'small', act: () => { this.voice = !this.voice; this.store(); this.pause(); } },
       { label: t('lang'), cls: 'small', act: () => { setLang(getLang() === 'en' ? 'no' : 'en'); this.hud.slotsHtml = null; this.pause(); } },
       { label: t(this.gfx === 'high' ? 'gfx.high' : 'gfx.low'), cls: 'small', act: () => { this.setGfx(this.gfx === 'high' ? 'low' : 'high', true); this.pause(); } },
@@ -276,7 +279,6 @@ export class Game {
     this.loadSouls();
     this.state = 'play';
     this.input.setMouseLook(true);
-    drone('vale');
     if (!this.save.tips.move) this.tipOnce('move', t('tip.move'));
   }
 
@@ -581,7 +583,6 @@ export class Game {
     this.resetVale();
     this.placeAtShrine();
     this.armyHome(); // (Gentle: your creatures come back with you)
-    drone('vale');
     this.state = 'play';
     this.input.setMouseLook(true);
   }
@@ -695,4 +696,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin);
+Object.assign(Game.prototype, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, SoundMixin);

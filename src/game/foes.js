@@ -1,5 +1,5 @@
 import { t } from '../core/i18n.js';
-import { sfx } from '../core/audio.js';
+import { sfx, voice, rumble } from '../core/audio.js';
 import { heightAt, inWater } from './world.js';
 import { WISP } from './library.js';
 import { makeMossling, makeSpitter, makeWarden, setGlow, makeLampling } from './models.js';
@@ -208,7 +208,7 @@ export const FoesMixin = {
     if (e.state !== 'idle' && e.state !== 'home') return;
     e.state = 'chase'; e.notice = 1; e.cool = Math.max(e.cool, 0.4);
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.8 : 1.9), e.z, 0xffe070, 6, 0.07, 1.6);
-    sfx('notice');
+    voice(e.kind, e, 'angry');
     for (const o of this.foes) if (o.alive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 7) o.notice = Math.max(o.notice, 0.7);
   },
 
@@ -263,7 +263,7 @@ export const FoesMixin = {
     e.windBase = mv.wind * this.windK;
     e.hold = mv.delay && Math.random() < mv.delay ? mv.hold * this.windK : 0; // a delayed blow: it holds the wind-up
     e.wind = e.t = e.windBase + e.hold; e.aimAt = tg;
-    sfx('warn');
+    sfx(mv.shot ? 'shots' : mv.parry ? 'gold' : 'red', e);
     if (!this.save.tips.block && tg.who === this.player && mv.parry) this.tipOnce('block', t('tip.block'));
     if (!this.save.tips.red && tg.who === this.player && !mv.parry) this.tipOnce('red', t('tip.red'));
   },
@@ -275,11 +275,11 @@ export const FoesMixin = {
     if (mv.parry && !e.cue && e.t <= 0.26) {
       e.cue = true;
       this.fx.poof(e.x + Math.sin(e.face) * 0.5, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.6), e.z + Math.cos(e.face) * 0.5, 0xffe9a0, 8, 0.08, 1.2);
-      sfx('glint');
+      sfx('glint', e);
     }
     // (a red one flares too, a little earlier: that is when to roll)
     const red = !mv.parry && !mv.shot && e.t + (mv.leap ? 0.38 : 0) <= RED_CUE;
-    if (red && !e.cue) { e.cue = true; this.fx.poof(e.x + Math.sin(e.face) * 0.5, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.6), e.z + Math.cos(e.face) * 0.5, 0xff8a70, 6, 0.08, 1.2); sfx('redcue'); }
+    if (red && !e.cue) { e.cue = true; this.fx.poof(e.x + Math.sin(e.face) * 0.5, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.6), e.z + Math.cos(e.face) * 0.5, 0xff8a70, 6, 0.08, 1.2); sfx('redcue', e); }
     const flare = red || (mv.parry && e.t <= 0.26) ? 1.4 : k * (e.hold > 0 && e.t > e.hold ? 1 : 0.9 + 0.1 * Math.sin(this.time * 20));
     setGlow(e.obj, flare, mv.parry ? GOLD : RED);
     // it tracks you during the wind-up, but not in its last moment (a late step aside works)
@@ -300,7 +300,7 @@ export const FoesMixin = {
       const dx = who.x - e.x, dz = who.z - e.z, d = Math.hypot(dx, dz) || 1, go = Math.min(d - 0.7, 6.5);
       e.leap = { x0: e.x, z0: e.z, x1: e.x + (dx / d) * go, z1: e.z + (dz / d) * go, t: 0, dur: 0.38 };
       e.state = 'leap';
-      sfx('dodge');
+      sfx('dodge', e);
       return;
     }
     if (mv.shot) {
@@ -318,8 +318,8 @@ export const FoesMixin = {
         this.fx.ring(e.x + fx * mv.reach * 0.55, y, e.z + fz * mv.reach * 0.55, mv.reach * 0.65, mv.parry ? 0xfff0a0 : 0xff9a80, 0.25);
         hit = (x, z, r) => { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz); return d < mv.reach + r + 0.25 && ((dx * fx + dz * fz) / (d || 1) > mv.arc || d < D.r + r + 0.2); };
       }
-      if (mv.quake) { this.shake = Math.max(this.shake, 0.25); sfx('boom'); this.fx.ring(e.x + fx * 1.6, y, e.z + fz * 1.6, 2.2, 0xd8c8a8, 0.35); }
-      else sfx('swing');
+      if (mv.quake) { this.shake = Math.max(this.shake, 0.25); sfx('boom', e); this.fx.ring(e.x + fx * 1.6, y, e.z + fz * 1.6, 2.2, 0xd8c8a8, 0.35); }
+      else sfx('swing', e);
       if (hit(P.x, P.z, 0.4)) {
         const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1, pk = mv.push || 0.8;
         const res = this.hurtPlayer(toughDmg(e, mv.dmg), mv.ring ? { x: (dx / d) * pk, z: (dz / d) * pk } : { x: fx * pk, z: fz * pk }, { from: e, parry: mv.parry, weight: mv.weight, knock: mv.knock, by: { who: e.kind, kind: mv.ring && !mv.parry ? 'around' : mv.parry ? 'gold' : 'red', held: e.hold > 0 } });
@@ -342,7 +342,7 @@ export const FoesMixin = {
       this.shoot({ from: 'foe', x: e.x + Math.sin(a) * 0.5, z: e.z + Math.cos(a) * 0.5, y, vx: Math.sin(a) * S.v, vz: Math.cos(a) * S.v, dmg: e.helper ? Math.round(S.dmg * 0.6) : toughDmg(e, S.dmg), r: e.def.blink ? 0.26 : 0.2, color: e.def.color || 0xffb050, life, by: { who: e.kind, kind: 'shots' } });
     }
     e.strike = 1;
-    sfx('bubble');
+    sfx('bubble', e);
   },
 
   /** In the air: from where it jumped to where you were; it lands with a thump all round. */
@@ -357,7 +357,7 @@ export const FoesMixin = {
     const y = heightAt(e.x, e.z);
     this.fx.ring(e.x, y, e.z, mv.reach + 0.3, 0xff8a70, 0.3);
     this.fx.poof(e.x, y + 0.2, e.z, 0xb8a88a, 10, 0.1, 2);
-    sfx('boom'); this.shake = Math.max(this.shake, 0.12);
+    sfx('boom', e); this.shake = Math.max(this.shake, 0.12);
     const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1;
     if (d < mv.reach + 0.4) this.hurtPlayer(toughDmg(e, mv.dmg), { x: (dx / d) * 1.2, z: (dz / d) * 1.2 }, { from: e, parry: false, by: { who: e.kind, kind: 'leap' } });
     for (const f of [...this.friends]) if (Math.hypot(f.x - e.x, f.z - e.z) < mv.reach + f.def.r) this.hurtFriend(f, mv.dmg);
@@ -370,7 +370,7 @@ export const FoesMixin = {
     e.held = 0; e.air = 0; e.leap = null;
     setGlow(e.obj, 0);
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.7), e.z, 0xfff0a0, 10, 0.07, 1.8);
-    sfx('stagger');
+    sfx('stagger', e); if (parried) rumble(0.2, 0.5, 120);
   },
 
   /** A hit's effect on a foe (the damage is already taken): it notices, its poise drops, it may flinch or stagger. */
@@ -388,7 +388,7 @@ export const FoesMixin = {
     e.alive = false;
     this.scene.remove(e.obj);
     this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : e.kind === 'lampling' ? 0xffd080 : 0xc06ad8, 14, 0.12, 3);
-    sfx('poof');
+    sfx('poof', e); voice(e.kind, e, 'down');
     if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? FOE_SOULS.shield : FOE_SOULS.small); // (they wait on the ground; the Soul Ring counts when picked up)
     this.beatenCount = (this.beatenCount || 0) + 1;
     // safe moments to learn: after the first foe, the guard; after the second, magic
@@ -417,7 +417,7 @@ export const FoesMixin = {
       if ((e.t <= 0 || d < 2.4) && e.cool <= 0) {
         if (!free) { e.t = 0.4; return false; }
         if (d < D.moves.splash.max) { this.startMove(e, 'splash', tg); return true; }
-        e.state = 'blink'; e.t = BLINK; e.aimAt = tg; sfx('poof');
+        e.state = 'blink'; e.t = BLINK; e.aimAt = tg; sfx('poof', e);
         return true;
       }
       return false;

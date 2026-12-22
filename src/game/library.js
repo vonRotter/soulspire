@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { Wizard } from '../core/bean.js';
 import { couch } from '../couch.js';
 import { heightAt, outside, inRead, READ } from './world.js';
@@ -72,7 +72,6 @@ export const LibraryMixin = {
       this.rivalDuelStart?.(Q, 'quill'); // (your creatures come in with you; with an army, Quill is tougher and brings help)
       this.world.setReadDuel(true);
       sfx('gate');
-      drone('duel');
       this.dialog(t('quill.name'), [t(Q.rank ? 'quill.intro3' : 'quill.intro1'), t('quill.intro2')], () => { Q.state = 'duel'; Q.mode = 'duel'; Q.cool = 1.4; P.lock = Q; this.tipOnce('quill', t('tip.quill')); });
     }
     if (Q.state === 'duel') {
@@ -100,12 +99,12 @@ export const LibraryMixin = {
         else if (Q.cool <= 0) {
           const r = Math.random();
           const pick = this.lastSpell && (Q.again || r < (p2 ? 0.5 : 0.42)) ? 'mirror' : r < 0.78 ? 'feathers' : 'moon';
-          Q.mode = pick; sfx('warn');
+          Q.mode = pick; if (pick !== 'mirror') sfx(pick === 'feathers' ? 'shots' : 'floor', Q);
           if (pick === 'mirror') {
             // (met last, she has read two pages: the second time round it is the spell before that one)
             Q.spell = Q.again && this.lastSpell2 ? this.lastSpell2 : this.lastSpell;
             Q.wind = Q.t = 0.95 * wk;
-            glow.color.setHex(Q.spell.color);
+            glow.color.setHex(Q.spell.color); sfx(Q.spell.kind === 'ring' || Q.spell.kind === 'wave' ? 'floor' : 'shots', Q);
             if (!this.save.tips.mirror) this.tipOnce('mirror', t('tip.mirror'));
             if (Q.spell.kind === 'ring') {
               // she swoops in next to you, then bursts: get out of the circle
@@ -117,7 +116,7 @@ export const LibraryMixin = {
               const R = Q.spell.radius + 0.4, x = Q.x, z = Q.z;
               this.fx.warn(x, 0.15, z, R, 1.15 * wk, () => {
                 if (this.state !== 'play' || Q.state !== 'duel') return;
-                this.fx.ring(x, 0.15, z, R, Q.spell.color, 0.4); sfx('ring');
+                this.fx.ring(x, 0.15, z, R, Q.spell.color, 0.4); sfx('ring', { x, z });
                 const ex = P.x - x, ez = P.z - z, ed = Math.hypot(ex, ez) || 1;
                 if (ed < R + PLAYER_R) this.hurtPlayer(20, { x: (ex / ed) * 1.6, z: (ez / ed) * 1.6 }, { by: { who: 'quill', kind: 'circle' } });
                 for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < R + 0.4) this.hurtFriend(f, 20);
@@ -129,7 +128,7 @@ export const LibraryMixin = {
               Q.waveYaw = yaw;
               this.fx.warnLine(x, 0.15, z, yaw, len, w, Q.wind, () => {
                 if (this.state !== 'play' || Q.state !== 'duel') return;
-                this.fx.wave(x, 0.15, z, yaw, len, 0.35, Q.spell.color); sfx('wave');
+                this.fx.wave(x, 0.15, z, yaw, len, 0.35, Q.spell.color); sfx('wave', { x, z });
                 const fx = Math.sin(yaw), fz = Math.cos(yaw), check = (px, pz) => { const rx = px - x, rz = pz - z, along = rx * fx + rz * fz; return along > -0.5 && along < len && Math.abs(rx * fz - rz * fx) < w / 2 + 0.3; };
                 if (check(P.x, P.z)) this.hurtPlayer(18, { x: fx * 2.4, z: fz * 2.4 }, { by: { who: 'quill', kind: 'strip' } });
                 for (const f of [...this.friends]) if (check(f.x, f.z)) this.hurtFriend(f, 18);
@@ -159,7 +158,7 @@ export const LibraryMixin = {
             for (const [x, z] of spots) {
               this.fx.warn(x, heightAt(x, z), z, 2.3, 1.3 * wk, () => {
                 if (this.state !== 'play' || Q.state !== 'duel') return;
-                this.fx.ring(x, heightAt(x, z), z, 2.5, 0xc8d8ff, 0.35); sfx('boom');
+                this.fx.ring(x, heightAt(x, z), z, 2.5, 0xc8d8ff, 0.35); sfx('boom', { x, z });
                 this.shake = Math.max(this.shake, 0.12);
                 if (Math.hypot(P.x - x, P.z - z) < 2.3 + PLAYER_R) this.hurtPlayer(20, null, { unblockable: true, by: { who: 'quill', kind: 'circle' } });
                 for (const f of [...this.friends]) if (Math.hypot(f.x - x, f.z - z) < 2.5) this.hurtFriend(f, 20);
@@ -185,11 +184,11 @@ export const LibraryMixin = {
               const a = yaw + (i - (n - 1) / 2) * 0.2;
               this.shoot({ from: 'boss', x: Q.x + Math.sin(a) * 0.9, z: Q.z + Math.cos(a) * 0.9, y, vx: Math.sin(a) * 11, vz: Math.cos(a) * 11, dmg: 9, r: 0.28, color: 0xe8eeff, life: 2.4, by: { who: 'quill', kind: 'shots' } });
             }
-            sfx('ember'); Q.bt = Q.rank >= 2 ? 0.9 : 0.45; // (met last: the second fan waits until you have moved)
+            sfx('ember', Q); Q.bt = Q.rank >= 2 ? 0.9 : 0.45; // (met last: the second fan waits until you have moved)
           } else {
             const sp = Q.spell, v = Math.min(16, sp.speed * 0.7);
             this.shoot({ from: 'boss', x: Q.x + Math.sin(yaw) * 0.9, z: Q.z + Math.cos(yaw) * 0.9, y, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, dmg: 12, r: sp.r + 0.05, color: sp.color, life: 2.2, by: { who: 'quill', kind: 'shots' } });
-            sfx(sp.id === 'ember' ? 'ember' : 'bubble'); Q.bt = 0.2;
+            sfx(sp.id === 'ember' ? 'ember' : 'bubble', Q); Q.bt = 0.2;
           }
           Q.burst--;
         }
@@ -222,7 +221,7 @@ export const LibraryMixin = {
   quillHop() {
     const Q = this.quill, P = this.player;
     this.fx.poof(Q.x, heightAt(Q.x, Q.z) + 1, Q.z, 0xdfe8ff, 16, 0.14, 3);
-    sfx('poof');
+    sfx('poof', Q);
     for (let k = 0; k < 20; k++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * (READ.r - 3);
       const x = READ.x + Math.cos(a) * r, z = READ.z + Math.sin(a) * r;
@@ -252,7 +251,6 @@ export const LibraryMixin = {
       this.world.setReadGate(false);
       this.world.setReadDuel(false);
       this.world.setReadWall(false);
-      drone('vale');
       this.rivalReward?.('quill'); // (her gift: gear.js)
       this.store();
       this.state = 'win';

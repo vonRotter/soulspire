@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx, drone } from '../core/audio.js';
+import { sfx } from '../core/audio.js';
 import { LampWizard } from './keepermodel.js';
 import { PLAYER, turnTo } from './combat.js';
 import { FLOOR, CROWN_R, at } from './towermap.js';
@@ -154,7 +154,7 @@ export const KeeperMixin = {
     if (this.save.order === 'hold') this.save.order = 'follow';
     // (creatures still on the stair come through with you)
     this.friends.forEach((c, i) => { if (Math.hypot(c.x - C.cx, c.z - C.cz) > CROWN_R - 0.6) this.creatureTo(c, P.x + (i - n / 2) * 0.9, P.z + (i % 2) * 0.8); });
-    sfx('bell'); drone('duel');
+    sfx('bell');
     const go = () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.4; P.lock = B; this.helpT = n >= 2 ? 1.5 : 7; if (first) this.tipOnce('keeper', t('tip.keeper')); };
     this.dialog(t('keeper.name'), first ? [t('keeper.1'), t('keeper.2'), t('keeper.3')] : [t('keeper.again')], go);
   },
@@ -183,7 +183,7 @@ export const KeeperMixin = {
           const lim = p3 ? KEEPER.ring - 1.6 : CROWN_R - 3; let a = Math.atan2(-dx, -dz);
           for (const s of [0, 0.7, -0.7, 1.4, -1.4]) if (Math.hypot(B.x + Math.sin(a + s) * 5 - C.cx, B.z + Math.cos(a + s) * 5 - C.cz) < lim) { a += s; break; }
           B.dodge = 0.36; B.dodgeV = { x: Math.sin(a) * 14, z: Math.cos(a) * 14 }; B.cool = 0.4; B.mcool = 1.9; B.pcool = 1.6; B.glide = true;
-          sfx('dodge'); this.fx.poof(B.x, C.y + 0.6, B.z, LIGHT, 12, 0.1, 2.5);
+          sfx('dodge', B); this.fx.poof(B.x, C.y + 0.6, B.z, LIGHT, 12, 0.1, 2.5);
         }
         if (B.dodge > 0) { B.dodge -= dt; B.x += B.dodgeV.x * dt; B.z += B.dodgeV.z * dt; return; }
         // a few steps off, circling; then a move from afar, or in with the staff
@@ -219,7 +219,7 @@ export const KeeperMixin = {
           if (B.mode === 'lights') {
             const yaw = Math.atan2(dx, dz);
             for (let i = 0; i < A.n; i++) { const a = yaw + (i - (A.n - 1) / 2) * A.spread; this.shoot({ from: 'boss', x: B.x + Math.sin(a) * 1.0, z: B.z + Math.cos(a) * 1.0, y: C.y + 1.3, vx: Math.sin(a) * A.v, vz: Math.cos(a) * A.v, dmg: A.dmg, r: 0.34, color: 0xffd27a, life: 2.6, by: { who: 'alma', kind: 'shots' } }); }
-            sfx('ember');
+            sfx('ember', B);
             // a second wave, aimed anew
             if (++B.waves < A.waves) { B.model.cast(); B.wind = B.t = A.gap * this.windK; return; }
           }
@@ -237,13 +237,13 @@ export const KeeperMixin = {
   keeperAct(id, wind = ACTS[id].wind) {
     const B = this.keeper, P = this.player, A = ACTS[id];
     B.mode = id; B.wind = B.t = wind * this.windK; B.waves = 0;
-    sfx('warn');
+    sfx(id === 'lights' ? 'shots' : 'floor', B);
     if (id !== 'beam') return;
     const clump = B.phase === 1 ? this.armyClump(2.6, B, 14) : null, q = clump && clump.n >= 2 && Math.random() < 0.45 ? clump : P;
     const yaw = B.beamYaw = Math.atan2(q.x - B.x, q.z - B.z), x = B.x, z = B.z;
     this.fx.warnLine(x, C.y, z, yaw, A.len, A.w, B.wind, () => {
       if (this.state !== 'play' || B.state !== 'duel' || B.mode === 'stagger') return;
-      sfx('charge'); this.shake = Math.max(this.shake, 0.15);
+      sfx('charge', B); this.shake = Math.max(this.shake, 0.15);
       this.beamFlash(x, z, yaw, A);
       const hit = (o, r) => { const rx = o.x - x, rz = o.z - z, along = rx * Math.sin(yaw) + rz * Math.cos(yaw), side = Math.abs(rx * Math.cos(yaw) - rz * Math.sin(yaw)); return along > 0 && along < A.len && side < A.w / 2 + r; };
       if (hit(P, PLAYER.r * 0.7)) this.hurtPlayer(A.dmg, { x: Math.sin(yaw), z: Math.cos(yaw) }, { unblockable: true, by: { who: 'alma', kind: 'strip' } });
@@ -305,12 +305,12 @@ export const KeeperMixin = {
     // between the gazes, lights at you, aimed where you are heading: turn to them with your guard up, or roll
     if ((this.rainT -= dt) <= 0) {
       this.rainT = ACTS.rain.every * this.windK * (B.falls ? 0.8 : 1);
-      this.rain = ACTS.rain.wind * this.windK; sfx('warn');
+      this.rain = ACTS.rain.wind * this.windK; sfx('shots', B);
     }
     if (this.rain > 0) {
       const G = this.keeperGlow.material; G.color.setHex(LIGHT); G.opacity = 0.9 * (1 - this.rain / (ACTS.rain.wind * this.windK));
       if ((this.rain -= dt) <= 0) {
-        G.opacity = 0; B.model.cast(); sfx('ember');
+        G.opacity = 0; B.model.cast(); sfx('ember', B);
         const A = ACTS.rain, d = Math.hypot(P.x - B.x, P.z - B.z), lead = (d / A.v) * 0.75, yaw = Math.atan2(P.x + P.vx * lead - B.x, P.z + P.vz * lead - B.z);
         for (let i = 0; i < A.n; i++) { const a = yaw + (i - (A.n - 1) / 2) * A.spread; this.shoot({ from: 'boss', x: B.x + Math.sin(a), z: B.z + Math.cos(a), y: C.y + 1.3, vx: Math.sin(a) * A.v, vz: Math.cos(a) * A.v, dmg: A.dmg, r: 0.34, color: 0xffd27a, life: 2.4, by: { who: 'alma', kind: 'shots' } }); }
       }
@@ -330,13 +330,13 @@ export const KeeperMixin = {
 
   lampGaze(q, A) {
     const x = q.x, z = q.z, wind = A.wind * this.windK, G = this.gaze, L = this.world.tower.great.g.position;
-    sfx('warn');
+    sfx('floor', q);
     const v = new THREE.Vector3(x - L.x, C.y - L.y, z - L.z), len = v.length();
     G.position.copy(L); G.scale.set(A.r, len, A.r); G.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.normalize());
     G.visible = true; G.t = 0; G.life = wind;
     this.fx.warn(x, C.y, z, A.r, wind, () => {
       if (this.state !== 'play' || this.keeper.state !== 'duel') return;
-      this.fx.ring(x, C.y, z, A.r + 0.3, 0xffb080, 0.4); sfx('boom'); this.shake = Math.max(this.shake, 0.18);
+      this.fx.ring(x, C.y, z, A.r + 0.3, 0xffb080, 0.4); sfx('boom', { x, z }); this.shake = Math.max(this.shake, 0.18);
       if (Math.hypot(this.player.x - x, this.player.z - z) < A.r + PLAYER.r * 0.7) this.hurtPlayer(A.dmg, null, { unblockable: true, by: { who: 'alma', kind: 'circle' } });
       for (const c of [...this.friends]) if (Math.hypot(c.x - x, c.z - z) < A.r + c.def.r * 0.6) this.hurtFriend(c, A.army);
     }, 0xff6a50);
@@ -375,13 +375,13 @@ export const KeeperMixin = {
   lampOut(l, darkFor) {
     const P = this.player;
     l.lit = false; l.p = 0; l.dark = darkFor; l.beamOn = 0;
-    sfx('fade'); this.fx.poof(l.x, C.y + 2.4, l.z, l.col, 16, 0.12, 2.4); this.fx.ring(l.x, C.y, l.z, l.r, l.col, 0.5);
+    sfx('lampOut', l); this.fx.poof(l.x, C.y + 2.4, l.z, l.col, 16, 0.12, 2.4); this.fx.ring(l.x, C.y, l.z, l.r, l.col, 0.5);
     // what the lamp held comes free: souls (each lamp once a round) and a breath of magic
     if (!l.first) { l.first = true; this.releaseSoul(l.x, l.z, LAMP.souls); }
     P.mana = Math.min(this.stats.maxMana ?? 100, P.mana + LAMP.mana);
     this.lampOuts = (this.lampOuts || 0) + 1;
   },
-  lampLit(l) { l.lit = true; l.p = 0; l.beamOn = 1; sfx('ember'); this.fx.poof(l.x, C.y + 2.4, l.z, l.col, 10, 0.1, 2); },
+  lampLit(l) { l.lit = true; l.p = 0; l.beamOn = 1; sfx('lampOn', l); this.fx.poof(l.x, C.y + 2.4, l.z, l.col, 10, 0.1, 2); },
 
   keeperFalls() {
     const B = this.keeper, P = this.player;
@@ -485,7 +485,7 @@ export const KeeperMixin = {
     S.won = true; this.save.ended = true;
     this.islandTell('spire');
     this.store();
-    sfx('win'); drone('vale');
+    sfx('win');
     this.keeperEnds();
   },
 };

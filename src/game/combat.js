@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { t } from '../core/i18n.js';
-import { sfx } from '../core/audio.js';
+import { sfx, rumble } from '../core/audio.js';
 import { toon } from '../core/palette.js';
 import { Wizard } from '../core/bean.js';
 import { heightAt, inWater, shrineSeat, STREAM, LIB } from './world.js';
@@ -345,7 +345,8 @@ export const CombatMixin = {
       this.fx.poof(hx, hy, hz, D.crit ? 0xffd24a : 0xfff4d8, D.crit ? 18 : D.heavy ? 12 : 7, D.crit ? 0.09 : 0.06, D.crit ? 4 : 3);
       this.hitStop = Math.max(this.hitStop, D.crit ? 0.14 : D.heavy ? 0.09 : 0.05);
       if (D.crit || D.heavy) this.shake = Math.max(this.shake, D.crit ? 0.22 : 0.14);
-      sfx(D.crit ? 'crit' : D.heavy ? 'heavyHit' : 'hit');
+      sfx(D.crit ? 'crit' : D.heavy ? 'heavyHit' : 'hit', e);
+      if (D.crit) rumble(0.8, 0.5, 160); else if (D.heavy) rumble(0.5, 0.3, 100);
     }
   },
 
@@ -491,7 +492,7 @@ export const CombatMixin = {
         for (const e of this.targets()) if (Math.hypot(e.x - s.x, e.z - s.z) < e.def.r + s.r + 0.2) {
           if (e.def.shield && !(e.guardOff > 0) && this.facesShot(e, s)) {
             // the shield: a spark and a clang, no harm
-            this.fx.poof(s.x, s.y, s.z, 0xfff0c0, 8, 0.06, 3); sfx('block'); hit = true; break;
+            this.fx.poof(s.x, s.y, s.z, 0xfff0c0, 8, 0.06, 3); sfx('block', s); hit = true; break;
           }
           this.hurt(e, s.dmg, { x: s.vx * 0.05, z: s.vz * 0.05 }, false, { poise: s.poise ?? 6, creature: s.from === 'army' });
           if (s.slow) e.slow = s.slow;
@@ -545,7 +546,7 @@ export const CombatMixin = {
       const hx = P.x + (sx / sl) * 0.8, hz = P.z + (sz / sl) * 0.8;
       this.fx.poof(hx, P.y + 1.2, hz, 0xffd24a, 22, 0.09, 4.5);
       this.fx.ring(hx, P.y + 0.6, hz, 1.4, 0xffd24a, 0.3);
-      sfx('parry');
+      sfx('parry'); rumble(0.2, 1, 110);
       this.hitStop = Math.max(this.hitStop, 0.12); this.shake = Math.max(this.shake, 0.12);
       P.model.parried();
       if (!this.save.tips.riposte) this.tipOnce('riposte', t('tip.riposte'));
@@ -561,7 +562,7 @@ export const CombatMixin = {
         P.hp -= chip; this.lastHit = { ...last, kind: 'guard' };
         this.stats.blocks++;
         this.fx.poof(hx, P.y + 1.1, hz, 0xfff0c0, 9, 0.06, 3);
-        sfx('block');
+        sfx('block'); rumble(0.15, 0.3, 60);
         this.hitStop = Math.max(this.hitStop, 0.05);
         P.x -= (sx / sl) * 0.25; P.z -= (sz / sl) * 0.25;
         P.model.blockHit();
@@ -577,7 +578,7 @@ export const CombatMixin = {
       this.hits = (this.hits || 0) + 1;
       P.stun = GUARD.breakStun; P.reel = { x: -(sx / sl) * 2.5, z: -(sz / sl) * 2.5 }; P.inv = 0.3;
       this.fx.poof(hx, P.y + 1.1, hz, 0xffa060, 14, 0.07, 3.5);
-      sfx('guardBreak');
+      sfx('guardBreak'); rumble(0.8, 0.6, 220);
       this.composer.grade.uniforms.hurt.value = 0.7;
       this.shake = Math.max(this.shake, 0.2); this.hitStop = Math.max(this.hitStop, 0.08);
       P.model.hurt();
@@ -602,7 +603,7 @@ export const CombatMixin = {
       P.reel = push ? { x: push.x * 2, z: push.z * 2 } : null;
     }
     P.model.hurt();
-    sfx('hurt');
+    sfx('hurt'); rumble(Math.min(1, 0.35 + dmg / 50), 0.3, dmg >= HURT.knock || o.knock ? 240 : 150);
     if (P.hp <= 0) this.fadeOut();
     return 'hit';
   },
@@ -626,7 +627,7 @@ export const CombatMixin = {
         dmg = Math.round(dmg * 0.6);
         if (e.boss) { e.hp -= dmg; e.flash = 0.12; this.rivalGuardBreak(e); return 'hit'; }
         e.guardOff = 3.5;
-        sfx('guardBreak');
+        sfx('guardBreak', e);
       }
     }
     if (big && e.def.shield) e.guardOff = 3; // the burst knocks the shield aside (the warden's pose shows it)
@@ -634,7 +635,7 @@ export const CombatMixin = {
     e.hp -= dmg;
     e.flash = 0.12;
     if (push) { e.push.x += push.x; e.push.z += push.z; }
-    if (!o.staff) sfx('hit');
+    if (!o.staff) sfx('hit', e, o.creature ? 0.5 : 1);
     if (big) { this.hitStop = Math.max(this.hitStop, 0.07); this.shake = Math.max(this.shake, 0.18); }
     const poise = o.poise ?? (big ? 30 : 4);
     if (e.boss) {
