@@ -63,6 +63,7 @@ export const SpireMixin = {
     ];
     for (const q of this.tellers) { q.model.group.position.set(q.x, q.floor.y, q.z); q.model.group.rotation.y = q.face; this.world.block(q.x, q.z, 0.5, true); }
     this.scene.add(me.group, this.echoGlow, tansy.group, quill.group);
+    for (const g of [me.group, tansy.group, quill.group]) g.visible = false; // (drawn only on their own floor: towerModels)
     this.weigh = { k: 0, on: [false, false], drip: 1, sent: 0 };
     this.makeKeeper();
     const v = this.veilEl = document.createElement('div');
@@ -198,6 +199,7 @@ export const SpireMixin = {
   towerModels(dt) {
     const f = this.world.towerFloor, E = this.echo;
     E.obj.visible = f === FLOOR.moss && E.fadeK > 0.02;
+    if (this.keeper.state !== 'free') this.keeper.obj.visible = f === FLOOR.crown; // (free: ending.js knows where she is)
     for (const q of this.tellers) {
       const on = f === q.floor; q.model.group.visible = on;
       if (on) { q.model.update(dt, 0); q.model.group.position.y = q.floor.y + 0.12 + Math.sin(this.time * 1.4) * 0.06; }

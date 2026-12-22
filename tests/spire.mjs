@@ -63,6 +63,11 @@ for (const [when, s] of [['the first moment', 0], ['two seconds later', 60]]) {
   check(v.wizard.in && v.wizardSeen && v.fire.in && v.spire.in && v.spireSeen && v.pitch > -15, `a new game, ${when}: the wizard (${v.wizard.x}, ${v.wizard.y}), the fire (${v.fire.x}, ${v.fire.y}) and the spire (${v.spire.x}, ${v.spire.y}) in the picture, nothing before them, the view level (${v.pitch} degrees, ${v.dist} m off)`);
 }
 
+// ---------- what waits inside is not drawn outside ----------
+const drawn = await page.evaluate(() => { T.start({ seals: 0 }); game.simulate(0.2); const on = [game.keeper, game.echo, ...game.tellers].map((q) => (q.obj || q.model.group).visible);
+  T.start({ seals: 3 }); game.toFloor('crown'); game.simulate(0.2); return { on, top: game.keeper.obj.visible }; });
+check(drawn.on.every((v) => !v) && drawn.top, `out in the vale none of the tower's figures is drawn (${drawn.on.filter(Boolean).length} of ${drawn.on.length}), and at the top Alma is`);
+
 // ---------- the door ----------
 const door = await page.evaluate(() => {
   const out = [], d = T.L.SPIRE.door;

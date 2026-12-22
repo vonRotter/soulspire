@@ -58,6 +58,7 @@ const C = FLOOR.crown, LIGHT = 0xffdf90;
 export const KeeperMixin = {
   makeKeeper() {
     const m = new LampWizard(0xf0c9a8, { scale: KEEPER.scale });
+    m.group.visible = false;
     this.scene.add(m.group);
     this.keeper = { id: 'keeper', model: m, obj: m.group, x: C.cx, z: C.cz, face: 0, hp: KEEPER.hp, max: KEEPER.hp, baseMax: KEEPER.hp, state: 'wait', t: 0, cool: 2, phase: 1, recent: 0, slow: 0, flash: 0, push: { x: 0, z: 0 }, alive: true, boss: true,
       def: { r: KEEPER.r }, dodge: 0, dodgeV: { x: 0, z: 0 }, rival: RIVAL_K.p1, away: false, lift: 0, falls: 0, ringOn: false, ringT: 0, armor: (dmg, o) => this.keeperArmor(dmg, o), onYield: () => this.keeperYields() };
@@ -79,6 +80,7 @@ export const KeeperMixin = {
     for (const l of Object.values(T.lamps)) { l.lit = true; l.p = 0; l.dark = 0; l.beamOn = 0; l.first = false; }
     T.seal.on = false; T.curtain.visible = false;
     T.great.g.position.y = T.great.y;
+    B.obj.visible = false; B.obj.position.set(B.x, C.y, B.z); // (drawn only at the top: towerModels; afterwards where placeAlma puts her)
     this.placeAlma();
   },
 

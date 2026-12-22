@@ -248,7 +248,7 @@ export const EndingMixin = {
     const B = this.keeper, S = this.spireSave(), m = B.model;
     if (!S.won) return;
     B.state = 'free'; m.soulsK = 0;
-    if (S.choice) { B.x = ALMA_SEAT.x; B.z = ALMA_SEAT.z; B.face = Math.atan2(2 - B.x, 40 - B.z); m.seated = true; B.obj.visible = true; } else { B.x = C0.x; B.z = C0.z; B.face = FLOOR.crown.in; m.kneel = true; }
+    if (S.choice) { B.x = ALMA_SEAT.x; B.z = ALMA_SEAT.z; B.face = Math.atan2(2 - B.x, 40 - B.z); m.seated = true; B.obj.visible = true; } else { B.x = C0.x; B.z = C0.z; B.face = FLOOR.crown.in; m.kneel = true; B.obj.visible = true; }
     B.obj.position.set(B.x, heightAt(B.x, B.z), B.z); B.obj.rotation.y = B.face;
     this.world.tower.great.k = this.greatTo ?? 1;
     if (S.choice && !this.almaBlock) { this.almaBlock = true; this.world.block(B.x, B.z, 0.7, true); }
