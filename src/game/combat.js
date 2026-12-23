@@ -383,6 +383,7 @@ export const CombatMixin = {
   /** Foes you can fight now (and a rival, while the duel is on). */
   targets() {
     const list = this.foes.filter((f) => f.alive);
+    if (this.straw && this.inPractice(9)) list.push(this.straw); // (the practice ring: practice.js)
     if (this.boss.state === 'duel') list.push(this.boss);
     if (this.quill.state === 'duel') list.push(this.quill);
     if (this.third?.state === 'duel') list.push(this.third);

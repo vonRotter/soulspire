@@ -4,7 +4,7 @@ import { toon, sharedGeo } from '../core/palette.js';
 import { column, archway, ruinWall, rubble, cliffRock, pine, oldTree, brazier, banner, tower, soulspire, bookshelf, lectern, paperLantern, shrineNook, mesh, AG, STONE, STONE_D, STONE_L, MOSS, IRON } from './arch.js';
 import { lightPool, lightShaft, makeFogWall, flagstoneTex, runeTex, softDot } from './look.js';
 import { heightAt, outside, groundAt, gridHeights, regionAt, setShortcutOpen, noise, smooth, GRID, SHAPES, inArena, inRead } from './terrain.js';
-import { SHRINES, ARENA, READ, LIB, LIB_O, libXZ, ruinsXZ, RUINS_YAW, SPIRE, HUB, STREAM, POOLS, PITS, DECKS, SHORTCUTS, SECRETS, WELLS, ALTARS, SIGNS, SUMMIT, WALK } from './layout.js';
+import { SHRINES, ARENA, READ, LIB, LIB_O, libXZ, ruinsXZ, RUINS_YAW, SPIRE, HUB, STREAM, POOLS, PITS, DECKS, SHORTCUTS, SECRETS, WELLS, ALTARS, SIGNS, SUMMIT, WALK, PRACTICE } from './layout.js';
 import { buildTerraces, amberTree } from './terraces.js';
 import { buildTower, updateTower } from './tower.js';
 import { Meadow } from './grass.js';
@@ -177,7 +177,7 @@ function groundColor(x, z, h, gi, out) {
     }
     if (perp < 2.3 && g !== 'meadow') return out.setHex(PAL.verge);
   }
-  if (reg === 'hub' && trailDist(x, z) < 1.3) return out.setHex(n > 0.1 ? PAL.trail[0] : PAL.trail[1]);
+  if (reg === 'hub' && (trailDist(x, z) < 1.3 || Math.hypot(x - PRACTICE.x, z - PRACTICE.z) < PRACTICE.stones + 0.7 + n * 0.5)) return out.setHex(n > 0.1 ? PAL.trail[0] : PAL.trail[1]);
   if (g === 'meadow') return out.setHex(n2 > 0.5 ? PAL.meadow[2] : n > 0.3 ? PAL.meadow[0] : PAL.meadow[1]);
   if (Math.abs(z - STREAM.z) < STREAM.w + 0.6 && x > STREAM.x0 && x < STREAM.x1) return out.setHex(0x4f574a);
   return out.setHex(n2 > 0.5 ? PAL.grass[0] : n > 0.3 ? PAL.grass[1] : PAL.grass[2]);
@@ -1287,7 +1287,7 @@ export class World {
       const s = gi.shape; if (!s || s.flat || s.ground === 'stone' || s.ground === 'road' || s.ground === 'flag' || s.ground === 'wood' || gi.pit < 0.8) continue;
       let k = 1 - ease(0.1, 1.6, gi.o); if (k <= 0) continue; // (up the foot of a cliff a little)
       if (s.kind === 'path' && !s.open) { s.ev(x, z, tmp); k *= ease(1.7, 3, tmp.w + tmp.d); }
-      if (s.region === 'hub') k *= ease(1, 2.4, trailDist(x, z));
+      if (s.region === 'hub') k *= ease(1, 2.4, trailDist(x, z)) * ease(PRACTICE.stones - 0.2, PRACTICE.stones + 1.6, Math.hypot(x - PRACTICE.x, z - PRACTICE.z));
       if (x > STREAM.x0 - 2 && x < STREAM.x1 + 2) k *= ease(STREAM.w + 0.3, STREAM.w + 1.4, Math.abs(z - STREAM.z));
       const drift = noise(x * 0.55 + 9, z * 0.55), fine = noise(x * 1.7, z * 1.7 + 5);
       out.set([k * Math.min(1, Math.max(s.ground === 'meadow' ? 0.7 : 0.12, 0.72 + drift * 0.5 + fine * 0.25)), Math.min(1, Math.max(s.ground === 'meadow' ? 0.5 : 0.1, 0.5 + drift * 0.55 + fine * 0.2 + (s.ground === 'meadow' ? 0.15 : 0))), s.region === 'terraces' || s.ground === 'meadow' ? 1 : s.region === 'library' ? 0.15 : Math.max(0, fine * 0.35)], (j * nx + i) * 3);

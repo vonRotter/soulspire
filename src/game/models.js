@@ -867,3 +867,84 @@ export function makeSoulPile() {
 
 export { darken };
 export { makeLampling } from './keepermodel.js';
+
+/** The practice ring's straw man (practice.js): a sack of straw with a stitched smile on a swivelling post, a padded
+ * mallet on one end of his crossbar and a painted target on the other. He swings by turning. */
+export function makeQuintain() {
+  const g = new THREE.Group(), sack = own(0xc9a468), sackD = toon(0xa07c48), wood = toon(0x6a4a30, { flat: true }), woodD = toon(0x4a3424, { flat: true }), straw = toon(0xe8c050, { flat: true }), rope = toon(0x8a6a40), cloth = toon(0x7a3a5a), pad = own(0xb8483a), ink = COLORS.ink;
+  g.add(mesh(cyl(0.09, 0.12, 0.95, 8), wood, 0, 0.45, 0));
+  for (let i = 0; i < 4; i++) { const b = mesh(rbox(0.12, 0.1, 0.62, 0.03), woodD, Math.sin(i * Math.PI / 2 + 0.78) * 0.28, 0.07, Math.cos(i * Math.PI / 2 + 0.78) * 0.28); b.rotation.y = i * Math.PI / 2 + 0.78; g.add(b); }
+  const turn = joint(g, 0, 0.8, 0), lean = joint(turn, 0, 0, 0);
+  const strawTuft = (parent, x, y, z, rx, rz, n = 9, h = 0.26, seed = 1) => { const j = joint(parent, x, y, z), r = seeded(seed); j.rotation.set(rx, 0, rz); for (let i = 0; i < n; i++) { const c = mesh(cone(0.022, h * (0.7 + r() * 0.6), 3), straw, (r() - 0.5) * 0.16, 0.08, (r() - 0.5) * 0.16); c.rotation.set((r() - 0.5) * 0.9, 0, (r() - 0.5) * 0.9); j.add(c); } };
+  // the body: a stuffed sack tied at the waist, patched, straw at the seams
+  lean.add(mesh(lumpy(0.36, 71, [1, 1.15, 0.85], 0.06, 14, 10), sack, 0, 0.42, 0), mesh(lathe('qSkirt', [[0.24, 0.14], [0.3, 0.04], [0.38, -0.12], [0.36, -0.14]], 12), sackD, 0, 0.06, 0));
+  lean.add(mesh(sharedGeo('qBelt', () => new THREE.TorusGeometry(0.29, 0.03, 6, 18).rotateX(Math.PI / 2)), rope, 0, 0.16, 0));
+  const patch = mesh(rbox(0.17, 0.17, 0.03, 0.01), cloth, 0.13, 0.42, 0.29); patch.rotation.set(-0.1, 0.35, 0.2); lean.add(patch);
+  for (let i = 0; i < 3; i++) { const s = mesh(box(0.05, 0.012, 0.012), ink, -0.1, 0.32 + i * 0.09, 0.315); s.rotation.z = 0.5; lean.add(s); }
+  for (let i = 0; i < 6; i++) strawTuft(lean, Math.sin(i * 1.05) * 0.3, 0.0, Math.cos(i * 1.05) * 0.28, Math.PI - Math.cos(i * 1.05) * 0.4, Math.sin(i * 1.05) * 0.4, 5, 0.24, 20 + i);
+  // the head: a smaller sack, button eyes of two sizes, a stitched smile, a wizard's hat with a hole and straw through it
+  const head = joint(lean, 0, 0.92, 0);
+  head.add(mesh(lumpy(0.25, 72, [1, 1.05, 0.95], 0.05, 14, 10), sack, 0, 0.13, 0), mesh(sharedGeo('qNeck', () => new THREE.TorusGeometry(0.15, 0.03, 6, 14).rotateX(Math.PI / 2)), rope, 0, -0.07, 0));
+  strawTuft(head, 0, -0.1, 0, Math.PI, 0, 10, 0.2, 31);
+  for (const [x, r, c] of [[-0.1, 0.055, 0x3a2a40], [0.1, 0.045, 0x2a4a50]]) { const b = mesh(cyl(r, r, 0.025, 12), c, x, 0.18, 0.225); b.rotation.x = Math.PI / 2; head.add(b); for (const k of [-1, 1]) head.add(mesh(sph(0.009, 5, 4), COLORS.white, x + k * r * 0.35, 0.18, 0.242)); }
+  for (let i = -3; i <= 3; i++) { const s = mesh(box(0.012, 0.045, 0.012), ink, i * 0.034, 0.045 + i * i * 0.005, 0.24 - i * i * 0.004); head.add(s); }
+  head.add(mesh(sharedGeo('qSmile', () => new THREE.TorusGeometry(0.13, 0.009, 4, 14, Math.PI * 0.62).rotateZ(Math.PI * 1.19)), ink, 0, 0.17, 0.222));
+  const hat = joint(head, 0, 0.3, -0.01); hat.rotation.set(-0.12, 0, 0.14);
+  const felt = toon(0x54487a), feltD = toon(0x3e3560);
+  hat.add(mesh(lathe('qBrim', [[0.001, 0.035], [0.22, 0.03], [0.42, -0.02], [0.43, -0.035], [0.22, 0]], 16), felt), mesh(lathe('qCrown', [[0.23, 0], [0.19, 0.16], [0.13, 0.32], [0.001, 0.36]], 12), felt), mesh(cyl(0.232, 0.238, 0.06, 14), feltD, 0, 0.035, 0));
+  const tip = joint(hat, 0, 0.3, 0); tip.rotation.z = -0.9; tip.add(mesh(cone(0.125, 0.34, 10), felt, 0, 0.13, 0)); strawTuft(hat, 0.13, 0.2, 0.08, 0.6, -0.9, 5, 0.18, 33);
+  // the crossbar: the mallet (his right), the target (his left)
+  const bar = joint(lean, 0, 0.66, 0); const beam = mesh(cyl(0.05, 0.05, 2.0, 7), wood); beam.rotation.z = Math.PI / 2; bar.add(beam);
+  for (const k of [-1, 1]) { const sl = mesh(lathe('qSleeve', [[0.12, -0.2], [0.13, 0.1], [0.17, 0.24], [0.15, 0.25]], 10), sackD, k * 0.42, 0, 0); sl.rotation.z = -k * Math.PI / 2; bar.add(sl); strawTuft(bar, k * 0.64, 0, 0, 0, -k * Math.PI / 2, 9, 0.22, 40 + k); }
+  const mallet = joint(bar, -1.05, 0, 0); mallet.add(mesh(cyl(0.17, 0.17, 0.46, 12), pad).rotateX(Math.PI / 2)); for (const z of [-0.15, 0.15]) { const b = mesh(sharedGeo('qBand', () => new THREE.TorusGeometry(0.172, 0.02, 6, 16)), rope, 0, 0, z); mallet.add(b); }
+  const target = joint(bar, 0.98, 0, 0.06); [[0.34, 0xe8dcc0], [0.23, 0xb8483a], [0.11, 0xe8c050]].forEach(([r, c], i) => { const d = mesh(cyl(r, r, 0.05, 20), i ? c : own(c), 0, 0, 0.02 + i * 0.012); d.rotation.x = Math.PI / 2; target.add(d); });
+  g.userData.glow = [sack, pad]; // (before the parts are merged, or his glow is lost)
+  shadows(g);
+  g.userData.anim = (s) => {
+    const w = s.wind, red = s.red, k = s.strike;
+    // gold: he turns back, slowly, then whips round; red: he crouches the other way and whirls twice
+    const yaw = w >= 0 ? (red ? 1 : 1.25) * -(w * w * (3 - 2 * w)) : k > 0 ? (red ? (1 - k) * Math.PI * 4 - 1 + (1 - k) : 1.0 * k) : Math.sin(s.t * 0.7) * 0.05;
+    turn.rotation.y = red && k > 0 && w < 0 ? yaw * (k > 0.02 ? 1 : 0) : yaw;
+    turn.position.y = 0.8 - (w >= 0 && red ? w * 0.12 : 0);
+    lean.rotation.x = -s.stagger * 0.42 + Math.sin(s.t * 13) * s.stagger * 0.08 - s.hit * 1.6;
+    lean.rotation.z = Math.sin(s.t * 1.3) * 0.025 + Math.sin(s.t * 11) * s.stagger * 0.09;
+    bar.rotation.z = s.wave ? Math.sin(s.t * 6) * 0.28 : w >= 0 && !red ? -w * 0.22 : 0;
+    head.rotation.y = -turn.rotation.y * (w >= 0 ? 0.8 : 0.1); head.rotation.z = Math.sin(s.t * 0.9) * 0.05 + s.stagger * Math.sin(s.t * 9) * 0.2;
+  };
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+/** What each practice stone shows, drawn with a thick chalk line on 128 x 128. */
+const CHALK = {
+  staff: (c, x0, y0, x1, y1) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.beginPath(); c.arc(x1, y1, 9, 0, 7); c.fill(); },
+  shield: (c, x, y, s) => { c.beginPath(); c.moveTo(x - 27 * s, y - 28 * s); c.quadraticCurveTo(x, y - 40 * s, x + 27 * s, y - 28 * s); c.quadraticCurveTo(x + 30 * s, y + 16 * s, x, y + 40 * s); c.quadraticCurveTo(x - 30 * s, y + 16 * s, x - 27 * s, y - 28 * s); c.stroke(); },
+  rays: (c, x, y, a, b, n, from = 0, to = Math.PI * 2) => { for (let i = 0; i < n; i++) { const q = from + (i / n) * (to - from); c.beginPath(); c.moveTo(x + Math.cos(q) * a, y + Math.sin(q) * a); c.lineTo(x + Math.cos(q) * b, y + Math.sin(q) * b); c.stroke(); } },
+  strike(c) { this.staff(c, 34, 102, 70, 56); for (const [r, w] of [[44, 8], [58, 6], [72, 4]]) { c.lineWidth = w; c.beginPath(); c.arc(36, 100, r + 8, -1.15, -0.28); c.stroke(); } },
+  guard(c) { this.shield(c, 64, 64, 1.15); c.beginPath(); c.moveTo(64, 34); c.lineTo(64, 92); c.moveTo(42, 56); c.lineTo(86, 56); c.stroke(); },
+  roll(c) { c.beginPath(); c.arc(64, 66, 34, -0.4, 4.5); c.stroke(); c.beginPath(); c.moveTo(38, 22); c.lineTo(62, 32); c.lineTo(42, 50); c.closePath(); c.fill(); c.beginPath(); c.arc(64, 66, 11, 0, 7); c.fill(); },
+  heavy(c) { c.lineWidth = 13; this.staff(c, 92, 26, 60, 74); c.lineWidth = 8; this.rays(c, 58, 78, 22, 40, 7, 0.1, Math.PI * 1.45); c.beginPath(); c.moveTo(24, 114); c.lineTo(104, 114); c.stroke(); },
+  spell(c) { c.beginPath(); c.moveTo(64, 18); c.bezierCurveTo(74, 44, 100, 56, 96, 82); c.bezierCurveTo(92, 108, 36, 112, 32, 82); c.bezierCurveTo(30, 66, 44, 60, 46, 44); c.bezierCurveTo(54, 50, 62, 40, 64, 18); c.stroke(); c.beginPath(); c.arc(64, 84, 10, 0, 7); c.fill(); },
+  parry(c) { this.shield(c, 50, 74, 0.95); c.lineWidth = 7; this.rays(c, 88, 38, 11, 28, 8); c.beginPath(); c.arc(88, 38, 6, 0, 7); c.fill(); },
+};
+
+/** A stone of the practice ring with its picture; userData.light(lit, wait 0..1, t, pop). */
+export function makePracticeStone(id, i) {
+  const g = new THREE.Group(), slab = mesh(rbox(0.92, 1.7 + (i % 3) * 0.12, 0.34, 0.09), stoneM(0x6e6880), 0, 0.82, 0);
+  slab.rotation.set(-0.05, 0, (i % 2 ? 1 : -1) * 0.025);
+  g.add(slab, mesh(rbox(1.15, 0.2, 0.55, 0.06), stoneM(0x5a5468), 0, 0.08, 0), mesh(lumpy(0.2, 80 + i, [1.4, 0.4, 0.8], 0.2, 8, 6), 0x5a7a4a, (i % 2 ? 1 : -1) * 0.34, 0.2, 0.2));
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const c = cv.getContext('2d'); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 9; c.lineCap = c.lineJoin = 'round'; CHALK[id](c);
+  const map = new THREE.CanvasTexture(cv); map.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, color: 0x9a92b0 });
+  const pic = mesh(sharedGeo('prPic', () => new THREE.PlaneGeometry(0.8, 0.8)), mat, 0, 0.98, 0.2); pic.rotation.x = -0.05; g.add(pic);
+  const flame = mesh(sharedGeo('prFlame', () => new THREE.ConeGeometry(0.09, 0.3, 7).translate(0, 0.15, 0)), toon(0xffc050, { emissive: 0xffa030, glow: 2.6 }), 0, 1.74 + (i % 3) * 0.06, 0); g.add(flame);
+  const off = new THREE.Color(0x857d9c), wait = new THREE.Color(1.5, 1.15, 0.5), on = new THREE.Color(1.35, 1.0, 0.45);
+  g.userData.light = (lit, w, t, pop) => {
+    mat.color.copy(off).lerp(lit ? on : wait, lit || w); pic.scale.setScalar(1 + (lit ? 0 : w * 0.08) + pop * 0.5);
+    flame.visible = !!lit; if (lit) flame.scale.set(1 + Math.sin(t * 9) * 0.1, 1 + Math.sin(t * 13) * 0.18 + pop * 2, 1);
+  };
+  g.userData.light(0, 0, i, 0);
+  return g;
+}

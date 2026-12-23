@@ -87,6 +87,19 @@ builds the ground from it.
 - **Speed**: scenery is baked into 32 m tiles and only what is near is drawn (tiles to 135 m, live things to
   115 m, grass to about 75 m ahead, foes to 75 m, less inside the library's walls).
 
+## The practice ring
+
+A few steps from the landing, beside the way, an old straw man (Strawley, or Halmar) stands on a post with six stones
+round him (`src/game/practice.js`). Each stone shows a move in a picture: a combo of three, the guard, the roll, the
+charged blow, a spell, and the parry with its riposte. The one that pulses is next; it lights when the move is **done**.
+His blows use the signs and the timing of real ones (gold: guard or parry, red: roll) and take no health. When it goes
+wrong he says why: too early, or too late. The six stones give 4 souls once, enough for a first creature, and what
+they teach is not told again out in the vale. Nobody has to stop there.
+
+With all six lit he spars: he gets quicker with each right answer, holds blows back from 4 in a row, and strikes twice from
+9. A parry counts two; a block or a roll counts one; walking away counts nothing. One hit ends it. The best run is saved,
+and the first run of 12 gives 4 souls more.
+
 ## Foes
 
 Each kind has two to four moves (see **Combat**), and every move glows before it lands: gold can be parried, red
@@ -394,6 +407,8 @@ SHOTS_DIR=shots node tests/models.mjs # each foe, creature, and wizard from thre
   wells, secret and rival's door reachable from the hub through the hub and that region alone; the walks; the
   shortcuts (shut from the hub's side, opened from the far side, kept); secrets, camps, the sealed spire, old saves,
   and no flat edge you cannot step on.
+- `tests/practice.mjs`: the practice ring with real button presses: each move lights its stone only when it is done
+  right, wrong ones say what was wrong, nothing hurts, sparring gets quicker, and it keeps out of the rest of the game.
 - `tests/rollshots.mjs`: no part of the wizard dips below the feet during a roll.
 - `tests/models.mjs`: each foe, creature and the five wizards in a small studio (`tests/studio.js`), each within a
   budget of triangles and draw calls; a full army of six within 36000 triangles and 192 draws.

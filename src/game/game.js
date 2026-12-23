@@ -9,6 +9,7 @@ import { couch, couchProfile, profileKey } from '../couch.js';
 import { inTower, stairWay } from './towermap.js';
 import { World, heightAt, SHRINES, shrineSeat } from './world.js';
 import { CameraMixin } from './camera.js';
+import { PracticeMixin } from './practice.js';
 import { LibraryMixin } from './library.js';
 import { CAMPS, SPIRE } from './layout.js';
 import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
@@ -88,6 +89,7 @@ export class Game {
     fill.position.set(20, 15, 40);
     this.scene.add(hemi, this.sun, this.sun.target, fill);
     this.world = new World(this.scene);
+    this.makePractice();
     this.makeSolids();
     this.motes = new Motes(this.scene, this.gfx === 'low' ? 110 : 300);
     this.composer = makeComposer(this.renderer, this.scene, this.camera);
@@ -448,6 +450,7 @@ export class Game {
     this.updateSouls(dt);
     this.updateSites(dt);
     this.updateGear(dt);
+    this.updatePractice(dt);
     this.world.update(dt);
     this.fx.update(dt);
     this.updateCamera(dt);
@@ -490,7 +493,7 @@ export class Game {
     for (const s of this.world.shrines) {
       if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.lit ? { label: t('p.rest'), act: () => this.rest(s) } : { label: t('p.light'), act: () => this.light(s) };
     }
-    return this.nearSpire() || this.nearAlma() || this.nearGear() || this.nearPlace() || this.nearSite(); // gear to take, a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
+    return this.nearSpire() || this.nearAlma() || this.nearGear() || this.nearPlace() || this.nearSite() || this.nearPractice(); // gear to take, a shortcut's lever (tree, ladder), a secret; a well, an altar, the spire's door
   }
 
   checkPlaces() {
@@ -499,6 +502,7 @@ export class Game {
     if (this.player.rest) this.hud.setPrompt(t('p.restMenu'), this.input.usedPad ? 'B' : 'E'); // (by the fire: the shrine's menu)
     else if (R) this.hud.setPrompt(t(R.kind === 'well' ? 'p.wellRitual' : (this.altarCreature(R.site) ? 'p.altarRitual' : 'p.altarNeed')), false);
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
+    else if ((this.practice = this.practiceHint())) this.hud.setPrompt(this.practice.text, this.practice.key);
     else this.hud.setPrompt(this.spireHint() || this.siteHint() || this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
@@ -706,4 +710,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, SoundMixin);
+Object.assign(Game.prototype, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, PracticeMixin, SoundMixin);
