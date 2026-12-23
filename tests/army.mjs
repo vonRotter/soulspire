@@ -324,6 +324,31 @@ check(tansy.state === 'intro' && tansy.max === Math.round(tansy.base * 1.3) && t
 check(tansy.amber > 0 && tansy.amber < tansy.clear * 0.65, `her amber slows your creatures too (a second: ${tansy.clear} m clear, ${tansy.amber} m in amber)`);
 check(tansy.fallsOwner === 'third' && tansy.fallsGuard.length === 1 && tansy.fallsTaken === 'me', `her well on the terraces is hers at first, with a guard (${tansy.fallsGuard}), and can be taken`);
 
+// ---------- the altars' guards and their calls ----------
+const guards = await page.evaluate(async () => {
+  const L = await import('/src/game/layout.js'), F = await import('/src/game/foes.js'), T0 = await import('/src/game/terrain.js'), P = game.player, out = { far: [], rooted: 0 }, was = JSON.stringify(game.save.altars || {});
+  for (const a of L.ALTARS) for (const w of [0, 1]) {
+    const n = game.foes.length; game.altarWave(a.rival, w);
+    for (const f of game.foes.splice(n)) {
+      const D = F.FOE[f.kind], d = Math.hypot(f.x - a.x, f.z - a.z); game.scene.remove(f.obj);
+      if (D.speed) continue;
+      out.rooted++; const max = Math.max(...Object.values(D.moves).map((m) => m.max || 0));
+      if (d + 2 > max || T0.outside(f.x, f.z) > -0.3) out.far.push(`${a.rival} ${f.kind} ${d.toFixed(0)} m (shoots ${max})`);
+    }
+  }
+  // the last creature at the altar falls: getting up to call another keeps the ritual's progress; walking off does not
+  const a = L.ALTARS[0]; game.save.altars ||= {}; game.save.altars[a.rival] = 'yielded';
+  T.fresh({ souls: 20, at: { x: a.x - 1.5, z: a.z } }); game.summon('pup', true); game.armyHome(); P.inv = 1e9; T.hold(5); T.tap('use'); T.hold(60, [], undefined, T.calm);
+  const key = `altar:${a.id}`, k0 = game.ritualProg[key]; for (const c of game.friends) game.scene.remove(c.obj); game.friends = []; T.hold(5, [], undefined, T.calm);
+  out.stood = +(game.ritualProg[key] - k0).toFixed(2); T.hold(3, ['summon']); out.up = !P.ritual; out.kept = game.ritualProg[key] >= k0 && k0 > 1;
+  T.hold(60, ['summon'], undefined, T.calm); out.army = game.friends.length;
+  T.hold(5); T.tap('use'); T.hold(4, [], { x: 1, y: 0 }); out.lost = game.ritualProg[key] === 0;
+  for (const f of game.foes) if (f.minion) { f.alive = false; game.scene.remove(f.obj); } P.mana = 100; game.save.souls = 20; if (!game.friends.length) game.summon('pup', true); P.x = a.x - 1.5; P.z = a.z; game.armyHome(); T.hold(5); T.tap('use'); T.hold(20, [], undefined, T.calm); out.once = !!P.ritual && !game.foes.some((f) => f.alive && f.minion);
+  game.stopRitual('moved'); game.save.altars = JSON.parse(was); T.fresh(); game.foes = game.foes.filter((f) => !f.minion || (game.scene.remove(f.obj), false)); return out;
+});
+check(guards.rooted >= 2 && guards.far.length === 0, `an altar's guards that cannot walk come up within reach of you (${guards.far.join(', ') || guards.rooted + ' of them'})`);
+check(guards.stood === 0 && guards.up && guards.kept && guards.army === 1 && guards.lost && guards.once, `getting up to call a new creature when the last one fell keeps the ritual's progress; walking off loses it, but a wave that came does not come again (${JSON.stringify(guards)})`);
+
 // ---------- the altars ----------
 const altar = await page.evaluate(async () => {
   const L = await import('/src/game/layout.js'), S = await import('/src/game/sacrifice.js');

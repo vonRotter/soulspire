@@ -185,6 +185,10 @@ export function installBot(game, FL, plan) {
     if (P.hp < 45 && P.flasks > 0 && !P.drink && !busy && (calm || P.hp < 20) && (!foe || fd > 5 || foe.state === 'stagger' || P.hp < 25)) { press('flask'); return; }
     // ---- the army ----
     // kneeling at a well or an altar: keep at it (the guard above only pauses it); the army deals with what comes
+    // (the last creature at the altar fell: up, and call another)
+    if (P.ritual?.kind === 'altar' && !game.altarCreature(P.ritual.site) && bot.wantKind() && !game.summonBlock(bot.wantKind())) { press('summon'); return; }
+    // (the altar's guards are at you: up, beat them, and kneel again; each wave comes once)
+    if (P.ritual?.kind === 'altar' && foe && fd < 13) { press('light'); return; }
     if (P.ritual) return;
     // calling a creature: keep the button held until it comes (the dangers above may roll out of it)
     if (P.channel || bot.hold.summon > 0) { if (!P.channel && bot.hold.summon < 30) { bot.hold.summon = 0; bot.sumRest = bot.t + 0.5; } return; }

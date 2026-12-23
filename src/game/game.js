@@ -384,7 +384,7 @@ export class Game {
    * stays with you (it is placed beside you by the caller). */
   resetVale() {
     this.spawnFoes();
-    this.stirred = new Set();
+    this.stirred = new Set(); this.guarded = {};
     if (this.player.ritual) this.stopRitual('moved');
     this.player.channel = null;
     for (const s of this.shots) this.scene.remove(s.obj);

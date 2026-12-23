@@ -127,7 +127,7 @@ export const CombatMixin = {
       if (P.reel) { P.x += P.reel.x * dt; P.z += P.reel.z * dt; P.reel.x *= 0.85; P.reel.z *= 0.85; }
     } else {
       // a ritual (a well, an altar): kneeling; moving or doing anything else stops it (a raised guard only pauses it)
-      if (P.ritual && (ml > 0.3 || ['light', 'heavy', 'dodge', 'cast1', 'cast2', 'flask', 'summon', 'lock'].some((b) => I.pressed(b)))) this.stopRitual('moved');
+      if (P.ritual && (ml > 0.3 || ['light', 'heavy', 'dodge', 'cast1', 'cast2', 'flask', 'summon', 'lock'].some((b) => I.pressed(b)))) this.stopRitual(I.pressed('summon') && P.ritual.kind === 'altar' && !this.altarCreature(P.ritual.site) ? 'call' : 'moved');
       // the guard: held up (not during a blow, except its late recovery); raising it opens the parry window
       const wantBlock = I.held('block') && !P.drink && !P.cast && (!P.atk || this.atkLate(P.atk, CANCEL_AT));
       if (wantBlock && !P.block) {

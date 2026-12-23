@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { t } from '../core/i18n.js';
 import { sfx } from '../core/audio.js';
 import { heightAt, outside } from './terrain.js';
+import { FOE } from './foes.js';
 import { WELLS, ALTARS, SPIRE, ARENA, READ, SUMMIT } from './layout.js';
 
 // Mana wells, rival altars and the spire's seals (phase 2a of the rework).
@@ -17,7 +18,7 @@ import { WELLS, ALTARS, SPIRE, ARENA, READ, SUMMIT } from './layout.js';
 /** Wells: the ritual (s), how close you stand, the mana a held well adds a second, and the foes it stirs up. */
 export const WELL = { ritual: 3.5, r: 2.2, regen: 0.8, stir: 2, wake: 26, lose: 1.5, loseGentle: 0.5 };
 /** Altars: the ritual (s), how close you stand, how close a creature must be, the guards' waves (when, s in). */
-export const ALTAR = { ritual: 8, r: 3.4, creatureR: 10, waves: [0, 4], lose: 1.5, loseGentle: 0.5 };
+export const ALTAR = { ritual: 8, r: 3.4, creatureR: 10, rooted: 11, waves: [0, 4], lose: 1.5, loseGentle: 0.5 };
 /** Wells that start held by a rival (with a small guard: kind and where, off the well). */
 export const WELL_HELD = {
   'ruins-well-quarry': { rival: 'morrow', guard: [['moss', 3, 1.5], ['spit', -2.5, 3]] },
@@ -135,7 +136,7 @@ export const SacrificeMixin = {
       }
       this.tipOnce('wellRitual', t('tip.wellRitual'));
     } else {
-      P.ritual.waves = prog > ALTAR.waves[1] ? 2 : prog > 0 ? 1 : 0; // (waves already come are not sent again)
+      P.ritual.waves = this.guarded?.[site.id] || 0; // (each wave comes once, until the vale wakes again: beat them, and finish in peace)
       this.tipOnce('altarRitual', t('tip.altarRitual'));
     }
     this.hud.toast(t(kind === 'well' ? 'toast.wellStart' : 'toast.altarStart'), 2.5);
@@ -149,7 +150,8 @@ export const SacrificeMixin = {
     return p;
   },
 
-  /** Stop the ritual: moved off or did something else (its progress is lost), or hit (it loses a little). */
+  /** Stop the ritual: moved off or did something else (its progress is lost), hit (it loses a little), or up to call a
+   * creature because the last one at the altar fell (nothing lost: the ritual stood still without one anyway). */
   stopRitual(why = 'moved') {
     const P = this.player, R = P.ritual;
     if (!R) return;
@@ -175,7 +177,7 @@ export const SacrificeMixin = {
         if (go) k += dt;
         this.ritualProg[R.key] = k;
         if (R.kind === 'altar') {
-          for (let w = R.waves; w < ALTAR.waves.length && k >= ALTAR.waves[w]; w++) { this.altarWave(s.rival, R.waves); R.waves++; }
+          for (let w = R.waves; w < ALTAR.waves.length && k >= ALTAR.waves[w]; w++) { this.altarWave(s.rival, R.waves); (this.guarded ||= {})[s.id] = ++R.waves; }
         }
         if ((R.fxT = (R.fxT || 0) - dt) <= 0) { R.fxT = 0.4; this.fx.ring(s.x, heightAt(s.x, s.z), s.z, 0.8 + 1.4 * (k / R.need), R.kind === 'well' ? this.color : RIVAL_COL[s.rival], 0.4); }
         if (k >= R.need) { this.ritualProg[R.key] = 0; P.ritual = null; P.model.kneel = false; if (R.kind === 'well') this.claimWell(s); else this.banish(s, cr); }
@@ -257,7 +259,10 @@ export const SacrificeMixin = {
     const G = GUARDS[id] || GUARDS.morrow, kinds = G.kinds[w] || G.kinds[0];
     const n = Math.max(1, kinds.length - (this.gentle ? 1 : 0));
     for (let i = 0; i < n; i++) {
-      const [x, z] = G.from[(i + w) % G.from.length];
+      let [x, z] = G.from[(i + w) % G.from.length];
+      const a = ALTARS.find((q) => q.rival === id), d = a ? Math.hypot(x - a.x, z - a.z) : 0;
+      // (a guard that cannot walk comes up close enough to reach you: a spitter shoots 16 m)
+      if (!FOE[kinds[i]].speed && d > ALTAR.rooted) { const p = this.openSpot(a.x + ((x - a.x) / d) * ALTAR.rooted, a.z + ((z - a.z) / d) * ALTAR.rooted, a); x = p.x; z = p.z; }
       const f = this.makeFoe(kinds[i], x, z, { minion: true, state: 'chase', notice: 1, t: 0.6 });
       if (kinds[i] === 'wisp') { f.hp = f.max = 24; }
       this.foes.push(f);

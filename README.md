@@ -235,6 +235,10 @@ Spirit 1, then 2, 3, 3, 4, 4, 5, 5, 6, 6) and the Banner Ring (one more, never p
   no souls), the rival is banished, and one seal on the spire's door breaks. With all three broken the door swings
   open and the climb begins (see Inside the Soulspire).
 
+Each wave of an altar's guards comes once, until the vale wakes again: you can get up, beat them, and finish in peace.
+Guards that cannot walk (spitters) come up within reach of you. If your last creature at the altar falls, getting up to
+call another costs none of the ritual's progress; walking off costs all of it.
+
 ## Levelling and gear
 
 Souls pay for levels and for creatures alike: one purse, two ways to grow (the numbers in `src/game/stats.js`; the
