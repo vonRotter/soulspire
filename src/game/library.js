@@ -72,7 +72,7 @@ export const LibraryMixin = {
       this.rivalDuelStart?.(Q, 'quill'); // (your creatures come in with you; with an army, Quill is tougher and brings help)
       this.world.setReadDuel(true);
       sfx('gate');
-      this.dialog(t('quill.name'), [t(Q.rank ? 'quill.intro3' : 'quill.intro1'), t('quill.intro2')], () => { Q.state = 'duel'; Q.mode = 'duel'; Q.cool = 1.4; P.lock = Q; this.tipOnce('quill', t('tip.quill')); });
+      this.dialog(t('quill.name'), this.nightK ? [t('quill.introN')] : [t(Q.rank ? 'quill.intro3' : 'quill.intro1'), t('quill.intro2')], () => { Q.state = 'duel'; Q.mode = 'duel'; Q.cool = 1.4; P.lock = Q; this.tipOnce('quill', t('tip.quill')); });
     }
     if (Q.state === 'duel') {
       this.hud.setBoss(t('quill.name'), Q.hp / Q.max, this.balance(Q));

@@ -204,8 +204,8 @@ export const ThirdMixin = {
       this.setThirdDuel(true);
       this.rivalDuelStart?.(T, 'third'); // (your creatures come in with you; with an army, Tansy is tougher and brings help)
       sfx('gate');
-      const m = this.save.beaten, q = this.save.quill, lines = [t(T.rank ? 'third.intro3' : 'third.intro1'), t('third.intro2')];
-      if (m || q) lines.unshift(t(m && q ? 'third.introMQ' : m ? 'third.introM' : 'third.introQ'));
+      const m = this.save.beaten, q = this.save.quill, lines = this.nightK ? [t('third.introN')] : [t(T.rank ? 'third.intro3' : 'third.intro1'), t('third.intro2')];
+      if ((m || q) && !this.nightK) lines.unshift(t(m && q ? 'third.introMQ' : m ? 'third.introM' : 'third.introQ'));
       this.dialog(t('third.name'), lines, () => { T.state = 'duel'; T.mode = 'duel'; T.cool = 1.2; T.lastHp = T.hp; P.lock = T; this.tipOnce('rival', t('tip.rival')); this.tipOnce('third', t('tip.third')); });
     }
     // beaten: a word as you pass by her

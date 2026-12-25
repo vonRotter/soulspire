@@ -35,13 +35,17 @@ export const LOADOUT = [
   { stats: { vigor: 4, endurance: 2, might: 3, spirit: 3 }, rings: ['flask', 'guard'], army: 3 }, // level 9
   { stats: { vigor: 4, endurance: 3, might: 3, spirit: 4 }, rings: ['flask', 'guard'], army: 3 }, // level 11: Alma
 ];
+/** On another night (night.js): what the first one left, some levels more, and an army of four. */
+const NIGHT_KIT = { stats: { vigor: 5, endurance: 4, might: 5, spirit: 4 }, rings: ['flask', 'guard'], army: 4 }; // level 15
 const ORDER = { morrow: ['third', 'quill'], quill: ['morrow', 'third'], third: ['morrow', 'quill'] }; // (which were beaten first)
 
 /** A fight from its start: the save, the wizard at the arena's edge, the words read. Returns the rival. */
-export async function setFight(g, id, rank, { gentle = false, god = 'hearth' } = {}) {
+export async function setFight(g, id, rank, { gentle = false, god = 'hearth', night = 0 } = {}) {
   const L = await import('/src/game/layout.js'), M = await import('/src/game/towermap.js');
   const { freshSave } = await import('/src/game/game.js');
-  const kit = LOADOUT[id === 'alma' ? 3 : rank], s = freshSave();
+  // (a later night: everything won before, and a level or so more for each rival met in it)
+  const kit = night ? NIGHT_KIT : LOADOUT[id === 'alma' ? 3 : rank], s = freshSave();
+  s.night = night;
   Object.assign(s, { god, gentle, souls: 8, voice: false });
   Object.assign(s, { stats: { ...kit.stats }, rings: [kit.rings[0] || null, kit.rings[1] || null], gear: ['oak', ...kit.rings], staff: 'oak' });
   const beaten = id === 'alma' ? ['morrow', 'quill', 'third'] : ORDER[id].slice(0, rank);

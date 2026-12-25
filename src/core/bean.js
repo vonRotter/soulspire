@@ -513,6 +513,19 @@ export class Wizard {
     this.update(0, 0);
   }
 
+  /** The golden band of a later night seen through (Soulspire's night.js): gold round the hat, with a star for each. */
+  goldBand(n) {
+    if (this.bandN === n) return;
+    this.bandN = n;
+    if (this.bandG) this.hat.remove(this.bandG);
+    const g = this.bandG = new THREE.Group(), gold = toon(0xffd24a, { metal: 0.7, rough: 0.25, emissive: 0x7a4a00, glow: 0.7 }), star = toon(0xfff2b0, { emissive: 0xffd060, glow: 2 });
+    g.add(mesh(sharedGeo('wzGold', () => new THREE.CylinderGeometry(0.382, 0.398, 0.075, 20)), gold, 0, 0.08, 0));
+    for (const y of [0.045, 0.118]) { const r = mesh(sharedGeo(`wzGoldR${y}`, () => new THREE.TorusGeometry(y > 0.1 ? 0.382 : 0.4, 0.014, 5, 24).rotateX(Math.PI / 2)), gold, 0, y, 0); g.add(r); }
+    // (at the back, where you see them as you walk, and in front)
+    for (const side of [0, Math.PI]) for (let i = 0; i < n; i++) { const a = side + (i - (n - 1) / 2) * 0.36, s = mesh(sharedGeo('wzGoldS', () => new THREE.OctahedronGeometry(0.055, 0)), star, Math.sin(a) * 0.41, 0.085, Math.cos(a) * 0.41); s.scale.set(1, 1.3, 0.6); s.rotation.y = a; g.add(s); }
+    this.hat.add(g);
+  }
+
   setOutfit({ hat, band, cape, orb }) {
     const P = this.parts, M = this.mats;
     M.hat.color.setHex(hat);

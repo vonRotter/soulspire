@@ -324,8 +324,8 @@ export const SacrificeMixin = {
     const A = ARENAS[id] || { x: B.x, z: B.z, r: 10 }, P = this.player;
     B.baseMax ??= B.max;
     const n = this.friends.length;
-    B.rank = this.rivalRank(id); // (the second and third rival you meet show more: bosses.js)
-    B.max = Math.round(B.baseMax * (1 + RIVAL_ARMY.hpPer * Math.min(6, n)) * (1 + RANK.hp * B.rank)); B.hp = B.max;
+    B.rank = this.nightK ? 2 : this.rivalRank(id); // (the second and third rival you meet show more: bosses.js)
+    B.max = Math.round(B.baseMax * (1 + RIVAL_ARMY.hpPer * Math.min(6, n)) * (1 + RANK.hp * B.rank) * this.nightHp()); B.hp = B.max;
     this.resetRival(B); // (its balance, by rank)
     const ux = A.x - P.x, uz = A.z - P.z, ul = Math.hypot(ux, uz) || 1;
     this.friends.forEach((c, i) => {

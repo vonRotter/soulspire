@@ -3,7 +3,7 @@
 //   node tests/challenge.mjs                      a short check (in npm test): who should win, who should not
 //   node tests/challenge.mjs table [n] [fights]   the whole table: n fights of the learned player (default 40), half as many
 //                                                 of the masher, and n / 2.5 campaigns of the first-time player (and Gentle)
-//   node tests/challenge.mjs run <fight> <rank> <profile> <n> [gentle]   one line, with what felled them
+//   node tests/challenge.mjs run <fight> <rank> <profile> <n> [gentle|night]   one line, with what felled them
 //   node tests/challenge.mjs campaign <fight> <rank> <profile> <n> [gentle]   tries until the first win (at most 12)
 // JSON=file adds the numbers to a file. Needs the dev server: npx vite --port 5174 --strictPort (or SPIRE_URL=...)
 import { appendFileSync } from 'fs';
@@ -43,7 +43,7 @@ const camp = (f, r, p, cs, tag = '') => {
 const [cmd, a, b, c, d, e] = process.argv.slice(2);
 const FIGHTS = [['morrow', 0], ['morrow', 1], ['morrow', 2], ['quill', 0], ['quill', 1], ['quill', 2], ['third', 0], ['third', 1], ['third', 2], ['alma', 3]];
 if (cmd === 'run' || cmd === 'campaign') {
-  const o = { gentle: e === 'gentle' }, tag = o.gentle ? ' gentle' : '';
+  const o = { gentle: e === 'gentle', night: e === 'night' ? 1 : 0 }, tag = o.gentle ? ' gentle' : o.night ? ' night 2' : '';
   for (const f of a.split(',')) for (const r of f === 'alma' ? [3] : b.split(',').map(Number)) for (const p of c.split(',')) {
     if (cmd === 'run') line(f, r, p, await run(f, r, p, +d, o), tag); else camp(f, r, p, await campaign(f, r, p, +d, o), tag);
   }
@@ -61,9 +61,10 @@ if (cmd === 'table') {
 if (!cmd) {
   // the short check (wide margins: a handful of fights each; the numbers in docs/rework.md come from `table`)
   for (const [f, r] of [['morrow', 0], ['quill', 1], ['third', 2], ['alma', 3]]) {
-    const m = await run(f, r, 'masher', 3), l = await run(f, r, 'learned', 6);
+    const m = await run(f, r, 'masher', 10), l = await run(f, r, 'learned', 6);
     line(f, r, 'masher', m); line(f, r, 'learned', l);
-    check(!m.some((x) => x.win), `${name(f, r)}: pressing buttons without looking does not win`);
+    // (luck wins about one fight in thirty: 7 of 200 against Morrow and Quill. Three of ten would be more than luck)
+    check(m.filter((x) => x.win).length <= 2, `${name(f, r)}: pressing buttons without looking does not win (${m.filter((x) => x.win).length} of ${m.length})`);
     check(l.some((x) => x.win) && mean(l.map((x) => x.hits)) >= 2, `${name(f, r)}: someone who knows the fight can win it, and is hit now and then`);
   }
   const first = await run('alma', 3, 'first', 4);

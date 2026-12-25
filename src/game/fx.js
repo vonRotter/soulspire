@@ -110,6 +110,26 @@ export class Fx {
     return e;
   }
 
+  /** A warning strip that lies on uneven ground (ground(x, z): its height), and can be turned while it shows: lay(). */
+  warnPath(ground, x, z, yaw, len, w, dur, color = 0xff5d73) {
+    const N = 14, strip = (k) => new THREE.PlaneGeometry(w * k, len, 2, N).rotateX(-Math.PI / 2).translate(0, 0, len / 2);
+    const g = new THREE.Group(), edge = new THREE.Mesh(strip(1), fade(color, 0.22)), fill = new THREE.Mesh(strip(0.86), fade(color, 0.45));
+    g.add(edge, fill);
+    // (the plane's rows run from the far end to the near one: the fill grows from the near end)
+    const all = fill.geometry.index.count, row = all / N;
+    const e = this.add(g, dur, (q) => { const n = Math.min(N, Math.ceil(N * (q.t / q.life))) * row; fill.geometry.setDrawRange(all - n, n); edge.material.opacity = 0.18 + 0.15 * Math.abs(Math.sin(q.t * 10)); });
+    e.line = { x, z, yaw, len, w }; // (the tests' autopilot steps aside)
+    e.lay = (x, z, yaw) => {
+      const s = Math.sin(yaw), c = Math.cos(yaw), y0 = ground(x, z);
+      g.position.set(x, y0, z); g.rotation.y = yaw; Object.assign(e.line, { x, z, yaw });
+      for (const [m, up] of [[edge, 0.1], [fill, 0.13]]) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const lx = p.getX(i), lz = p.getZ(i); p.setY(i, ground(x + lx * c + lz * s, z - lx * s + lz * c) - y0 + up); } p.needsUpdate = true; }
+    };
+    e.geo = { dispose: () => { edge.geometry.dispose(); fill.geometry.dispose(); } };
+    for (const m of [edge, fill]) m.frustumCulled = false;
+    e.lay(x, z, yaw);
+    return e;
+  }
+
   update(dt) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];

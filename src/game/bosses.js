@@ -82,7 +82,7 @@ export const BossMixin = {
       this.rivalDuelStart?.(B, 'morrow'); // (your creatures come in with you; with an army, Morrow is tougher and brings help)
       this.world.setDuel(true);
       sfx('gate');
-      this.dialog(t('boss.name'), [t('boss.intro1'), t(B.rank ? 'boss.intro3' : 'boss.intro2')], () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.2; P.lock = B; this.tipOnce('rival', t('tip.rival')); });
+      this.dialog(t('boss.name'), this.nightK ? [t('boss.introN')] : [t('boss.intro1'), t(B.rank ? 'boss.intro3' : 'boss.intro2')], () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.2; P.lock = B; this.tipOnce('rival', t('tip.rival')); });
     }
     let locked = false;
     if (B.state === 'duel') {

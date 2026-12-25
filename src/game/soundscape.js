@@ -19,7 +19,7 @@ addStrings({
   },
 });
 
-const STRIDE = { you: 1.9, warden: 2.1, moss: 1.5, lampling: 1.1, rival: 1.9 };
+const STRIDE = { you: 1.9, warden: 2.1, moss: 1.5, lampling: 1.1, toll: 1.0, horn: 1.3, rival: 1.9 };
 const GROUND = { grass: 'grass', meadow: 'grass', road: 'stone', stone: 'stone', flag: 'stone', wood: 'wood' };
 
 export const SoundMixin = {

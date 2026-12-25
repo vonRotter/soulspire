@@ -203,7 +203,7 @@ const VOICES = {
   crab: { f: 2300, f2: 1500, n: 3, gap: 0.06, d: 0.03, type: 'square', v: 0.07 }, fish: { f: 420, f2: 900, n: 2, gap: 0.13, d: 0.12, v: 0.12 },
   shell: { f: 120, f2: 165, n: 1, d: 0.5, type: 'triangle', v: 0.34 }, snail: { f: 740, f2: 560, n: 2, gap: 0.2, d: 0.2, v: 0.09 },
   moss: { f: 260, f2: 170, n: 2, gap: 0.12, d: 0.13, type: 'sawtooth', v: 0.14, breath: 700 }, spit: { f: 340, f2: 560, n: 1, d: 0.26, type: 'square', v: 0.08, breath: 1500 },
-  warden: { f: 82, f2: 62, n: 1, d: 0.6, type: 'sawtooth', v: 0.22, breath: 240 }, wisp: { f: 980, f2: 1480, n: 2, gap: 0.16, d: 0.16, v: 0.08 }, lampling: { f: 1318, f2: 1760, n: 2, gap: 0.08, d: 0.07, type: 'triangle', v: 0.08 },
+  warden: { f: 82, f2: 62, n: 1, d: 0.6, type: 'sawtooth', v: 0.22, breath: 240 }, wisp: { f: 980, f2: 1480, n: 2, gap: 0.16, d: 0.16, v: 0.08 }, toll: { f: 620, f2: 470, n: 2, gap: 0.14, d: 0.12, type: 'triangle', v: 0.14, breath: 1100 }, tome: { f: 150, f2: 230, n: 2, gap: 0.1, d: 0.12, type: 'sawtooth', v: 0.15, breath: 1900 }, horn: { f: 190, f2: 130, n: 3, gap: 0.09, d: 0.12, type: 'sawtooth', v: 0.18, breath: 420 }, lampling: { f: 1318, f2: 1760, n: 2, gap: 0.08, d: 0.07, type: 'triangle', v: 0.08 },
 };
 const MOOD = { call: [1, 1, 1], angry: [0.85, 1, 1.15], hurt: [1.25, 0.6, 0.8], down: [0.9, 0.45, 0.9] }; // pitch, how far it glides, loudness
 export const VOICE_KINDS = Object.keys(VOICES);

@@ -245,12 +245,14 @@ export const EndingMixin = {
   /** Once it is over she sits by the spire's stair (before the choice is made: at the crown, waiting). */
   placeAlma() {
     const B = this.keeper, S = this.spireSave(), m = B.model;
+    // (a new story: she does not sit there, and nothing stands in the way where she did)
+    if (!S.choice && this.almaBlock) { this.world.obstacles.splice(this.world.obstacles.indexOf(this.almaBlock), 1); this.almaBlock = null; }
     if (!S.won) return;
     B.state = 'free'; m.soulsK = 0;
     if (S.choice) { B.x = ALMA_SEAT.x; B.z = ALMA_SEAT.z; B.face = Math.atan2(2 - B.x, 40 - B.z); m.seated = true; B.obj.visible = true; } else { B.x = C0.x; B.z = C0.z; B.face = FLOOR.crown.in; m.kneel = true; B.obj.visible = true; }
     B.obj.position.set(B.x, heightAt(B.x, B.z), B.z); B.obj.rotation.y = B.face;
     this.world.tower.great.k = this.greatTo ?? 1;
-    if (S.choice && !this.almaBlock) { this.almaBlock = true; this.world.block(B.x, B.z, 0.7, true); }
+    if (S.choice && !this.almaBlock) { this.world.block(B.x, B.z, 0.7, true); this.almaBlock = this.world.obstacles.at(-1); }
   },
   /** Each frame in the vale: she sits there, and looks up when you come by. */
   almaTick(dt) {
@@ -263,7 +265,13 @@ export const EndingMixin = {
   nearAlma() {
     const B = this.keeper, P = this.player, S = this.save.spire;
     if (!S?.choice || B.state !== 'free' || Math.hypot(P.x - B.x, P.z - B.z) > 2.6) return null;
-    return { label: t('p.alma'), act: () => { P.face = Math.atan2(B.x - P.x, B.z - P.z); this.dialog(t('keeper.name'), [t(`alma.${S.choice}1`), t(`alma.${S.choice}2`)], null); } };
+    return { label: t('p.alma'), act: () => { P.face = Math.atan2(B.x - P.x, B.z - P.z); this.dialog(t('keeper.name'), [t(`alma.${S.choice}1`), t(`alma.${S.choice}2`), t('alma.again')], () => this.almaAsks()); } };
+  },
+  /** Shall she tell it again (another, harder night: night.js)? */
+  almaAsks() {
+    const stay = () => this.resume();
+    this.state = 'pause'; this.input.setMouseLook(false);
+    this.hud.menu({ cls: 'night', title: t('night.title'), text: t('night.text'), row: true, back: stay, items: [{ label: t('alma.no'), act: stay }, { label: t('alma.yes'), cls: 'primary', act: () => this.startNight() }] });
   },
   /** At the crown once the fight is won: the lamp's choice (the first time, or again). */
   nearKeeper(f) {

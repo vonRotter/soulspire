@@ -7,7 +7,7 @@ import { open, close, check, done, SHOTS } from './helper.mjs';
 
 const page = await open({ width: 480, height: 480, query: '?studio' });
 await page.evaluate(() => { game.loop = () => {}; game.renderer.setSize(480, 480, false); game.renderer.setPixelRatio(1); });
-const names = ['makeMossling', 'makeSpitter', 'makeWarden', 'makePup', 'makeShell', 'makeInkwisp', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail', 'wizardYou', 'wizardMorrow', 'wizardQuill', 'wizardTansy', 'wizardAlma', 'makeLampling'];
+const names = ['makeMossling', 'makeSpitter', 'makeWarden', 'makePup', 'makeShell', 'makeInkwisp', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail', 'wizardYou', 'wizardMorrow', 'wizardQuill', 'wizardTansy', 'wizardAlma', 'makeLampling', 'makeTollkin', 'makeGobbletome', 'makeAmberhorn'];
 const BUDGET = { tris: 9500, draws: 46 }; // the Stonewarden is the biggest foe; a fight has a few of them at most
 const WIZARD = { tris: 14000, draws: 60 }; // a wizard is on screen alone or with one rival
 // the army's creatures: up to six of them beside a camp of foes, so each is held to less than a foe

@@ -67,7 +67,7 @@ builds the ground from it.
   gorge's foot), a waterfall terrace, a switchback past a shelf to the upper terrace (its shrine), and a climb past a
   Stonewarden to a summit ring of standing stones, Tansy's arena, with its altar beyond. Off the
   ways: the old press house (a mana well), the beekeeper's hut, the shelf's lookout (over the low hills to the east), and a bench under a tree.
-- **Camps** stay sparse over the larger ground: 31 foes in 21 camps (11, 11 and 9 a region); some stretches (the
+- **Camps** stay sparse over the larger ground: 32 foes in 21 camps (12, 11 and 9 a region); some stretches (the
   far shores, the lookouts, the quiet places) have none.
 - **Shortcuts home**, each shut from the hub's side and opened from the far side (and kept in the save):
   - the ruins: an iron gate across the lane back from the chapel, opened by its lever;
@@ -109,11 +109,21 @@ cannot (roll).
   when you come close. **Inkwisps** (in the library) do not walk: they shrink into a blot, pop up a few steps away (a
   puff of light shows where) and throw a slow ink bolt. The **Stonewarden** holds its shield against bolts and quick
   staff blows from the front: go round it, or break its guard with a charged heavy blow or a big spell.
+- **One foe of its own in each region**, each asking for something the others do not (`src/game/foemodels.js`):
+  - the **Tollkin** (the ruins), a hooded bell-ringer, keeps behind its friends and rings its great bell: every hurt foe
+    within 11 m gets back a third of its health and all its balance. Any blow stops the mallet, so get to it first, or
+    send the army. Alone it throws its sound at you, or rings it in your face.
+  - the **Gobbletome** (the library) is a pile of books until you stand beside it: then it bites three times, gold, gold,
+    and red. Nothing locks on to the pile and no prompt gives it away, but its red ribbon stirs every few seconds; walk
+    up softly and strike first, from any side, and it counts as a backstab.
+  - the **Amberhorn** (the terraces), a shaggy ram, paws the ground and runs along a red strip that follows the ground.
+    It aims until 0.45 s before it goes: step aside then. Into a wall, a rock, or a tree it knocks itself silly (a
+    riposte). Stand at its side and it trots off for a new run-up.
 - Foes notice you (sight in front, hearing when you sprint, roll or fight), chase, and take turns: in a group only
   two attack at once. Run far enough and a foe goes home, healed. They notice your creatures only close by, and go
   for the nearest one that is fighting them.
-- **Camps** are sparse over the large ground (31 foes in 21 camps). Beaten foes leave **souls on the ground**: 2
-  each, 3 from a Stonewarden (`FOE_SOULS` in `src/game/foes.js`).
+- **Camps** are sparse over the large ground (32 foes in 21 camps). Beaten foes leave **souls on the ground**: 2
+  each, 3 from a Stonewarden or an Amberhorn (`FOE_SOULS` in `src/game/foes.js`).
 
 ## The three rivals
 
@@ -198,6 +208,21 @@ Gentle: with a creature on watch lamps stay dark 13 s (6.4 s without), she lies 
 comes, with flowers along the ways. *Turn the lamp outwards*: a clear starry night, the spire's light turning over
 the vale, lanterns lit along every way. The fog lifts either way, Alma sits by the spire's stair, and you walk on with
 your creatures. The choice is kept, and at the great lamp you may choose again.
+
+## Another night
+
+Once the lamp's choice is made, Alma (or the title screen) offers to tell the story again (`src/game/night.js`). You keep
+your level, gear, and flasks, and may choose the other god; the vale starts over, but it knows you now:
+
+- **Foes** count as two rivals beaten from the start (`NIGHT.tough`), and other foes stand in 11 of the camps
+  (`CAMP_SWAP`): a book pile in the orchard, an Amberhorn on the library's shore. No more of them than before.
+- **All three rivals** have every move from the first one you meet, 22% more health and 14% harder blows a night; Alma
+  too. They remember you.
+- **Seen through**, it gives a golden band on the hat, with a star for each night. It grows until the fourth night.
+
+Measured with the players of `tests/profiles.js` (level 15, an army of four; 8 fights each): someone who knows the fights
+won 4 of 8 against Morrow, 2 against Quill, 4 against Tansy, and 3 against Alma; someone who only presses the buttons
+won none of 24 against the three rivals.
 
 ## The army
 

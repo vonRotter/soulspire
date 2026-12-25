@@ -150,13 +150,13 @@ export const KeeperMixin = {
     B.state = 'intro';
     T.seal.on = true;
     const n = this.friends.length;
-    B.max = Math.round(B.baseMax * (1 + KEEPER.hpPer * Math.min(6, n))); B.hp = B.max;
+    B.max = Math.round(B.baseMax * (1 + KEEPER.hpPer * Math.min(6, n)) * this.nightHp()); B.hp = B.max;
     if (this.save.order === 'hold') this.save.order = 'follow';
     // (creatures still on the stair come through with you)
     this.friends.forEach((c, i) => { if (Math.hypot(c.x - C.cx, c.z - C.cz) > CROWN_R - 0.6) this.creatureTo(c, P.x + (i - n / 2) * 0.9, P.z + (i % 2) * 0.8); });
     sfx('bell');
     const go = () => { B.state = 'duel'; B.mode = 'duel'; B.cool = 1.4; P.lock = B; this.helpT = n >= 2 ? 1.5 : 7; if (first) this.tipOnce('keeper', t('tip.keeper')); };
-    this.dialog(t('keeper.name'), first ? [t('keeper.1'), t('keeper.2'), t('keeper.3')] : [t('keeper.again')], go);
+    this.dialog(t('keeper.name'), first && this.nightK ? [t('keeper.introN')] : first ? [t('keeper.1'), t('keeper.2'), t('keeper.3')] : [t('keeper.again')], go);
   },
 
   /** A line of hers in the middle of the fight (no stopping for it). */
@@ -484,6 +484,7 @@ export const KeeperMixin = {
     this.player.lock = null; this.hud.setBoss(null);
     S.won = true; this.save.ended = true;
     this.islandTell('spire');
+    this.nightWon();
     this.store();
     sfx('win');
     this.keeperEnds();

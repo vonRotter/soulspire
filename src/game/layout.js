@@ -222,36 +222,36 @@ export const RIVALS = [
  * Sparse over the open ground: whole stretches (the far shores, the lookouts, the quiet places) have none. */
 export const CAMPS = [
   // (face: optional, which way a foe stands guard, else at random; the first lone Mossling in each region stands turned
-  // away from the way in, so you can learn the backstab on it)
+  // away from the way in, so you can learn the backstab on it; a Gobbletome turns its ribbon to the way you come)
   // ruins: a Mossling by the stepping stones to learn on; a Thornbulb on the aqueduct's rubble with a Mossling below;
-  // one on the west shore; a Thornbulb on the ridge; one in the old town; the chapel nave (a Thornbulb behind a low
-  // wall, a Mossling in front), and the chapel's end: two Mosslings and the Stonewarden in the broken arch
+  // one on the west shore; a Thornbulb on the ridge; one in the old town with a Tollkin; the chapel nave (a Thornbulb behind a low
+  // wall, a Mossling in front), and the chapel's end: a Mossling, a Tollkin and the Stonewarden in the broken arch
   { id: 'r-stream', region: 'ruins', foes: [{ kind: 'moss', x: -30, z: -81, face: Math.PI }] },
   { id: 'r-aqueduct', region: 'ruins', foes: [{ kind: 'spit', x: -53, z: -90.5 }, { kind: 'moss', x: -40, z: -94 }] },
   { id: 'r-shore', region: 'ruins', foes: [{ kind: 'moss', x: -66, z: -126 }] },
   { id: 'r-ridge', region: 'ruins', foes: [{ kind: 'spit', x: -88, z: -140 }] },
-  { id: 'r-town', region: 'ruins', foes: [{ kind: 'moss', x: -40, z: -190 }] },
+  { id: 'r-town', region: 'ruins', foes: [{ kind: 'moss', x: -40, z: -190 }, { kind: 'toll', x: -34.5, z: -194 }] },
   { id: 'r-nave', region: 'ruins', foes: [{ kind: 'spit', ...xz(ruinsXZ(5.8, -68)) }, { kind: 'moss', ...xz(ruinsXZ(1, -65.5)) }] },
-  { id: 'r-chapel-end', region: 'ruins', foes: [{ kind: 'moss', ...xz(ruinsXZ(-3, -78)) }, { kind: 'moss', ...xz(ruinsXZ(2.5, -80.5)) }, { kind: 'warden', ...xz(ruinsXZ(5, -82.5)) }] },
+  { id: 'r-chapel-end', region: 'ruins', foes: [{ kind: 'moss', ...xz(ruinsXZ(-3, -78)) }, { kind: 'toll', ...xz(ruinsXZ(2.5, -80.5)) }, { kind: 'warden', ...xz(ruinsXZ(5, -82.5)) }] },
   // library: a Mossling on the south shore, a Thornbulb on the island (it shoots at the causeway), one more on the
   // shore by the west end; a Mossling wading in the flooded quarter with a Thornbulb on a sunken house; in the hall
-  // an Inkwisp alone first, then a Mossling with one, then a Mossling and a Thornbulb on the north landing; one
-  // Mossling on the north shore
+  // an Inkwisp alone first, then a Gobbletome with one, then a Mossling and a Thornbulb on the north landing; a
+  // Gobbletome by the way on the north shore
   { id: 'l-shore', region: 'library', foes: [{ kind: 'moss', x: -126, z: 40, face: -Math.PI / 2 }] },
   { id: 'l-island', region: 'library', foes: [{ kind: 'spit', x: -162, z: 2.5 }] },
   { id: 'l-west', region: 'library', foes: [{ kind: 'moss', x: -240, z: 33 }] },
   { id: 'l-quarter', region: 'library', foes: [{ kind: 'moss', x: -277, z: 12 }, { kind: 'spit', x: -296.5, z: 19 }] },
   { id: 'l-aisle', region: 'library', foes: [{ kind: 'wisp', ...xz(libXZ(-6.4, -141.6)) }] },
-  { id: 'l-cross', region: 'library', foes: [{ kind: 'moss', ...xz(libXZ(0.6, -146.8)) }, { kind: 'wisp', ...xz(libXZ(6.4, -147.4)) }] },
+  { id: 'l-cross', region: 'library', foes: [{ kind: 'tome', ...xz(libXZ(0.6, -146.8)), face: 0.2 }, { kind: 'wisp', ...xz(libXZ(6.4, -147.4)) }] },
   { id: 'l-landing', region: 'library', foes: [{ kind: 'moss', ...xz(libXZ(-1.2, -155.2)) }, { kind: 'spit', ...xz(libXZ(6.8, -155.6)) }] },
-  { id: 'l-north', region: 'library', foes: [{ kind: 'moss', x: -150, z: -33 }] },
-  // terraces: a Mossling alone in the orchard, one on the cart track, a Thornbulb on the middle terrace's wall with a
-  // Mossling, one at the gorge's foot, two by the waterfall, one on the shelf, and the Stonewarden on the climb to the summit
+  { id: 'l-north', region: 'library', foes: [{ kind: 'tome', x: -150, z: -33, face: -1.3 }] },
+  // terraces: a Mossling alone in the orchard, an Amberhorn on the cart track, a Thornbulb on the middle terrace's wall with a
+  // Mossling, an Amberhorn at the gorge's foot, one with a Mossling by the waterfall, one on the shelf, and the Stonewarden on the climb to the summit
   { id: 't-orchard', region: 'terraces', foes: [{ kind: 'moss', x: 101, z: -12, face: Math.PI / 2 }] },
-  { id: 't-cart', region: 'terraces', foes: [{ kind: 'moss', x: 141, z: -24 }] },
+  { id: 't-cart', region: 'terraces', foes: [{ kind: 'horn', x: 141, z: -24 }] },
   { id: 't-middle', region: 'terraces', foes: [{ kind: 'spit', x: 140.5, z: -56 }, { kind: 'moss', x: 131, z: -45 }] },
-  { id: 't-foot', region: 'terraces', foes: [{ kind: 'moss', x: 190, z: -97 }] },
-  { id: 't-falls', region: 'terraces', foes: [{ kind: 'moss', x: 193, z: -47 }, { kind: 'moss', x: 199.5, z: -53 }] },
+  { id: 't-foot', region: 'terraces', foes: [{ kind: 'horn', x: 190, z: -97 }] },
+  { id: 't-falls', region: 'terraces', foes: [{ kind: 'moss', x: 193, z: -47 }, { kind: 'horn', x: 199.5, z: -53 }] },
   { id: 't-shelf', region: 'terraces', foes: [{ kind: 'moss', x: 203, z: 0 }] },
   { id: 't-climb', region: 'terraces', foes: [{ kind: 'warden', x: 176, z: 56.6 }] },
 ];

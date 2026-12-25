@@ -11,7 +11,7 @@ import { World, heightAt, SHRINES, shrineSeat } from './world.js';
 import { CameraMixin } from './camera.js';
 import { PracticeMixin } from './practice.js';
 import { LibraryMixin } from './library.js';
-import { CAMPS, SPIRE } from './layout.js';
+import { SPIRE } from './layout.js';
 import { PlacesMixin, migrateSave, WORLD_VERSION } from './places.js';
 import { GODS } from './strings.js';
 import './strings-spire.js';
@@ -29,6 +29,7 @@ import { KeeperMixin } from './keeper.js';
 import { SoundMixin } from './soundscape.js';
 import { LessonsMixin } from './lessons.js';
 import { EndingMixin } from './ending.js';
+import { NightMixin } from './night.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -162,6 +163,7 @@ export class Game {
     const has = !!this.save.god;
     const items = [];
     if (has) items.push({ label: t('title.continue'), cls: 'primary', act: () => this.begin() });
+    if (has && this.nightReady()) items.push({ label: t('night.item'), act: () => this.askNight(() => this.showTitle()) });
     items.push({ label: t('title.new'), cls: has ? '' : 'primary', act: () => (has ? this.confirmNew() : this.chooseGod()) });
     items.push({ label: t('title.controls'), act: () => this.showControls(() => this.showTitle()) });
     items.push({ label: t('snd.title'), act: () => this.showSound(() => this.showTitle()) });
@@ -231,7 +233,7 @@ export class Game {
     ];
     if (couch?.back) items.push({ label: t('pause.back'), act: () => this.backToIsland() });
     items.push({ label: t('pause.title2'), act: () => { this.store(); this.showTitle(); } });
-    this.hud.menu({ title: t('pause.title'), items, back: () => this.resume() });
+    this.hud.menu({ title: t('pause.title'), text: this.save.night ? t('night.count', { n: this.save.night + 1 }) : undefined, items, back: () => this.resume() });
   }
 
   resume() { this.hud.menu(null); this.state = 'play'; this.input.setMouseLook(true); }
@@ -295,6 +297,7 @@ export class Game {
     this.state = 'play';
     this.input.setMouseLook(true);
     if (!this.save.tips.move) this.tipOnce('move', t('tip.move'));
+    this.nightBegins(); // (a later night: what is new; and the golden band)
   }
 
   /** A tip, once ever (saved). Tips wait in a queue so that one does not hide the one before. */
@@ -376,7 +379,7 @@ export class Game {
 
   spawnFoes() {
     for (const f of this.foes) this.scene.remove(f.obj);
-    this.foes = CAMPS.filter((c) => !this.campAsleep?.(c)).flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
+    this.foes = this.campsNow().filter((c) => !this.campAsleep?.(c)).flatMap((c) => c.foes.map((d) => this.makeFoe(d.kind, d.x, d.z, d.face === undefined ? { camp: c.id } : { camp: c.id, face: d.face })));
     this.foes.push(...this.wellGuards()); // (the small guards of the wells a rival holds)
   }
 
@@ -508,9 +511,9 @@ export class Game {
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
     if (!this.save.tips.attack && this.foes.some((e) => e.alive && Math.hypot(e.x - P.x, e.z - P.z) < 16)) { this.tipOnce('attack', t('tip.attack')); this.tipOnce('lock', t('tip.lock')); }
-    if (!this.save.tips.backstab && this.foes.some((e) => e.alive && e.state === 'idle' && Math.hypot(e.x - P.x, e.z - P.z) < 9 && (P.x - e.x) * Math.sin(e.face) + (P.z - e.z) * Math.cos(e.face) < 0)) this.tipOnce('backstab', t('tip.backstab'));
+    if (!this.save.tips.backstab && this.foes.some((e) => e.alive && e.state === 'idle' && !e.def.hides && Math.hypot(e.x - P.x, e.z - P.z) < 9 && (P.x - e.x) * Math.sin(e.face) + (P.z - e.z) * Math.cos(e.face) < 0)) this.tipOnce('backstab', t('tip.backstab'));
     // a riposte or a backstab is open: say so where the shrine prompt goes
-    if (!n && !this.player.rest && !R) { const c = this.findCrit(); if (c) this.hud.setPrompt(t(c.kind === 'riposte' ? 'p.riposte' : 'p.backstab'), this.input.usedPad ? 'RB' : '🖱'); }
+    if (!n && !this.player.rest && !R) { const c = this.findCrit(); if (c && !this.hiding(c.e)) this.hud.setPrompt(t(c.kind === 'riposte' ? 'p.riposte' : 'p.backstab'), this.input.usedPad ? 'RB' : '🖱'); }
     // the lock-on marker over the locked foe
     if (P.lock) {
       const v = new THREE.Vector3(P.lock.x, heightAt(P.lock.x, P.lock.z) + (P.lock.boss ? 2.6 : 1.6), P.lock.z).project(this.camera);
@@ -711,3 +714,5 @@ export class Game {
 }
 
 Object.assign(Game.prototype, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, PracticeMixin, SoundMixin);
+// (the night's mixin has a getter: copied as one)
+Object.defineProperties(Game.prototype, Object.getOwnPropertyDescriptors(NightMixin));

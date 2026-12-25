@@ -391,6 +391,7 @@ second and third for the learned player (she takes longer and hits more often ea
 by a little for the first-time player (Morrow met last is close). A campaign's player starts each fight as if new to
 the game, so someone who has beaten two rivals will do better against the third than the last columns say.
 The masher still won 2 of 180 fights against rivals and none against Alma: it is luck, not a plan, but it is not zero.
+(Measured again later with more fights: 7 of 200, 100 each against Morrow met first and Quill met second.)
 
 ## The sound (branch ccr-75b43f72-qvrr8g)
 

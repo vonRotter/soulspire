@@ -5,7 +5,8 @@ import { open, close, check, done } from './helper.mjs';
 const page = await open({ width: 320, height: 180, query: '?gfx=low' }), n = +(process.argv[2] || 12);
 await page.evaluate(() => { game.loop = () => {}; game.hud.tip = () => {}; });
 const L3 = { vigor: 2, endurance: 1, might: 2, spirit: 1 }, L6 = { vigor: 3, endurance: 2, might: 2, spirit: 2 }, L9 = { vigor: 4, endurance: 2, might: 3, spirit: 3 };
-for (const [id, kit] of [['r-stream', {}], ['r-aqueduct', {}], ['r-nave', { stats: L3, army: 1 }], ['r-chapel-end', { stats: L3 }], ['r-chapel-end', { stats: L3, army: 2 }], ['t-climb', { stats: L3 }], ['l-cross', { stats: L6, army: 1, beaten: 1 }], ['l-landing', { stats: L6, army: 1, beaten: 1 }], ['t-falls', { stats: L6, army: 1, beaten: 1 }], ['t-falls', { stats: L9, army: 2, beaten: 2 }], ['t-climb', { stats: L9, army: 2, beaten: 2 }]]) {
+const ONLY = process.env.CAMPS?.split(','); // (CAMPS=r-town,t-cart: only these)
+for (const [id, kit] of [['r-stream', {}], ['r-aqueduct', {}], ['r-town', { stats: L3, army: 1 }], ['l-north', { stats: L3 }], ['t-cart', {}], ['t-cart', { stats: L6, army: 1, beaten: 1 }], ['r-nave', { stats: L3, army: 1 }], ['r-chapel-end', { stats: L3 }], ['r-chapel-end', { stats: L3, army: 2 }], ['t-climb', { stats: L3 }], ['l-cross', { stats: L6, army: 1, beaten: 1 }], ['l-landing', { stats: L6, army: 1, beaten: 1 }], ['t-falls', { stats: L6, army: 1, beaten: 1 }], ['t-falls', { stats: L9, army: 2, beaten: 2 }], ['t-climb', { stats: L9, army: 2, beaten: 2 }]].filter(([id]) => !ONLY || ONLY.includes(id))) {
   for (const p of ['masher', 'first', 'learned']) {
     const rs = await page.evaluate(async ({ id, kit, p, n }) => { const { tryFight } = await import('/tests/profiles.js'), out = []; for (let i = 0; i < n; i++) out.push(await tryFight(game, `camp:${id}`, 0, p, {}, { kit, max: 120 })); return out; }, { id, kit, p, n });
     const m = (k) => rs.reduce((a, r) => a + r[k], 0) / n;

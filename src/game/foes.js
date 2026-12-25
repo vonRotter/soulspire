@@ -2,7 +2,7 @@ import { t } from '../core/i18n.js';
 import { sfx, voice, rumble } from '../core/audio.js';
 import { heightAt, inWater } from './world.js';
 import { WISP } from './library.js';
-import { makeMossling, makeSpitter, makeWarden, setGlow, makeLampling } from './models.js';
+import { makeMossling, makeSpitter, makeWarden, setGlow, makeLampling, makeTollkin, makeGobbletome, makeAmberhorn } from './models.js';
 import { turnTo } from './combat.js';
 import { RED_CUE } from './bosses.js';
 
@@ -15,7 +15,7 @@ import { RED_CUE } from './bosses.js';
 
 const GOLD = 0xffb52a, RED = 0xff3a28;
 const BLINK = 0.42; // an Inkwisp's shrink before the hop
-const ATTACKING = new Set(['wind', 'leap', 'blink']);
+const ATTACKING = new Set(['wind', 'leap', 'blink', 'charge']);
 /** How many foes may attack the wizard at the same time. */
 export const MAX_ATTACKERS = 2;
 /** The foes of the vale harden with each rival that has knelt to you (a share more, each time), as your staff and your
@@ -28,7 +28,8 @@ export const TOUGH = { hp: 0.25, poise: 0.35, dmg: 0.12 };
  * dmg, reach and arc (cos of the half angle) for a blow in front, ring (a blow all round, radius), shot ({ n, v, dmg,
  * spread or gap }), leap (jumps at you), lunge (m), push, weight (stamina to block), knock (knocks you down), quake (a
  * shock ring), delay (the chance of holding the wind-up hold s longer), next (a combo: the move that follows), rest
- * (the opening after it), pose (what the model shows).
+ * (the opening after it), pose (what the model shows), charge ({ v, len, w }: it runs along a red strip), toll ({ r,
+ * heal }: a bell that mends the foes round it).
  */
 export const FOE = {
   moss: { hp: 40, poise: 26, speed: 3.6, aggro: 11, hear: 3, leash: 20, r: 0.55, keep: 3.3, turn: 2.5, stagger: 1.3, flinch: true, make: makeMossling,
@@ -59,6 +60,32 @@ export const FOE = {
       twin: { min: 3, max: 14, w: 1.5, wind: 0.95, parry: false, shot: { n: 2, gap: 0.35, v: 10, dmg: 10 }, rest: 1.5, pose: 'bolt' },
       splash: { min: 0, max: 2.7, w: 5, wind: 0.6, parry: false, dmg: 12, ring: 2.6, push: 3, rest: 1.4, pose: 'splash' },
     } },
+  // the Tollkin (the ruins): it does not want to fight. While it has friends in a fight it keeps behind them and rings
+  // its great bell: they mend and stand firm again. So: get to it first, or send the army. Any blow stops the mallet.
+  // Alone it throws the sound of its bell at you, and rings it in your face if you come close
+  toll: { hp: 32, poise: 10, speed: 3.7, aggro: 11, hear: 4, leash: 18, r: 0.5, keep: 8.5, turn: 5, stagger: 1.7, flinch: true, bell: true, color: 0xffd070, make: makeTollkin,
+    moves: {
+      toll: { special: true, wind: 1.5, parry: false, toll: { r: 11, heal: 0.35 }, rest: 1.0, pose: 'toll' },
+      clang: { min: 3.4, max: 12, w: 3, wind: 1.0, parry: false, shot: { n: 1, v: 8, dmg: 10 }, rest: 1.8, pose: 'clang' },
+      burst: { min: 0, max: 2.8, w: 4, wind: 0.85, parry: false, dmg: 9, ring: 3, push: 4, rest: 1.7, pose: 'clang' },
+    } },
+  // the Gobbletome (the library): a pile of books like any other, until you stand next to it (its ribbon stirs now and
+  // then: look before you walk by, and strike first). Its three bites come in one go, the last one red
+  tome: { hp: 46, poise: 24, speed: 3.3, aggro: 9, hear: 0, leash: 14, r: 0.55, keep: 3.2, turn: 3, stagger: 1.5, flinch: true, hides: 2.0, color: 0xf0e4c4, make: makeGobbletome,
+    moves: {
+      snap: { min: 0, max: 1.9, w: 4, wind: 0.6, parry: true, dmg: 10, reach: 1.75, arc: 0.2, lunge: 0.6, rest: 0, next: 'snap2', pose: 'snap' },
+      snap2: { combo: true, wind: 0.42, parry: true, dmg: 10, reach: 1.75, arc: 0.2, lunge: 0.7, rest: 0, next: 'gulp', pose: 'snap' },
+      gulp: { combo: true, wind: 0.75, parry: false, dmg: 18, reach: 1.9, arc: 0.1, lunge: 1.1, rest: 1.9, delay: 0.4, hold: 0.35, pose: 'snap' },
+      pages: { min: 3, max: 11, w: 2, wind: 1.0, parry: false, shot: { n: 5, spread: 0.3, v: 9, dmg: 8 }, rest: 1.6, pose: 'pages' },
+    } },
+  // the Amberhorn (the terraces): it paws the ground, and then it runs, straight on, along the red strip. Step out of
+  // it; it needs a while to turn round. Into a wall, a rock or a tree, it knocks itself silly (a riposte)
+  horn: { hp: 84, poise: 48, speed: 2.7, aggro: 14, hear: 4, leash: 24, r: 0.7, keep: 6.5, turn: 2.2, stagger: 2.2, big: true, make: makeAmberhorn,
+    moves: {
+      charge: { min: 3.6, max: 12, w: 4, wind: 1.15, parry: false, dmg: 20, charge: { v: 12.5, len: 11.5, w: 1.7 }, knock: true, weight: 60, rest: 1.7, pose: 'charge' },
+      toss: { min: 0, max: 2.4, w: 3, wind: 0.75, parry: true, dmg: 16, reach: 2.2, arc: 0.35, lunge: 0.7, push: 2, rest: 1.3, delay: 0.3, hold: 0.4, pose: 'toss' },
+      kick: { min: 0, max: 1.6, w: 1.2, wind: 0.6, parry: false, dmg: 12, ring: 2.1, push: 3.5, rest: 1.1, pose: 'toss' },
+    } },
   // the lampling (inside the Soulspire): small and brave; it bumps you with its hot head (gold), or puffs a ring of
   // sparks (red). goal: it has a lamp to light first (keeper.js)
   lampling: { hp: 26, poise: 14, speed: 3.9, aggro: 14, hear: 6, leash: 40, r: 0.38, keep: 2.6, turn: 5, stagger: 1.4, flinch: true, make: makeLampling,
@@ -71,7 +98,7 @@ export const FOE = {
 /** The souls a beaten foe leaves on the ground (a rival's helpers leave none). Souls pay for levels (stats.js PRICES)
  * and for creatures (army.js ARMY_COST): balanced together, so a player who mixes both ends near level 10 with an
  * army of three to five. */
-export const FOE_SOULS = { small: 2, shield: 3 };
+export const FOE_SOULS = { small: 2, shield: 3 }; // (3 for the big ones: the Stonewarden and the Amberhorn)
 
 const toughDmg = (e, dmg) => Math.round(dmg * (1 + TOUGH.dmg * (e.tough || 0)));
 
@@ -82,10 +109,13 @@ export const FoesMixin = {
     obj.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     obj.position.set(x, heightAt(x, z), z);
     this.scene.add(obj);
-    const face = extra.face ?? Math.PI * Math.random() * 2, n = extra.camp ? this.rivalRank() : 0, hp = Math.round(def.hp * (1 + TOUGH.hp * n)), poise = Math.round(def.poise * (1 + TOUGH.poise * n));
+    const face = extra.face ?? Math.PI * Math.random() * 2, n = extra.camp ? this.foeRank() : 0, hp = Math.round(def.hp * (1 + TOUGH.hp * n)), poise = Math.round(def.poise * (1 + TOUGH.poise * n));
     return { kind, def, obj, x, z, hx: x, hz: z, hp, max: hp, tough: n, maxPoise: poise, poise, poiseWait: 0, state: 'idle', t: Math.random() * 2, cool: 0.5, face, homeFace: face, lookT: 2 + Math.random() * 3,
       notice: 0, slow: 0, flash: 0, alive: true, push: { x: 0, z: 0 }, ripost: 0, held: 0, side: Math.random() < 0.5 ? 1 : -1, ...extra, ...(extra.face === undefined ? {} : { face, homeFace: face }) };
   },
+
+  /** Is this foe still a harmless pile of books? (Not to be aimed at: that would give it away.) */
+  hiding(e) { return !!e.def.hides && (e.state === 'idle' || e.state === 'home') && !(e.notice >= 1); },
 
   /** Is this foe attacking the wizard right now (winding up, leaping, hopping in to)? */
   attacksPlayer(e) { return e.alive && ATTACKING.has(e.state) && e.aimAt?.who === this.player; },
@@ -133,6 +163,12 @@ export const FoesMixin = {
         if (e.held <= 0) { e.state = 'rest'; e.t = 0.9; }
       } else if (e.state === 'wind') this.foeWind(e, dt);
       else if (e.state === 'leap') this.foeLeap(e, dt);
+      else if (e.state === 'charge') this.foeCharge(e, dt);
+      else if (e.state === 'away') {
+        const dx = e.x - tg.x, dz = e.z - tg.z, d = Math.hypot(dx, dz) || 1;
+        e.x += (dx / d) * 6 * dt; e.z += (dz / d) * 6 * dt; e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 7);
+        if (d > 7 || e.t <= 0) { e.state = 'chase'; e.cool = 0; if (d > D.moves.charge.min && free) { e.face = Math.atan2(-dx, -dz); this.startMove(e, 'charge', tg); if (tg.who === P) busy++; } }
+      }
       else if (e.state === 'rest') {
         // the opening after a move (a second ink bolt may still be on its way)
         if (e.volley > 0 && (e.volT -= dt) <= 0) { this.foeShot(e, e.mv, e.aimAt, 0); e.volley--; e.volT = e.mv.shot.gap; }
@@ -141,6 +177,17 @@ export const FoesMixin = {
         if (e.t <= 0) { e.state = 'chase'; e.cool = Math.max(e.cool, 0.35); }
       } else if (D.blink) {
         if (this.updateWisp(e, dt, tg, distP, free)) busy++;
+      } else if (e.state === 'idle' && D.hides) {
+        // a pile of books: it waits until someone stands beside it
+        const near = [P, ...this.friends].find((q) => Math.hypot(q.x - e.x, q.z - e.z) < D.hides * (q === P ? (P.speed > 0.2 && P.speed < 3.2 ? 0.75 : 1) : 0.7)); // (walk softly, and it lets you come closer)
+        if (near) {
+          this.foeAware(e);
+          e.face = Math.atan2(near.x - e.x, near.z - e.z); e.cool = 0;
+          this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, 0xf0e4c4, 12, 0.1, 2.4); sfx('stagger', e);
+          this.tipOnce('tome', t('tip.tome'));
+          this.startMove(e, 'snap', { x: near.x, z: near.z, who: near });
+          if (near === P) busy++;
+        }
       } else if (e.state === 'idle') {
         this.foeSense(e, dt, distP);
         if (e.notice < 0.35) {
@@ -151,11 +198,14 @@ export const FoesMixin = {
       } else if (e.state === 'home') {
         const dx = e.hx - e.x, dz = e.hz - e.z, d = Math.hypot(dx, dz);
         if (d < 0.5) { e.state = 'idle'; e.hp = e.max; e.poise = e.maxPoise; e.notice = 0; e.lookTo = e.homeFace; } else { e.x += (dx / d) * D.speed * dt; e.z += (dz / d) * D.speed * dt; e.face = Math.atan2(dx, dz); }
-        if (distP < D.aggro * 0.6) this.foeSense(e, dt * 2, distP);
+        if (distP < D.aggro * 0.6 && !D.hides) this.foeSense(e, dt * 2, distP);
       } else if (e.state === 'chase') {
         if (fromHome > D.leash && distP > 8) { e.state = 'home'; e.notice = 0; }
         else if (e.goal && this.foeGoal(e, dt)) { /* (on its way to a lamp) */ }
+        else if (D.bell && this.foeBell(e, dt, tg)) { /* (behind its friends, ringing) */ }
         else if (this.foeChase(e, dt, tg, free)) busy++;
+        if (D.bell && distP < 13) this.tipOnce('toll', t('tip.toll'));
+        if (D.moves.charge && distP < 13) this.tipOnce('horn', t('tip.horn'));
       }
       if (D.shield) {
         e.guardOff = Math.max(0, (e.guardOff || 0) - dt);
@@ -165,19 +215,23 @@ export const FoesMixin = {
       e.x += e.push.x * dt; e.z += e.push.z * dt;
       const k = Math.max(0, 1 - dt * 6); e.push.x *= k; e.push.z *= k;
       for (const o of this.foes) if (o !== e && o.alive) { const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0.01) { e.x += (dx / d) * (1.1 - d) * 0.5; e.z += (dz / d) * (1.1 - d) * 0.5; } }
+      const cx = e.x, cz = e.z;
       this.world.collide(e, D.r);
+      if (e.state === 'charge') this.foeCrash(e, cx - e.x, cz - e.z);
       e.flash -= dt;
       if (e.state !== 'wind') setGlow(e.obj, e.flash > 0 ? 0.9 : e.ripost > 0 ? 0.35 + 0.25 * Math.sin(this.time * 14) : 0, e.flash > 0 ? 0xffffff : 0xffe08a);
+      if (e.ring > 0) e.ring = Math.max(0, e.ring - dt * 0.6);
+      if (D.hides) e.hide = this.hiding(e) && e.state === 'idle' ? Math.min(1, (e.hide ?? 1) + dt * 2.5) : Math.max(0, (e.hide ?? 1) - dt * 9);
       e.obj.position.set(e.x, heightAt(e.x, e.z) + (e.air || 0), e.z);
       e.obj.rotation.y = e.face;
       // the pose: walking, the wind-up of the move, the blow just struck, staggered, the warden's guard
       e.strike = Math.max(0, (e.strike || 0) - dt * 2.2);
-      const moving = D.speed > 0 && (e.state === 'chase' || e.state === 'home') ? 1 : 0;
+      const moving = D.speed > 0 && (e.state === 'chase' || e.state === 'home' || e.state === 'away') ? 1 : 0;
       e.move = (e.move || 0) + (moving - (e.move || 0)) * Math.min(1, dt * 8);
       const reel = e.state === 'stagger' || e.held > 0 ? 1 : e.state === 'flinch' ? 0.5 : 0;
       e.reel = (e.reel || 0) + (reel - (e.reel || 0)) * Math.min(1, dt * 10);
       const wind = e.state === 'wind' ? Math.min(1, (e.wind - e.t) / e.windBase) : e.state === 'leap' ? 1 : -1;
-      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind, atk: e.pose, strike: e.strike, guardOff: e.guardOff, fade: e.fade || 0, stagger: e.reel, air: e.air || 0, busy: e.busy });
+      e.obj.userData.anim?.({ t: this.time + e.hx, move: e.move, wind, atk: e.pose, strike: e.strike, guardOff: e.guardOff, fade: e.fade || 0, stagger: e.reel, air: e.air || 0, busy: e.busy, bell: e.ring || 0, run: e.state === 'charge' ? 1 : 0, hide: e.hide || 0 });
     }
     this.maxAttackers = Math.max(this.maxAttackers || 0, busy); // (tests)
   },
@@ -209,7 +263,7 @@ export const FoesMixin = {
     e.state = 'chase'; e.notice = 1; e.cool = Math.max(e.cool, 0.4);
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.8 : 1.9), e.z, 0xffe070, 6, 0.07, 1.6);
     voice(e.kind, e, 'angry');
-    for (const o of this.foes) if (o.alive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 7) o.notice = Math.max(o.notice, 0.7);
+    for (const o of this.foes) if (o.alive && o.state === 'idle' && !o.def.hides && Math.hypot(o.x - e.x, o.z - e.z) < 7) o.notice = Math.max(o.notice, 0.7);
   },
 
   /** A foe with an errand (e.goal: { x, z, near, work, done() }): there first, then its work there; true while at it. */
@@ -228,6 +282,8 @@ export const FoesMixin = {
     const D = e.def, dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1, slowK = (e.slow > 0 ? 0.55 : 1) * (inWater(e.x, e.z) ? 0.7 : 1);
     e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 6);
     let started = false;
+    // (an Amberhorn with you at its side: more often than not it trots off for a new run-up)
+    if (free && e.cool <= 0 && D.moves.charge && d < 3.4 && Math.random() < 0.6) { e.state = 'away'; e.t = 1.5; return false; }
     if (free && e.cool <= 0) { const id = this.pickMove(e, d); if (id) { this.startMove(e, id, tg); started = true; } }
     if (!started && D.speed > 0) {
       // with a turn coming, close in (to the nearest move's reach); else hold a few steps off and circle round
@@ -248,9 +304,67 @@ export const FoesMixin = {
     return started;
   },
 
+  /** A Tollkin with friends in the fight: it keeps well away, on their far side, and rings the bell now and then. */
+  foeBell(e, dt, tg) {
+    const r = e.def.moves.toll.toll.r, mates = this.foes.filter((o) => o !== e && o.alive && !o.def.bell && !['idle', 'home'].includes(o.state) && Math.hypot(o.x - e.x, o.z - e.z) < r + 6);
+    if (!mates.length) return false;
+    const P = this.player, dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz) || 1;
+    // (cornered, it fights)
+    if (d < 2.4) return false;
+    e.tollT = (e.tollT ?? 2.2) - dt;
+    const hurt = mates.filter((o) => (o.hp < o.max * 0.85 || o.poise < o.maxPoise * 0.6) && Math.hypot(o.x - e.x, o.z - e.z) < r);
+    if (e.tollT <= 0 && hurt.length) { e.tollT = 6.5; this.startMove(e, 'toll', tg); return true; }
+    // where it wants to be: behind its nearest friend, seen from you
+    const m = mates.reduce((a, b) => (Math.hypot(a.x - e.x, a.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z) ? a : b)), mx = m.x - P.x, mz = m.z - P.z, ml = Math.hypot(mx, mz) || 1;
+    const gx = m.x + (mx / ml) * 5.5 - e.x, gz = m.z + (mz / ml) * 5.5 - e.z, gl = Math.hypot(gx, gz);
+    e.face = turnTo(e.face, Math.atan2(dx, dz), dt * 5);
+    if (gl > 1.2) { const v = e.def.speed * (e.slow > 0 ? 0.55 : 1) * dt; e.x += (gx / gl) * v; e.z += (gz / gl) * v; }
+    return true;
+  },
+
+  /** The great bell sounds: the foes round it mend, and stand firm again. */
+  foeToll(e) {
+    const T = e.mv.toll, y = heightAt(e.x, e.z);
+    e.ring = 1; this.tolls = (this.tolls || 0) + 1;
+    sfx('bell', e); this.shake = Math.max(this.shake, 0.08);
+    this.fx.ring(e.x, y, e.z, T.r, 0xffd070, 0.9); this.fx.ring(e.x, y, e.z, T.r * 0.6, 0xffe8a8, 0.7);
+    for (const o of this.foes) {
+      if (o === e || !o.alive || o.state === 'idle' || Math.hypot(o.x - e.x, o.z - e.z) > T.r) continue;
+      o.hp = Math.min(o.max, o.hp + Math.round(o.max * T.heal * (this.gentle ? 0.6 : 1))); o.poise = o.maxPoise;
+      this.fx.poof(o.x, heightAt(o.x, o.z) + 1.2, o.z, 0xffe08a, 12, 0.1, 1.6);
+    }
+  },
+
+  /** Running along its strip: whoever is in the way is knocked over (once). */
+  foeCharge(e, dt) {
+    const C = e.mv.charge, R = e.run, P = this.player, fx = Math.sin(e.face), fz = Math.cos(e.face), step = C.v * dt;
+    e.x += fx * step; e.z += fz * step; R.left -= step;
+    if ((R.dust -= dt) <= 0) { R.dust = 0.07; this.fx.poof(e.x - fx * 0.8, heightAt(e.x, e.z) + 0.15, e.z - fz * 0.8, 0xc0a880, 3, 0.12, 1.2); }
+    const hit = (o, r) => { const dx = o.x - e.x, dz = o.z - e.z, a = dx * fx + dz * fz; return a > -0.6 && a < 1.5 && Math.abs(dx * fz - dz * fx) < C.w * 0.5 + r * 0.6; };
+    if (!R.hit.has(P) && hit(P, 0.4)) {
+      // (rolled through: it goes by. A guard holds it, at a cost)
+      const res = this.hurtPlayer(toughDmg(e, e.mv.dmg), { x: fx * 2.2, z: fz * 2.2 }, { from: e, parry: false, weight: e.mv.weight, knock: true, by: { who: e.kind, kind: 'strip' } });
+      if (res) R.hit.add(P);
+    }
+    for (const f of [...this.friends]) if (!R.hit.has(f) && hit(f, f.def.r)) { R.hit.add(f); this.hurtFriend(f, e.mv.dmg); }
+    if (R.left <= 0) { e.state = 'rest'; e.t = e.mv.rest; e.run = null; sfx('dodge', e); }
+  },
+
+  /** Did something solid stop the charge (push: how far it was set back this step)? Then it has knocked itself silly. */
+  foeCrash(e, px, pz) {
+    const back = px * Math.sin(e.face) + pz * Math.cos(e.face);
+    if (back < 0.09) return;
+    const y = heightAt(e.x, e.z);
+    e.run = null; this.crashes = (this.crashes || 0) + 1;
+    this.shake = Math.max(this.shake, 0.3); sfx('boom', e);
+    this.fx.ring(e.x + Math.sin(e.face) * 0.9, y, e.z + Math.cos(e.face) * 0.9, 2, 0xffc060, 0.35);
+    this.fx.poof(e.x + Math.sin(e.face), y + 1, e.z + Math.cos(e.face), 0xffb040, 16, 0.12, 3);
+    this.foeStagger(e);
+  },
+
   /** A move for this distance (by weight), or none. */
   pickMove(e, d) {
-    const list = Object.entries(e.def.moves).filter(([, m]) => !m.combo && d >= m.min && d <= m.max + e.def.r * 0.4);
+    const list = Object.entries(e.def.moves).filter(([, m]) => !m.combo && !m.special && d >= m.min && d <= m.max + e.def.r * 0.4);
     let sum = 0; for (const [, m] of list) sum += m.w;
     let r = Math.random() * sum;
     for (const [id, m] of list) { r -= m.w; if (r <= 0) return id; }
@@ -264,6 +378,8 @@ export const FoesMixin = {
     e.hold = mv.delay && Math.random() < mv.delay ? mv.hold * this.windK : 0; // a delayed blow: it holds the wind-up
     e.wind = e.t = e.windBase + e.hold; e.aimAt = tg;
     sfx(mv.shot ? 'shots' : mv.parry ? 'gold' : 'red', e);
+    // (a charge shows its strip; it follows you until the last moment: foeWind)
+    if (mv.charge) { const C = mv.charge; e.strip = this.fx.warnPath(heightAt, e.x, e.z, e.face, C.len, C.w, e.wind); }
     if (!this.save.tips.block && tg.who === this.player && mv.parry) this.tipOnce('block', t('tip.block'));
     if (!this.save.tips.red && tg.who === this.player && !mv.parry) this.tipOnce('red', t('tip.red'));
   },
@@ -284,7 +400,11 @@ export const FoesMixin = {
     setGlow(e.obj, flare, mv.parry ? GOLD : RED);
     // it tracks you during the wind-up, but not in its last moment (a late step aside works)
     const who = tg.who.alive === false ? this.player : tg.who;
-    if (e.t > 0.22 && !mv.leap) e.face = turnTo(e.face, Math.atan2(who.x - e.x, who.z - e.z), dt * e.def.turn);
+    if (mv.charge) {
+      // it takes aim, and stands by it for the last 0.45 s: then is the time to step aside
+      if (e.t > 0.45 * this.windK) e.face = turnTo(e.face, Math.atan2(who.x - e.x, who.z - e.z), dt * 4);
+      e.strip?.lay(e.x, e.z, e.face);
+    } else if (e.t > 0.22 && !mv.leap) e.face = turnTo(e.face, Math.atan2(who.x - e.x, who.z - e.z), dt * e.def.turn);
     else if (mv.leap && e.t > 0.15) e.face = turnTo(e.face, Math.atan2(who.x - e.x, who.z - e.z), dt * 6);
     if (e.t <= 0) this.foeStrike(e);
   },
@@ -303,6 +423,9 @@ export const FoesMixin = {
       sfx('dodge', e);
       return;
     }
+    if (mv.charge) { e.state = 'charge'; e.run = { left: mv.charge.len, hit: new Set(), dust: 0 }; e.strip = null; sfx('charge', e); return; }
+    if (mv.toll) { this.foeToll(e); e.state = 'rest'; e.t = mv.rest; return; }
+    if (e.def.bell) { e.ring = 1; sfx('bell', e, 0.5); }
     if (mv.shot) {
       this.foeShot(e, mv, tg, mv.shot.spread || 0);
       if (mv.shot.gap) { e.volley = mv.shot.n - 1; e.volT = mv.shot.gap; }
@@ -367,7 +490,7 @@ export const FoesMixin = {
   /** Off balance (poise broken, or parried): it reels, open to a riposte. */
   foeStagger(e, parried = false) {
     e.state = 'stagger'; e.t = e.def.stagger + (parried ? 0.3 : 0); e.ripost = e.t; e.poise = e.maxPoise ?? e.def.poise; e.mv = null; e.volley = 0;
-    e.held = 0; e.air = 0; e.leap = null;
+    e.held = 0; e.air = 0; e.leap = null; e.run = null; this.dropStrip(e);
     setGlow(e.obj, 0);
     this.fx.poof(e.x, heightAt(e.x, e.z) + (e.def.shield ? 2.6 : 1.7), e.z, 0xfff0a0, 10, 0.07, 1.8);
     sfx('stagger', e); if (parried) rumble(0.2, 0.5, 120);
@@ -379,17 +502,20 @@ export const FoesMixin = {
     if (e.held > 0) return;
     e.poise -= poise; e.poiseWait = 2.2;
     if (e.poise <= 0 && e.hp > 0) { this.foeStagger(e); return; }
-    if (big && e.state === 'wind' && !e.def.shield) { e.state = 'rest'; e.t = 0.6; setGlow(e.obj, 0); return; } // a burst breaks a wind-up
+    if (e.state === 'wind' && (e.def.bell || (big && !e.def.shield))) { this.dropStrip(e); e.state = 'rest'; e.t = 0.6; setGlow(e.obj, 0); return; } // a burst breaks a wind-up
     // small foes flinch from a blow (not in the middle of their own: they push through it)
     if (e.def.flinch && o.staff && (e.state === 'chase' || e.state === 'rest')) { e.state = 'flinch'; e.t = 0.28; }
   },
 
+  /** A charge that will not come: its strip goes. */
+  dropStrip(e) { if (e.strip) { e.strip.t = e.strip.life; e.strip.done = null; e.strip = null; } },
+
   foeDown(e) {
-    e.alive = false;
+    e.alive = false; this.dropStrip(e);
     this.scene.remove(e.obj);
-    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : e.kind === 'lampling' ? 0xffd080 : 0xc06ad8, 14, 0.12, 3);
+    this.fx.poof(e.x, heightAt(e.x, e.z) + 0.7, e.z, e.kind === 'moss' ? 0x8ac926 : e.kind === 'wisp' ? 0xb8a8ff : e.kind === 'lampling' ? 0xffd080 : e.def.color || (e.kind === 'horn' ? 0xffa030 : 0xc06ad8), 14, 0.12, 3);
     sfx('poof', e); voice(e.kind, e, 'down');
-    if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield ? FOE_SOULS.shield : FOE_SOULS.small); // (they wait on the ground; the Soul Ring counts when picked up)
+    if (!e.minion) this.releaseSoul(e.x, e.z, e.def.shield || e.def.big ? FOE_SOULS.shield : FOE_SOULS.small); // (they wait on the ground; the Soul Ring counts when picked up)
     this.beatenCount = (this.beatenCount || 0) + 1;
     // safe moments to learn: after the first foe, the guard; after the second, magic
     if (this.beatenCount === 1) this.tipOnce('guard', t('tip.guard'));

@@ -400,11 +400,11 @@ for (const [i, id] of ['home', 'light'].entries()) {
   check(['fog', 'sun', 'top', 'mood', 'orb', 'rays', 'stars', 'things', 'alma'].every((k) => r[k] === v[k]) && r.open, `and the same after loading (fog ${r.fog}, sun ${r.sun}, ${r.things})`);
 }
 const after = await page.evaluate(() => {
-  const K = game.keeper, P = game.player, out = {}; P.x = K.x - 1.2; P.z = K.z + 1.6; T.hold(2); out.seen = K.obj.visible; out.label = game.nearUse()?.label; T.tap('use'); out.lines = T.talk();
+  const K = game.keeper, P = game.player, out = {}; P.x = K.x - 1.2; P.z = K.z + 1.6; T.hold(2); out.seen = K.obj.visible; out.label = game.nearUse()?.label; T.tap('use'); out.lines = T.talk(); out.ask = !!document.querySelector('.overlay.night'); T.hold(3); T.tap('confirm'); T.hold(3); out.stay = game.state; // (her last line asks for another night: the first answer is to stay)
   game.toFloor('crown'); P.x = T.M.FLOOR.crown.cx + 2; P.z = 2; T.hold(3); out.fight = [game.state, K.state, game.world.tower.seal.on]; out.again = game.nearUse()?.label; T.tap('use'); out.choice = game.state; T.hold(3); T.tap('confirm'); T.talk(); T.hold(300, [], undefined, () => game.state !== 'ending'); T.talk(); T.hold(3); T.tap('confirm'); T.pass(); T.hold(3); out.now = [game.moodId, game.state, T.M.inTower(P.x)];
   return out;
 });
-check(after.seen && !!after.label && after.lines === 2, `Alma sits by the spire's stair afterwards ("${after.label}")`);
+check(after.seen && !!after.label && after.lines === 3 && after.ask && after.stay === 'play', `Alma sits by the spire's stair afterwards, and asks whether to tell it again ("${after.label}")`);
 check(after.fight[0] === 'play' && after.fight[1] === 'free' && !after.fight[2] && !!after.again && after.choice === 'choice' && after.now[0] === 'home' && after.now[1] === 'play' && !after.now[2], `the tower stays open, no second fight, and at the great lamp you may choose again ("${after.again}")`);
 
 // ---------- old saves ----------

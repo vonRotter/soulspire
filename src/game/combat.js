@@ -249,14 +249,15 @@ export const CombatMixin = {
   findCrit() {
     const P = this.player, fx = Math.sin(P.face), fz = Math.cos(P.face);
     let best = null, bd = Infinity;
-    for (const e of this.targets()) {
+    for (const e of this.targets(true)) {
       const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz), edge = d - e.def.r;
       if (e.ripost > 0 && edge < 1.9 && (P.lock === e || (dx * fx + dz * fz) / (d || 1) > 0.3)) { if (d < bd) { bd = d; best = { kind: 'riposte', e }; } continue; }
-      if (e.boss || edge > 1.3) continue;
+      if (e.boss || edge > (e.def.hides ? 1.9 : 1.3)) continue;
       // behind it: the wizard is in the foe's back half, and it is not attacking or reeling
       const efx = Math.sin(e.face), efz = Math.cos(e.face), behind = (-dx * efx + -dz * efz) / (d || 1) < -0.35;
       const unaware = e.state === 'idle' || e.state === 'home', turned = behind && ['chase', 'rest', 'idle', 'home'].includes(e.state) && !e.def.noBackstab;
-      if (behind && (unaware || turned) && d < bd) { bd = d; best = { kind: 'backstab', e }; }
+      // (a Gobbletome found out before it bites: from any side)
+      if (e.def.hides && unaware ? (dx * fx + dz * fz) / (d || 1) > 0.5 && d < bd : edge < 1.3 && behind && (unaware || turned) && d < bd) { bd = d; best = { kind: 'backstab', e }; }
     }
     return best;
   },
@@ -322,7 +323,7 @@ export const CombatMixin = {
   staffHits(A) {
     const P = this.player, D = A.def, fx = Math.sin(P.face), fz = Math.cos(P.face);
     const ck = D.charge ? Math.min(1, A.charge / D.charge) : 0;
-    for (const e of A.crit ? [A.crit] : this.targets()) {
+    for (const e of A.crit ? [A.crit] : this.targets(true)) {
       if (A.hits.has(e) || !e.alive) continue;
       const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 0.01;
       if (d - e.def.r > D.reach) continue;
@@ -381,8 +382,8 @@ export const CombatMixin = {
   },
 
   /** Foes you can fight now (and a rival, while the duel is on). */
-  targets() {
-    const list = this.foes.filter((f) => f.alive);
+  targets(all = false) {
+    const list = this.foes.filter((f) => f.alive && (all || !this.hiding(f))); // (nothing aims at a pile of books, but a blow that lands on it lands (all): Gobbletomes)
     if (this.straw && this.inPractice(9)) list.push(this.straw); // (the practice ring: practice.js)
     if (this.boss.state === 'duel') list.push(this.boss);
     if (this.quill.state === 'duel') list.push(this.quill);
@@ -438,7 +439,7 @@ export const CombatMixin = {
     if (sp.kind === 'ring') {
       this.fx.ring(P.x, P.y, P.z, sp.radius, sp.color, 0.4);
       sfx('ring');
-      for (const e of this.targets()) {
+      for (const e of this.targets(true)) {
         const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz);
         if (d < sp.radius + e.def.r) this.hurt(e, dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
       }
@@ -447,7 +448,7 @@ export const CombatMixin = {
       P.face = yaw;
       this.fx.wave(P.x, P.y, P.z, yaw, sp.radius, sp.cone, sp.color);
       sfx('wave');
-      for (const e of this.targets()) {
+      for (const e of this.targets(true)) {
         const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz);
         const da = Math.abs(angDiff(Math.atan2(dx, dz), yaw));
         if (d < sp.radius + e.def.r && da < sp.cone + 0.15) this.hurt(e, dmg, { x: dx / (d || 1) * sp.push, z: dz / (d || 1) * sp.push }, true);
@@ -490,7 +491,7 @@ export const CombatMixin = {
           s.seen = true;
           if (Math.random() < 0.3 && B.dodge <= 0) { const k = Math.random() < 0.5 ? 1 : -1, l = Math.hypot(s.vx, s.vz) || 1; B.dodge = 0.28; B.dodgeV = { x: (-s.vz / l) * k * 10, z: (s.vx / l) * k * 10 }; }
         }
-        for (const e of this.targets()) if (Math.hypot(e.x - s.x, e.z - s.z) < e.def.r + s.r + 0.2) {
+        for (const e of this.targets(true)) if (Math.hypot(e.x - s.x, e.z - s.z) < e.def.r + s.r + 0.2) {
           if (e.def.shield && !(e.guardOff > 0) && this.facesShot(e, s)) {
             // the shield: a spark and a clang, no harm
             this.fx.poof(s.x, s.y, s.z, 0xfff0c0, 8, 0.06, 3); sfx('block', s); hit = true; break;
@@ -530,7 +531,7 @@ export const CombatMixin = {
     const P = this.player;
     if (P.inv > 0 || this.state !== 'play') return 'miss';
     this.standUp(true);
-    dmg = Math.round(dmg * (1 + RANK.dmg * (this.rivals?.().find((B) => B.state === 'duel')?.rank || 0))); // (a rival met later hits as hard for the health you have by then)
+    dmg = Math.round(dmg * (this.rivals?.().some((B) => B.state === 'duel') ? this.nightDmg() : 1) * (1 + RANK.dmg * (this.rivals?.().find((B) => B.state === 'duel')?.rank || 0))); // (a rival met later hits as hard for the health you have by then)
     if (this.gentle) dmg = Math.round(dmg * GENTLE.dmg);
     // what it was, and what you were doing (if it fells you, the fade says so: lessons.js)
     const last = { who: 'foe', kind: 'hit', ...o.by, swinging: !!P.atk && !P.atk.def.crit, stuck: (this.stickyAt?.(P.x, P.z) ?? 1) < 1 };

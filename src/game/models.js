@@ -867,6 +867,8 @@ export function makeSoulPile() {
 
 export { darken };
 export { makeLampling } from './keepermodel.js';
+export { makeTollkin, makeGobbletome, makeAmberhorn } from './foemodels.js';
+export { box, cone, cyl, glowEyes, hangCap, ironM, joint, lerp, mesh, own, shadows, sph, stoneM, tuft }; // (the kit foemodels.js builds with)
 
 /** The practice ring's straw man (practice.js): a sack of straw with a stitched smile on a swivelling post, a padded
  * mallet on one end of his crossbar and a painted target on the other. He swings by turning. */
