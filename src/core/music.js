@@ -4,7 +4,7 @@ import { INSTRUMENTS, sample, seeded } from './instruments.js';
 //   a walk (hub, ruins, library, terraces, tower, crown, home, light): now and then a few bars, never the same few
 //     twice running (one of its tunes, one of its ways of playing it), then a long silence that belongs to the wind,
 //     the water and the birds (ambience.js);
-//   a fight (morrow, quill, third, alma, echo): a theme in phrases with an order that changes, in levels: the fight's
+//   a fight (morrow, quill, third, alma, echo, beast): a theme in phrases with an order that changes, in levels: the fight's
 //     part (B.phase) says which instruments join in and how fast it goes.
 // All of them lean on one tune: Alma's (ALMA below). The hub's and the tower's phrases are bits of it, long before you
 // meet her; in the last fight it is a waltz in minor, and in the two endings it comes home in major.
@@ -61,6 +61,15 @@ export const PIECES = {
     },
     lead: 'marimba', second: 'reed', octave: 12, hum: true, bass: [[0, 0.67], [4, 0.33], [7, 0.67], [4, 0.33], [0, 0.67], [2, 0.33], [4, 1]],
     drums: { drum: 'x.....x.....', tak: '...x.....x.x', shake: 'x.xx.xx.xx.x' } },
+  // the great beasts: slow and heavy, a low reed that lumbers up and down, deep drums like steps
+  beast: { fight: true, key: 45, scale: DORIAN, bpm: 92, beats: 4, gain: 1.2, faster: 0.12,
+    phrases: {
+      a: { tune: [[0, 1.5], [0, 0.5], [2, 1], [3, 1], [4, 2], [2, 1], [1, 1], [0, 1.5], [0, 0.5], [2, 1], [4, 1], [6, 3], [null, 1]], chords: [I, IV, I, VII] },
+      b: { tune: [[7, 1.5], [6, 0.5], [4, 2], [5, 1.5], [4, 0.5], [2, 2], [3, 1.5], [2, 0.5], [1, 1], [-1, 1], [0, 3], [null, 1]], chords: [I, IV, VII, I] },
+      c: { tune: [[null, 1], [4, 1], [4, 1], [3, 1], [2, 2], [null, 2], [null, 1], [3, 1], [3, 1], [1, 1], [0, 2], [null, 2]], chords: [I, I, IV, I] },
+    },
+    lead: 'reed', second: 'strings', octave: 12, hum: true, bass: [[0, 1], [0, 0.5], [4, 0.5], [7, 1], [4, 1]],
+    drums: { drum: 'x...x.x.x.......', tak: '......x.....x.x.', shake: 'x...x...x...x...' } },
   alma: { fight: true, key: 53, scale: MINOR, bpm: 132, beats: 3, gain: 1.05, faster: 0.05, phrases: { a: ALMA.a, b: ALMA.b },
     lead: 'box', second: 'strings', octave: 24, waltz: true, bass: [[0, 3]], drums: { drum: 'x...........', tak: '....x...x...', shake: '..x...x...x.' } },
 

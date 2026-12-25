@@ -35,6 +35,12 @@ export const CameraMixin = {
   roomBehind(x, y, z, yaw, pitch, max) {
     const c = Math.cos(pitch), dx = Math.sin(yaw) * c, dy = Math.sin(pitch), dz = Math.cos(yaw) * c;
     let t = this.solids.cast(x, y, z, dx, dy, dz, max + HOLD);
+    // (a great beast is no scenery, but the view does not go inside one either)
+    for (const B of this.beasts || []) if (B.solid && B.solid.r > 1 && Math.abs(B.x - x) + Math.abs(B.z - z) < 24) {
+      const ox = x - B.x, oz = z - B.z, a = dx * dx + dz * dz || 1e-6, b = ox * dx + oz * dz, q = b * b - a * (ox * ox + oz * oz - (B.solid.r + 0.25) ** 2);
+      if (q <= 0 || b >= 0) continue;
+      const s = (-b - Math.sqrt(q)) / a; if (s > 0 && s < t && y + dy * s < heightAt(B.x, B.z) + B.solid.h) t = s;
+    }
     // the ground (a slope or a cliff): walk along it, then halve in to where it is met
     const under = (s) => this.floorBehind(x + dx * s, z + dz * s) + 0.35 > y + dy * s;
     for (let s = 0.5; s < t; s += 0.5) if (under(s)) { let a = s - 0.5, b = s; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (under(m)) b = m; else a = m; } t = Math.min(t, a + HOLD); break; }
@@ -58,7 +64,7 @@ export const CameraMixin = {
     // the point it hangs on: his head, gliding after him (slower up and down: steps and stairs)
     const kx = snap ? 1 : 1 - Math.exp(-dt * 14), ky = snap ? 1 : 1 - Math.exp(-dt * 9);
     V.x += (P.x - V.x) * kx; V.z += (P.z - V.z) * kx; V.y += (P.y + 1.45 - V.y) * ky;
-    const pitch = this.camPitch, max = this.camDist;
+    const pitch = this.camPitch, max = this.camDist + (this.camFar || 0); // (camFar: farther off while a great beast is up: beasts.js)
     const flat = this.feelBehind(V.x, V.y, V.z, this.camYaw, pitch, max).room;
     // no room behind: look down from higher up
     const low = Math.min(1, Math.max(0, (4.6 - flat) / 3.2)), lift = low * low * (3 - 2 * low) * Math.max(0, 0.75 - pitch);

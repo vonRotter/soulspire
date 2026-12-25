@@ -424,3 +424,27 @@ Measured (a four-core machine that was busy with other work):
 - **Tells over music**: weighted for how the ear hears (A), the tells are at -18 to -25 dB and blows at -27 to -33, the
   fights' music at -26 to -28. (Blows are short, and placed close by.) The first version had the red tell and the blows
   about 10 dB weaker, under the music.
+
+## The great beasts (branch ccr-75b43f72-qvrr8g)
+
+The vale had camps, wells, and rivals, but nothing big to come upon between them. Decided:
+
+- **Asleep until struck.** The fight is a choice, made with a blow, and leaving is one too. No banner, no gate.
+- **A fight that is not a rival's.** The rivals ask you to read blows. Each beast asks something else: to be in two places
+  (Mossback), to make it miss (Wader), to be quiet (Old Digger).
+- **Parts, not a body.** A beast lists the parts that can be reached now (`beastParts`), and those are what the lock, the
+  staff, spells and creatures go for. The lock moves with the part that matters: from the Wader's legs to its head.
+- **No gore.** It nods, and goes back to sleep.
+
+Measured with the players of `tests/profiles.js` (stated assumptions, not children; eight tries each, no memory between
+tries). Wins, with what one has before the first rival / after one:
+
+| | knows the fight | first time | presses buttons |
+|---|---|---|---|
+| Mossback | 7 / 8 of 8 | 4 / 8 of 8 | - / 1 of 8 |
+| Wader | 7 / 7 of 8 | 4 / 6 of 8 | - / 0 of 8 |
+| Old Digger | 8 / - of 8 | 8 / - of 8 | 0 of 6 (Gentle) |
+
+A first-time player won all eight against the Mossback and the Wader in Gentle. For comparison the same first-time player
+won none of eight against each rival met second. The Old Digger is the mildest, on purpose: he teaches a new rule.
+A fight takes about 40 to 100 seconds. Alone, without creatures, the Mossback takes about three minutes.

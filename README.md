@@ -125,6 +125,25 @@ cannot (roll).
 - **Camps** are sparse over the large ground (32 foes in 21 camps). Beaten foes leave **souls on the ground**: 2
   each, 3 from a Stonewarden or an Amberhorn (`FOE_SOULS` in `src/game/foes.js`).
 
+## The great beasts
+
+One sleeps in the emptiest ground of each region (`src/game/beasts.js`, models in `beastmodels.js`). They bother nobody:
+a blow wakes one, running far away sends it back to bed, and so does a rest. Each has one idea, said in one sentence the
+first time it wakes:
+
+- the **Mossback** (the ruins), a hill that turns out to be a tortoise. The shell takes nothing, and each leg has a
+  balance of its own: two legs off balance at the same time and it rolls onto its back, open to all. You take one leg,
+  your creatures another; alone you run between them. A parried bite throws its chin to the ground.
+- the **Wader** (the library), a heron taller than a house. Your staff reaches only its legs. Roll away from its beak and
+  it sticks in the ground, with the head in reach. Hurt, it stabs two or three times in a row, and flies up and comes
+  down where its shadow is.
+- the **Old Digger** (the terraces), a blind mole. He finds what he hears from below; when everybody is quite still (or
+  walks with the guard up) he comes up to listen. Struck too often he startles, and slams. In the second half he goes
+  to where he last heard you, so you slip away first.
+
+Nobody dies: at the end it nods, gives you something (the Moss Ring, the Beak Staff, the Digger's Ring) with souls, and
+sleeps for the rest of the night. On another night they can be woken again.
+
 ## The three rivals
 
 Each waits in an arena behind a fog wall that seals when the duel starts. Your creatures come through with you (not
@@ -290,6 +309,7 @@ menus, the gear in the world and the rivals' gifts in `src/game/gear.js`).
   | Stonehead Staff | blows take 1.2 times as long; +30% damage, +60% poise damage, +30% stamina a blow | Morrow's gift |
   | Willow Wand | blows take 0.8 times as long; 25% less damage and poise, 25% less stamina; spells +35% | Quill's gift |
   | Wellspring Staff | a hit gives 12 magic back (not 5; 24 for a riposte or backstab), 10% less damage | the way into the old scriptorium (library, off the north shore) |
+  | Beak Staff | reaches 1.1 m farther, 10% less damage | the Wader's gift |
 
   | Ring | What it does | Where |
   |---|---|---|
@@ -299,11 +319,13 @@ menus, the gear in the world and the rivals' gifts in `src/game/gear.js`).
   | Flask Ring | a flask heals 60, not 38 | the path out to the shelf's lookout (terraces, off the switchback) |
   | Breath Ring | stamina comes back 1.35 times as fast (46 → 62 a second) | the beekeeper's hut (terraces, off the middle terrace) |
   | Banner Ring | one more creature (never past 6), creatures 25% more health | Tansy's gift |
+  | Moss Ring | unhurt for 5 s, 2.5 health a second grows back, up to half | the Mossback's gift |
+  | Digger's Ring | a roll ends in a thump: 16 poise from foes within 2 m | the Old Digger's gift |
 
 - **game.stats** (one object, recomputed when the level or the gear changes) holds what the rest of the game reads:
   `maxHp`, `maxStam`, `maxMana`, `staffMul`, `poiseMul`, `spellMul`, `manaRegenMul`, `soulMul`, `armyCap`,
   `creatureHpMul`, `atkTime`, `atkStam`, `manaHit`, `manaCrit`, `parryWin`, `noticeMul`, `flaskHeal`,
-  `stamRegenMul`, `level` (and the combat counters the tests read). The bars grow with their most.
+  `stamRegenMul`, `reach`, `mend`, `thump`, `level` (and the combat counters the tests read). The bars grow with their most.
 
 ## Combat
 

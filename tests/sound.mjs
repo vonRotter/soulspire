@@ -30,7 +30,7 @@ const render = (sec, events, o) => page.evaluate(([s, e, o]) => render(s, e, o),
 
 /** The middle of a fight: its music, and something new to hear three times a second, several things at once at times. */
 const brawl = (id, sec) => { const all = ['gold', 'glint', 'parry', 'swing', 'hit', 'swing', 'heavyHit', 'red', 'redcue', 'dodge', 'boom', 'hurt', 'floor', 'ember', 'hit', 'boom', 'block', 'stagger', 'swing', 'hit', 'hit', 'crit', 'summon', 'hollow', 'charge', 'guardBreak']; return [{ t: 0, f: `music.play('${id}', 2); A.ambience('duel')` }, ...Array.from({ length: Math.floor((sec - 2) * 3) }, (_, i) => ({ t: 1 + i / 3, f: `A.sfx('${all[i % all.length]}')${i % 4 ? '' : `; A.sfx('${all[(i * 7 + 5) % all.length]}'); A.step('heavy')`}` }))]; };
-const WALKS = ['hub', 'ruins', 'library', 'terraces', 'tower', 'crown', 'home', 'light'], FIGHTS = ['morrow', 'quill', 'third', 'alma', 'echo'];
+const WALKS = ['hub', 'ruins', 'library', 'terraces', 'tower', 'crown', 'home', 'light'], FIGHTS = ['morrow', 'quill', 'third', 'alma', 'echo', 'beast'];
 if (process.argv[2] === 'wav') {
   const dir = (process.argv[3] || '.').replace(/\/?$/, '/'); mkdirSync(dir, { recursive: true });
   const wav = (name, r) => {
@@ -61,7 +61,7 @@ const show = (ids) => ids.map((k) => `${k} ${piece[k].db}/${piece[k].peak}`).joi
 check(Object.values(piece).every((r) => r.peak < 0.9 && r.log.length > 4), `nothing clips, every piece plays (loudness dB / peak: ${show([...WALKS, ...FIGHTS])})`);
 const range = (ids) => { const d = ids.map((k) => piece[k].db); return Math.max(...d) - Math.min(...d); };
 check(range(['hub', 'ruins', 'library', 'terraces', 'tower']) < 5, `the places are about as loud as each other (within ${range(['hub', 'ruins', 'library', 'terraces', 'tower']).toFixed(1)} dB)`);
-check(range(['morrow', 'quill', 'third', 'alma']) < 5, `so are the fights (within ${range(['morrow', 'quill', 'third', 'alma']).toFixed(1)} dB)`);
+check(range(['morrow', 'quill', 'third', 'alma', 'beast']) < 5, `so are the fights (within ${range(['morrow', 'quill', 'third', 'alma', 'beast']).toFixed(1)} dB)`);
 const often = WALKS.slice(0, 6); // (the two endings start with the whole tune, once)
 check(often.every((k) => piece[k].quiet > 0.3), `a walk is part music, part silence (silent: ${often.map((k) => `${k} ${Math.round(piece[k].quiet * 100)}%`).join(', ')})`);
 check(FIGHTS.every((k) => piece[k].end.music === 0 && piece[k].tail < 0.002), `when a fight is over its music dies away and no note is left sounding (${FIGHTS.map((k) => `${piece[k].end.music} left, tail ${piece[k].tail}`).join('; ')})`);

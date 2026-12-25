@@ -82,6 +82,8 @@ export async function setFight(g, id, rank, { gentle = false, god = 'hearth', ni
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+const BEAST_GOLD = { bite: { parry: true, reach: 6.3 }, kick: { parry: true, reach: 3.5 }, swipe: { parry: true, reach: 3.5 } };
+
 /** One player. mem: how often each move has been seen (kept from try to try). */
 export function makePlayer(g, prof, mem, fight) {
   const I = g.input, DT = 1 / 30, fake = I.fake = { held: new Set(), move: { x: 0, y: 0 } };
@@ -93,7 +95,8 @@ export function makePlayer(g, prof, mem, fight) {
   const press = (n, move = null) => { H.tap = { n, move, step: 0 }; };
   // (a camp of ordinary foes: the nearest one stands in for the rival)
   const near = () => g.foes.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] || { state: 'none', x: P.x, z: P.z, def: { r: 0 } };
-  const R = () => (fight.startsWith('camp:') ? near() : { morrow: g.boss, quill: g.quill, third: g.third, alma: g.keeper }[fight]);
+  const beast = fight.startsWith('beast:') ? g.beasts.find((b) => b.id === fight.slice(6)) : null; if (beast) beast.def = { r: 1 };
+  const R = () => (beast ? beast : fight.startsWith('camp:') ? near() : { morrow: g.boss, quill: g.quill, third: g.third, alma: g.keeper }[fight]);
   const dirOf = (dx, dz) => { const { f, r } = g.camBasis(), l = Math.hypot(dx, dz) || 1; return { x: (dx * r.x + dz * r.z) / l, y: (dx * f.x + dz * f.z) / l }; };
   const go = (dx, dz, k = 1) => { const m = dirOf(dx, dz); fake.move = { x: m.x * k, y: m.y * k }; };
   const roll = (dx, dz) => { H.guard = 0; press('dodge', dirOf(dx, dz)); };
@@ -127,6 +130,8 @@ export function makePlayer(g, prof, mem, fight) {
     const B = R();
     for (const Q of [B]) if (!Q.boss) continue; else if (Q.state === 'duel' && Q.mode === 'melee' && Q.mv) { const n = Object.keys(Q.rival.moves).find((k) => Q.rival.moves[k] === Q.mv); blow(Q, Q, `${fight}:${n}`, Q.mv, Q.mt, Q.windBase); } else H.last.delete(Q);
     for (const e of g.foes) if (e.alive && e.state === 'wind' && e.mv && !e.mv.shot && e.aimAt?.who === P) blow(e, e, `${e.kind}:${e.pose}`, e.mv, e.t + (e.mv.leap ? 0.38 : 0), e.windBase + (e.mv.leap ? 0.38 : 0)); else if (H.last.has(e)) H.last.delete(e);
+    // a great beast's golden blows
+    if (beast) { const a = beast.act, mv = a && BEAST_GOLD[a.id]; if (mv) blow(beast, beast, `${fight}:${a.id}`, mv, a.t, a.dur); else H.last.delete(beast); }
     // circles and strips on the floor
     for (const q of g.fx.list) {
       if (!(q.warn || q.line) || q.hs) continue;
@@ -229,14 +234,41 @@ export function makePlayer(g, prof, mem, fight) {
     // a lull: it reels, or has just finished something and nothing is in the air (someone who knows the fight sips then)
     const calm = ['after', 'stagger', 'fallen', 'harden', 'gather'].includes(m[1]) || B.pace > 0 || (d > 4 && m[1] === 'duel' && H.t - (H.actT ?? 0) < 0.8 && !g.shots.some((q) => q.from !== 'player' && q.from !== 'army') && !(g.third.swarms.length));
     if (P.hp < P.maxHp * prof.sipAt && P.flasks > 0 && !P.atk && (calm || Math.random() > (prof.knows ? 1 - (1 - prof.careful) * 0.1 : prof.careful))) { if (Math.random() < 0.25) { press('flask'); return; } if (prof.knows && d < 5) { go(-dx, -dz); return; } }
+    if (beast) return beastPlay(beast);
     if (orders(B, d)) return;
     if (fight === 'alma' && B.phase === 2 && B.mode === 'lamp' && !(foe !== B && d < 3)) return lamps(B);
     if (B.away || B.pace > 0) { const s = g.souls.filter((q) => q.state === 'ground').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; if (s) go(s.x - P.x, s.z - P.z); return; }
     strike(B, foe, dx, dz, d, m);
   };
 
+  const beastOpen = (q) => q.ripost > 0 || q.part === 'head' || q.beast.mode === 'listen' || (q.beast.legs && !q.beast.act);
+  /** A great beast: what this player makes of it. Someone who knows it does what its tip says; a newcomer gets there with time. */
+  const beastPlay = (B) => {
+    const f = know(`${fight}:look`), gets = prof.knows || f > 0.3, parts = g.beastParts(false), at = (q) => Math.hypot(q.x - P.x, q.z - P.z), foe = P.lock?.alive && P.lock.beast ? P.lock : parts.sort((a, b) => at(a) - at(b))[0];
+    if (!P.lock && foe && (H.lockT = (H.lockT || 0) - DT) <= 0) { H.lockT = 0.6; press('lock'); return; }
+    if (B.id !== 'digger' && !(B.id === 'mossback' && gets) && orders(B, at(B))) return;
+    const hit = (q) => {
+      // (round the Mossback, not into it)
+      const bx = B.x - P.x, bz = B.z - P.z, bd = Math.hypot(bx, bz), l = B.legs?.includes(q) && at(q) > 1.5 + q.def.r && bd < 5 && (bx * (q.x - P.x) + bz * (q.z - P.z)) / (bd * at(q)) > 0.5;
+      if (l && !P.atk) { const s = Math.sign(bx * (q.z - P.z) - bz * (q.x - P.x)) || 1; go(-bz * s - bx * 0.25, bx * s - bz * 0.25); return; }
+      strike(B, q, q.x - P.x, q.z - P.z, at(q) || 1, looks());
+    };
+    if (B.id === 'wader') {
+      if (B.head.alive) return hit(B.head);
+      if (B.fly) return;
+      const sp = g.god.spells[0], d = at(B);
+      if (P.mana > sp.mana + 15 && Math.random() < 0.04) { press('cast1'); return; }
+      if (!gets) return hit(B.stilts);
+      if (d > 5.6) go(B.x - P.x, B.z - P.z); else if (d < 3.6) go(P.x - B.x, P.z - B.z);
+      return;
+    }
+    if (B.id === 'digger' && !foe) { if (gets) { const e = B.phase === 2 && B.ear, ed = e ? Math.hypot(P.x - e.x, P.z - e.z) : 9; if (ed < 3.4 && know(`${fight}:ear`) > (prof.knows ? 0 : 0.5)) { fake.held.add('block'); go(P.x - e.x || 0.1, P.z - e.z); } else if (ed < 3.4) mem[`${fight}:ear`] = (mem[`${fight}:ear`] || 0) + DT; return; } const a = Math.atan2(P.x - B.d.home.x, P.z - B.d.home.z) + 0.5; go(B.d.home.x + Math.sin(a) * 7 - P.x, B.d.home.z + Math.cos(a) * 7 - P.z); return; }
+    if (foe) hit(foe);
+  };
+
   /** Whom to fight: the rival, or a helper that is close (and closer). */
   const pick = (B) => {
+    if (beast) return g.beastParts(false).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0] || beast;
     let best = B, bd = B.away ? Infinity : Math.hypot(B.x - P.x, B.z - P.z) * 0.8;
     if (B.sealed && g.inRing(P)) return B;
     for (const e of g.foes) { if (!e.alive) continue; const d = Math.hypot(e.x - P.x, e.z - P.z); if ((d < bd && d < 5) || (prof.knows && e.kind === 'wisp' && d < 12 && best === B)) { bd = Math.min(d, bd); best = e; } }
@@ -268,7 +300,7 @@ export function makePlayer(g, prof, mem, fight) {
     const tired = P.stam < prof.reserve + 12;
     if (tired && !P.atk) { H.rest = true; }
     if (P.stam > 60 + prof.reserve * 0.5) H.rest = false;
-    const wind = boss && m[1] === 'melee', opening = boss ? ['after', 'stagger', 'fallen'].includes(m[1]) : ['rest', 'stagger', 'flinch'].includes(foe.state);
+    const wind = boss && m[1] === 'melee', opening = boss ? ['after', 'stagger', 'fallen'].includes(m[1]) : foe.beast ? beastOpen(foe) : ['rest', 'stagger', 'flinch'].includes(foe.state);
     if (H.rest && !opening) { if (d < 5) go(-dx, -dz, 0.8); return; }
     if (boss && m[2] && (Math.random() < 0.3 + 0.7 * f)) { // a raised guard, a shell: the heavy blow
       if (d > reach + 0.5) { go(dx, dz); return; }
@@ -335,9 +367,24 @@ export async function setCamp(g, id, { stats = null, army = 0, beaten = 0, gentl
   return { state: 'none', boss: false, max: 1, hp: 1, mode: null };
 }
 
+/** A great beast, struck awake by a player with what one has after `rank` rivals. */
+export async function setBeast(g, id, rank, { gentle = false, army = null, kit = null } = {}) {
+  const { freshSave } = await import('/src/game/game.js'), s = freshSave(), K = { ...LOADOUT[rank], ...kit };
+  Object.assign(s, { god: 'hearth', gentle, souls: 8, voice: false, stats: { ...K.stats }, rings: [K.rings[0] || null, K.rings[1] || null], gear: ['oak', ...K.rings] });
+  g.save = s; g.save.level = undefined; (await import('/src/game/stats.js')).gearSave(g.save);
+  g.voice = false; g.begin(); g.state = 'play'; g.opening = null; for (const f of g.foes) g.scene.remove(f.obj); g.foes = []; g.hitStop = 0; g.save.army = []; g.loadArmy();
+  const B = g.beasts.find((b) => b.id === id), P = g.player, a = B.face; g.resetBeasts();
+  P.x = B.x + Math.sin(a) * 5; P.z = B.z + Math.cos(a) * 5; g.world.collide(P, 0.5); P.hp = P.maxHp; P.flasks = g.maxFlasks; P.mana = g.stats.maxMana; P.stam = g.stats.maxStam; P.face = a + Math.PI; g.camYaw = a;
+  for (let i = 0; i < Math.min(army ?? K.army, g.armyCap()); i++) g.spawnCreature(['pup', 'moth', 'coal'][i % 3], P.x + i * 0.7 - 0.7, P.z + 0.6, 0);
+  g.input.fake = { held: new Set(), move: { x: 0, y: 0 } };
+  g.hurt(B.bed, 5, null, false, { staff: true });
+  for (let i = 0; i < 120 && B.state !== 'fight'; i++) g.step(1 / 30);
+  return B;
+}
+
 /** One try at a fight. Returns { win, t, hits, hp, cause, phase }. */
 export async function tryFight(g, id, rank, profName, mem, o = {}) {
-  const camp = id.startsWith('camp:'), B = camp ? await setCamp(g, id.slice(5), { ...o, ...o.kit }) : await setFight(g, id, rank, o), P = g.player, prof = PROFILES[profName];
+  const camp = id.startsWith('camp:'), big = id.startsWith('beast:'), B = big ? await setBeast(g, id.slice(6), rank, o) : camp ? await setCamp(g, id.slice(5), { ...o, ...o.kit }) : await setFight(g, id, rank, o), P = g.player, prof = PROFILES[profName];
   const H = makePlayer(g, prof, mem, id), hits0 = g.hits || 0, t0 = g.time;
   let cause = '', hits = {}; const why = {};
   const orig = g.hurtPlayer;
@@ -350,14 +397,15 @@ export async function tryFight(g, id, rank, profName, mem, o = {}) {
   const max = (o.max || 420) * 30;
   for (; n < max; n++) {
     H.tick(); g.step(1 / 30);
-    if (camp ? !g.foes.some((e) => e.alive) : B.state !== 'duel') { win = true; end = 'win'; break; }
+    if (big && B.state === 'home') { end = 'left'; break; }
+    if (big ? B.state === 'yield' : camp ? !g.foes.some((e) => e.alive) : B.state !== 'duel') { win = true; end = 'win'; break; }
     if (g.state === 'fade') { end = 'faded'; break; }
   }
   delete g.hurtPlayer;
   const r = { win, end, t: Math.round(g.time - t0), hits: (g.hits || 0) - hits0, hp: Math.max(0, Math.round((100 * P.hp) / P.maxHp)), left: Math.round((100 * Math.max(0, B.hp)) / B.max), phase: B.phase, cause: end === 'faded' ? cause : '', by: hits, why, flasks: P.flasks, army: g.friends.length, ...H.stats };
   // away with it all
   g.input.fake = { held: new Set(), move: { x: 0, y: 0 } };
-  g.dialogNext = null; g.hud.say(null, null); g.hud.menu(null); g.state = 'pause'; g.fx.clear();
+  g.dialogNext = null; g.hud.say(null, null); g.hud.menu(null); g.state = 'pause'; g.fx.clear(); if (big) g.resetBeasts();
   for (const f of g.foes) g.scene.remove(f.obj); g.foes = [];
   return r;
 }

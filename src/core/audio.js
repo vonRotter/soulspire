@@ -157,6 +157,10 @@ const SFX = {
   crit: (o) => [T(o, { f: 90, f2: 40, d: 0.35, v: 0.36 }), ...[880, 1320].map((f, i) => N(o, 'bell', f, { v: 0.2, at: 0.04 + i * 0.05, d: 0.6 }))],
   parry: (o) => [N(o, 'bell', 1760, { v: 0.4, d: 0.9 }), T(o, { f: 2600, d: 0.16, noise: true, v: 0.12 }), N(o, 'bell', 880, { v: 0.26, at: 0.03, d: 0.8 })],
   guardBreak: (o) => [T(o, { f: 260, f2: 90, d: 0.4, type: 'sawtooth', v: 0.26 }), T(o, { f: 1500, f2: 400, d: 0.3, noise: true, v: 0.5 })],
+  // the great beasts: a call that goes through the ground, a snore, claws through earth
+  beast: (o) => [T(o, { f: 92, f2: 58, d: 1.5, type: 'sawtooth', v: 0.3, att: 0.25 }), T(o, { f: 138, f2: 84, d: 1.3, type: 'triangle', v: 0.26, att: 0.3 }), T(o, { f: 420, f2: 190, d: 1.4, noise: true, v: 0.4, att: 0.3 })],
+  snore: (o) => [T(o, { f: 78, f2: 104, d: 1.1, type: 'sawtooth', v: 0.09, att: 0.4 }), T(o, { f: 300, f2: 480, d: 1.1, noise: true, v: 0.16, att: 0.4 }), T(o, { f: 240, f2: 150, d: 1, noise: true, v: 0.12, at: 1.4, att: 0.3 })],
+  dig: (o) => [T(o, { f: 420, f2: 190, d: 0.24, noise: true, v: 0.5, att: 0.04 }), T(o, { f: 95, f2: 60, d: 0.2, v: 0.2 })],
   stagger: (o) => [660, 520, 660, 520].map((f, i) => N(o, 'marimba', f, { v: 0.2, at: i * 0.08, d: 0.2 })),
   notice: (o) => [T(o, { f: 520, f2: 780, d: 0.14, type: 'triangle', v: 0.09 })],
   buzz: (o) => [T(o, { f: 210, f2: 240, d: 0.6, type: 'sawtooth', v: 0.07, att: 0.15 }), T(o, { f: 420, f2: 380, d: 0.5, type: 'square', v: 0.03, att: 0.15 })],
@@ -168,7 +172,7 @@ const SFX = {
   lampOn: (o) => [N(o, 'box', 523.25, { v: 0.3, d: 0.6 }), N(o, 'box', 698.5, { v: 0.3, at: 0.12, d: 0.9 })],
 };
 /** How far each tell carries, and what may be left out when too much sounds at once. */
-const FAR = { gold: 26, red: 26, glint: 26, redcue: 26, bell: 60, boom: 45 }, LITTLE = new Set(['swing', 'poof', 'dodge', 'select', 'notice']);
+const FAR = { gold: 26, red: 26, glint: 26, redcue: 26, bell: 60, boom: 45, beast: 80, snore: 26, dig: 26 }, LITTLE = new Set(['swing', 'poof', 'dodge', 'select', 'notice']);
 export const EFFECTS = Object.keys(SFX);
 const lastAt = {};
 export const MAX_LIVE = 70;

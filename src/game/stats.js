@@ -17,6 +17,9 @@
 //   noticeMul                    how far foes see and hear you (the Hush Ring)
 //   flaskHeal                    what a flask heals (the Flask Ring)
 //   stamRegenMul                 how fast stamina comes back (the Breath Ring)
+//   reach                        how much farther the staff reaches, in metres (the Beak Staff)
+//   mend                         health a second that grows back while nothing hits you, up to half (the Moss Ring)
+//   thump                        the balance the end of a roll takes from what is next to you (the Digger's Ring)
 //   level
 // Others read it with defaults: (game.stats?.armyCap ?? 6), (game.stats?.manaRegenMul ?? 1), and so on.
 
@@ -48,6 +51,7 @@ export const STAFFS = {
   stone: { look: 'stone', dmg: 1.3, poise: 1.6, time: 1.2, stam: 1.3, spell: 1, manaHit: 5, manaCrit: 10, color: 0xb0a898 },
   wand: { look: 'wand', dmg: 0.75, poise: 0.7, time: 0.8, stam: 0.75, spell: 1.35, manaHit: 5, manaCrit: 10, color: 0xa0e0ff },
   well: { look: 'well', dmg: 0.9, poise: 1, time: 1, stam: 1, spell: 1, manaHit: 12, manaCrit: 24, color: 0x60d0e8 },
+  beak: { look: 'beak', dmg: 0.9, poise: 1, time: 1.05, stam: 1.05, spell: 1, manaHit: 5, manaCrit: 10, reach: 1.1, color: 0xe0a24a },
 };
 /** The rings: two at most, never the same one twice. */
 export const RINGS = {
@@ -57,6 +61,8 @@ export const RINGS = {
   flask: { flaskHeal: 60, color: 0xff9a5a },
   breath: { stamRegenMul: 1.35, color: 0x7fd87a },
   banner: { army: 1, creatureHpMul: 1.25, color: 0xe06050 },
+  moss: { mend: 2.5, color: 0x8ab84a },
+  thump: { thump: 16, color: 0xc89058 },
 };
 /** What each rival gives when it yields (rivalReward). */
 export const RIVAL_GEAR = { morrow: 'stone', quill: 'wand', third: 'banner' };
@@ -104,6 +110,9 @@ export function computeStats(save) {
     noticeMul: ring('noticeMul', 1),
     flaskHeal: ring('flaskHeal', BASE.heal),
     stamRegenMul: ring('stamRegenMul', 1),
+    reach: staff.reach ?? 0,
+    mend: ring('mend', 0),
+    thump: ring('thump', 0),
   };
 }
 

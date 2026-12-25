@@ -424,6 +424,15 @@ export class Wizard {
       add(mesh(cyl('stoneNeck', 0.07, 0.05, 0.14, 8), iron, 0, 0.88, 0));
       this.orb = mesh(sphere(0.07, 12, 8), this.orbMat, 0, 1.06, 0.18);
       ribbons(0.82, 1, 0.22);
+    } else if (look === 'beak') {
+      // very long, of driftwood wound with reed, and at its end a heron's beak, a little open, with the orb behind it
+      const wood = toon(0x9a8a70, { flat: true }), horn = toon(0xe0a24a, { rough: 0.5 }), reed = toon(0x7d9a48, { flat: true }), plume = toon(0x30384c, { flat: true });
+      add(mesh(sharedGeo('wzShaftBeak', () => new THREE.CylinderGeometry(0.026, 0.038, 1.95, 7).translate(0, 0.36, 0)), wood));
+      for (const y of [-0.35, 0.1, 0.62, 1.1]) add(mesh(cyl('beakBand', 0.046, 0.046, 0.07, 8), reed, 0, y, 0));
+      for (const k of [-1, 1]) { const b = mesh(sharedGeo('wzBeak', () => new THREE.ConeGeometry(0.05, 0.62, 6).translate(0, 0.31, 0)), horn, 0, 1.36, k * 0.025); b.rotation.x = k * 0.09; add(b); }
+      for (let i = 0; i < 3; i++) { const p = mesh(sharedGeo('wzPlume', () => new THREE.ConeGeometry(0.022, 0.42, 4).translate(0, 0.2, 0)), plume, 0, 1.3, -0.05); p.rotation.set(-1.9 - i * 0.22, 0, (i - 1) * 0.3); add(p); }
+      this.orb = mesh(sphere(0.065, 12, 8), this.orbMat, 0, 1.34, 0);
+      ribbons(1.2, 2, 0.26);
     } else if (look === 'wand') {
       // short and slim, pale willow, a few leaves, a little star of an orb
       const wood = toon(0xc8b48a, { flat: true }), leaf = toon(0x8cc070, { flat: true });

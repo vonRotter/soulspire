@@ -10,6 +10,7 @@ await page.evaluate(() => { game.loop = () => {}; game.renderer.setSize(480, 480
 const names = ['makeMossling', 'makeSpitter', 'makeWarden', 'makePup', 'makeShell', 'makeInkwisp', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail', 'wizardYou', 'wizardMorrow', 'wizardQuill', 'wizardTansy', 'wizardAlma', 'makeLampling', 'makeTollkin', 'makeGobbletome', 'makeAmberhorn'];
 const BUDGET = { tris: 9500, draws: 46 }; // the Stonewarden is the biggest foe; a fight has a few of them at most
 const WIZARD = { tris: 14000, draws: 60 }; // a wizard is on screen alone or with one rival
+const BEAST = { tris: 15000, draws: 80 };
 // the army's creatures: up to six of them beside a camp of foes, so each is held to less than a foe
 const ARMY = { tris: 6000, draws: 32 };
 const CREATURES = new Set(['makePup', 'makeShell', 'makeMoth', 'makeCoalbear', 'makeWick', 'makeCrab', 'makeFish', 'makeSnail']);
@@ -45,6 +46,13 @@ for (const n of names) {
   console.log(`  ${name.padEnd(9)} size ${r.size.join(' x ')}  ${r.tris} triangles, ${r.draws} draws`);
   check(r.tris <= B.tris && r.draws <= B.draws, `${name}: within ${B.tris} triangles and ${B.draws} draws`);
   if (SHOTS) r.shots.forEach((s, i) => writeFileSync(`${SHOTS}/${name.toLowerCase()}-${i}.png`, Buffer.from(s.split(',')[1], 'base64')));
+}
+// the great beasts: one is on screen at a time, with an army beside it, but no camp
+for (const n of ['makeMossback', 'makeWader', 'makeDigger']) {
+  const r = await page.evaluate(async (n) => { const Mo = await import('/src/game/beastmodels.js'), { studio } = await import('/tests/studio.js'); const pose = n === 'makeDigger' ? { up: 1, ridge: 0 } : n === 'makeWader' ? { tip: { x: 0, y: 5.1, z: 2.9 }, pitch: 0.35 } : { y: 1 }; const { size, tris, draws, shots } = studio(game.renderer, Mo[n], { pose }); return { size, tris, draws, shots }; }, n);
+  console.log(`  ${n.slice(4).padEnd(9)} size ${r.size.join(' x ')}  ${r.tris} triangles, ${r.draws} draws`);
+  check(r.tris <= BEAST.tris && r.draws <= BEAST.draws, `${n.slice(4)}: within ${BEAST.tris} triangles and ${BEAST.draws} draws`);
+  if (SHOTS) r.shots.forEach((q, i) => writeFileSync(`${SHOTS}/${n.slice(4).toLowerCase()}-${i}.png`, Buffer.from(q.split(',')[1], 'base64')));
 }
 // a full army of the biggest creature, and the biggest camp (a Stonewarden and two Mosslings), together
 console.log(`  six of the biggest creature: at most ${SIX.tris * 6} triangles, ${SIX.draws * 6} draws`);

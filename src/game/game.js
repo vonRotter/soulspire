@@ -30,6 +30,7 @@ import { SoundMixin } from './soundscape.js';
 import { LessonsMixin } from './lessons.js';
 import { EndingMixin } from './ending.js';
 import { NightMixin } from './night.js';
+import { BeastMixin } from './beasts.js';
 import { Fx } from './fx.js';
 import { Hud, controlsHtml } from './hud.js';
 import { makeSky, makeComposer, Motes, SUN_DIR, FOG } from './look.js';
@@ -55,7 +56,7 @@ const WHO = {
 
 export const freshSave = () => ({ god: null, souls: 3, lit: {}, respawn: 'landing', beaten: false, faded: 0, collected: 0, tips: {}, pile: null, voice: true, gentle: false, quill: false, third: false,
   world: WORLD_VERSION, open: {}, secrets: {}, flasksFound: 0,
-  army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false, spire: freshSpire() });
+  army: [], pick: 0, order: 'follow', wells: wellStart(), altars: {}, seals: {}, loose: [], called: 0, ended: false, spire: freshSpire(), beasts: {} });
 
 export class Game {
   constructor(root) {
@@ -120,6 +121,7 @@ export class Game {
     this.makeQuill();
     this.makeThird(); // (the terraces' rival: rival3.js)
     this.makeSpire(); // (inside the Soulspire: spire.js)
+    this.makeBeasts(); // (the great beasts, asleep: beasts.js)
     this.buildAltarBeams();
     this.spawnFoes();
     this.placeAtShrine();
@@ -402,6 +404,7 @@ export class Game {
     this.resetRival(this.quill);
     this.resetThird();
     this.resetSpire();
+    this.resetBeasts();
     this.placeRivals();
     this.hud.setBoss(null);
     this.player.lock = null;
@@ -441,6 +444,7 @@ export class Game {
     if (I.pressed('pause')) { this.pause(); return; }
     this.updatePlayer(dt);
     this.updateFoes(dt);
+    this.updateBeasts(dt);
     this.updateBoss(dt);
     // Quill: up close, the staff first (it keeps her facing while a blow is committed), then her own turn
     const Q = this.quill, qLock = Q.state === 'duel' && this.rivalCombat(Q, dt), qFace = Q.face;
@@ -472,6 +476,7 @@ export class Game {
     this.quill.model.update(dt, 0);
     this.third.model.update(dt, 0);
     this.towerIdle(dt);
+    this.beastsIdle(dt);
     this.updateCamera(dt);
     if (this.state !== 'title' && this.state !== 'god') this.hud.update(dt, this);
   }
@@ -506,7 +511,7 @@ export class Game {
     else if (R) this.hud.setPrompt(t(R.kind === 'well' ? 'p.wellRitual' : (this.altarCreature(R.site) ? 'p.altarRitual' : 'p.altarNeed')), false);
     else if (n) this.hud.setPrompt(n.label, this.input.usedPad ? 'B' : 'E');
     else if ((this.practice = this.practiceHint())) this.hud.setPrompt(this.practice.text, this.practice.key);
-    else this.hud.setPrompt(this.spireHint() || this.siteHint() || this.placeHint() || this.gearHint(), false); // a closed shortcut from the hub's side, the sealed door
+    else this.hud.setPrompt(this.spireHint() || this.siteHint() || this.placeHint() || this.gearHint() || this.beastHint(), false); // a closed shortcut from the hub's side, the sealed door
     // teaching, once each, before the fight starts: the first foe in sight (the staff, the lock), and the first
     // unaware foe with its back to you, close (the backstab)
     const P = this.player;
@@ -516,7 +521,7 @@ export class Game {
     if (!n && !this.player.rest && !R) { const c = this.findCrit(); if (c && !this.hiding(c.e)) this.hud.setPrompt(t(c.kind === 'riposte' ? 'p.riposte' : 'p.backstab'), this.input.usedPad ? 'RB' : '🖱'); }
     // the lock-on marker over the locked foe
     if (P.lock) {
-      const v = new THREE.Vector3(P.lock.x, heightAt(P.lock.x, P.lock.z) + (P.lock.boss ? 2.6 : 1.6), P.lock.z).project(this.camera);
+      const v = new THREE.Vector3(P.lock.x, heightAt(P.lock.x, P.lock.z) + (P.lock.markY ?? (P.lock.boss ? 2.6 : 1.6)), P.lock.z).project(this.camera);
       const c = this.renderer.domElement;
       this.hud.setLock(v.z < 1 ? { x: ((v.x + 1) / 2) * c.clientWidth, y: ((1 - v.y) / 2) * c.clientHeight } : null);
     } else this.hud.setLock(null);
@@ -713,6 +718,6 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, PracticeMixin, SoundMixin);
+Object.assign(Game.prototype, BeastMixin, CameraMixin, LibraryMixin, CombatMixin, FoesMixin, BossMixin, PlacesMixin, ArmyMixin, SacrificeMixin, GearMixin, ThirdMixin, IslandMixin, SpireMixin, KeeperMixin, EndingMixin, LessonsMixin, PracticeMixin, SoundMixin);
 // (the night's mixin has a getter: copied as one)
 Object.defineProperties(Game.prototype, Object.getOwnPropertyDescriptors(NightMixin));

@@ -59,6 +59,7 @@ export const SoundMixin = {
     const B = this.duelNow(), tower = inTower(P.x), f = tower ? floorAt(P.x) : null, reg = tower ? 'tower' : regionAt(P.x, P.z);
     const air = tower ? (indoors(P.x, P.z) && !f.crown ? 'tower' : 'crown') : inLibrary(P.x, P.z) || inRead(P.x, P.z) ? 'hall' : reg === 'hub' ? day : reg;
     if (B) return [B === this.boss ? 'morrow' : B === this.quill ? 'quill' : B === this.third ? 'third' : B === this.keeper ? 'alma' : 'echo', B.phase || 1, tower ? 'tower' : 'duel'];
+    const G = this.beastNow(); if (G) return ['beast', G.phase || 1, 'duel'];
     transpose(tower && !f.crown ? [0, 2, 5][f.i] : 0); // (her tune, higher on each floor)
     if (f?.crown) return [this.save.spire?.choice || 'crown', 1, air];
     return [reg === 'hub' && mood ? mood : reg, 1, air];
@@ -75,7 +76,7 @@ export const SoundMixin = {
       const [piece, level, air] = this.soundPlace(), menu = !!this.hud.menuState && S === 'pause';
       music(piece, level);
       // quiet by a fire, in a menu, and when something is after you out in the vale (its steps and its tells come first)
-      const fire = SHRINES.some((s) => this.save.lit?.[s.id] && Math.hypot(P.x - s.x, P.z - s.z) < (P.rest ? 6 : 7)), duel = !!this.duelNow();
+      const fire = SHRINES.some((s) => this.save.lit?.[s.id] && Math.hypot(P.x - s.x, P.z - s.z) < (P.rest ? 6 : 7)), duel = !!this.duelNow() || !!this.beastNow();
       const chased = !duel && this.foes.some((e) => e.alive && e.state !== 'idle' && e.state !== 'home' && Math.hypot(e.x - P.x, e.z - P.z) < 16);
       const play = S === 'play' || S === 'dialog' || S === 'pause';
       duckMusic(!play ? 1 : menu ? 0.35 : S === 'dialog' ? 0.5 : duel ? 1 : fire ? 0.12 : chased ? 0.2 : 1);

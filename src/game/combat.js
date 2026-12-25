@@ -78,6 +78,7 @@ export const CombatMixin = {
     P.parryT -= dt; P.parryCd -= dt; P.afterRoll -= dt; P.afterSprint -= dt; P.chainT -= dt;
     const ST = this.stats; // (levelling and gear: stats.js)
     P.mana = Math.min(ST.maxMana ?? MAGIC.max, P.mana + this.manaRegen(MAGIC.trickle) * dt); // magic only trickles back by itself (faster with each well you hold, and the stats' refill)
+    this.mossMends(dt);
     P.stamWait -= dt;
     if (P.stamWait <= 0 && !P.sprint) P.stam = Math.min(ST.maxStam ?? STAM.max, P.stam + (P.block ? STAM.regenBlock : STAM.regen) * (ST.stamRegenMul ?? 1) * dt);
     P.manaToast -= dt;
@@ -105,7 +106,7 @@ export const CombatMixin = {
     } else if (P.roll > 0) {
       // a roll: quick, through attacks (the start of it), costs stamina
       P.roll -= dt;
-      if (P.roll <= 0) { this.fx.poof(P.x, P.y + 0.1, P.z, 0xb8a88a, 7, 0.1, 1.6); P.afterRoll = AFTER; } // landing: a puff of dust
+      if (P.roll <= 0) { this.fx.poof(P.x, P.y + 0.1, P.z, 0xb8a88a, 7, 0.1, 1.6); P.afterRoll = AFTER; if (this.stats.thump) this.rollThump(this.stats.thump); } // landing: a puff of dust
       const k = P.roll / PLAYER.roll, wade = (inWater(P.x, P.z) ? 0.8 : 1) * (this.stickyAt?.(P.x, P.z, true) ?? 1); // (the third rival's amber: a short roll)
       P.x += P.rollDir.x * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
       P.z += P.rollDir.z * PLAYER.rollSpeed * (0.4 + k) * wade * dt;
@@ -197,6 +198,21 @@ export const CombatMixin = {
     M.sprint = P.sprint;
     M.update(dt, P.speed);
     if (P.hp < 60 && P.flasks > 0) this.tipOnce('flask', t('tip.flask'));
+  },
+
+  /** The Digger's Ring: a roll ends with a thump that takes balance from what stands next to you. */
+  rollThump(poise) {
+    const P = this.player;
+    this.fx.ring(P.x, P.y, P.z, 2.2, 0xd8b078, 0.3); this.fx.poof(P.x, P.y + 0.1, P.z, 0xa88a60, 8, 0.12, 2.4); sfx('boom', P, 0.4);
+    for (const e of this.targets()) { const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 1; if (d - e.def.r < 2) this.hurt(e, 2, { x: (dx / d) * 0.8, z: (dz / d) * 0.8 }, false, { poise }); }
+  },
+
+  /** The Moss Ring: unhurt for a while, health grows back by itself, up to half. */
+  mossMends(dt) {
+    const P = this.player;
+    if (P.hp < (P.hpWas ?? P.hp)) P.unhurt = 0; else P.unhurt = (P.unhurt || 0) + dt;
+    if (this.stats.mend && P.unhurt > 5 && P.hp > 0 && P.hp < P.maxHp * 0.5) P.hp = Math.min(P.maxHp * 0.5, P.hp + this.stats.mend * dt);
+    P.hpWas = P.hp;
   },
 
   /** Is the blow in the late part of its recovery (k: how far in)? */
@@ -326,20 +342,21 @@ export const CombatMixin = {
     for (const e of A.crit ? [A.crit] : this.targets(true)) {
       if (A.hits.has(e) || !e.alive) continue;
       const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 0.01;
-      if (d - e.def.r > D.reach) continue;
+      if (d - e.def.r > D.reach + (D.crit ? 0 : this.stats.reach ?? 0)) continue;
       if ((dx * fx + dz * fz) / d < D.arc && d > e.def.r + 0.35) continue;
       A.hits.add(e);
       const ST = this.stats, dmg = (D.dmgMax ? D.dmg + (D.dmgMax - D.dmg) * ck : D.dmg) * (ST.staffMul ?? 1), poise = (D.poiseMax ? D.poise + (D.poiseMax - D.poise) * ck : D.poise) * (ST.poiseMul ?? 1);
       const push = D.crit ? 0.6 : D.heavy ? 3 : 1.4;
       const res = this.hurt(e, Math.round(dmg), { x: (dx / d) * push, z: (dz / d) * push }, false, { poise, staff: true, heavy: !!D.heavy, charged: ck > 0.95, crit: !!D.crit });
       const hx = P.x + (dx / d) * Math.min(d, 1.4), hz = P.z + (dz / d) * Math.min(d, 1.4), hy = P.y + 1.1;
+      if (res === 'pass') continue;
       if (res === 'deflect') {
         // off the shield: sparks, a clang, and the wizard's arms bounce back
         this.fx.poof(hx, hy, hz, 0xfff0c0, 10, 0.06, 3.5);
         sfx('block');
         P.atk = null; P.stun = 0.38; P.reel = { x: -(dx / d) * 2, z: -(dz / d) * 2 };
         this.hitStop = Math.max(this.hitStop, 0.05);
-        if (!this.save.tips.shield) this.tipOnce('shield', t('tip.shield'));
+        if (!this.save.tips.shield && !e.beast) this.tipOnce('shield', t('tip.shield'));
         return;
       }
       if (A.hits.size === 1) P.mana = Math.min(ST.maxMana ?? MAGIC.max, P.mana + (D.crit ? ST.manaCrit ?? MAGIC.perCrit : ST.manaHit ?? MAGIC.perHit));
@@ -389,6 +406,7 @@ export const CombatMixin = {
     if (this.quill.state === 'duel') list.push(this.quill);
     if (this.third?.state === 'duel') list.push(this.third);
     for (const B of [this.echo, this.keeper]) if (B?.state === 'duel' && !B.away) list.push(B); // (inside the Soulspire)
+    list.push(...this.beastParts(all)); // (a great beast: the parts of it that can be reached now: beasts.js)
     return list;
   },
 
@@ -618,6 +636,7 @@ export const CombatMixin = {
   hurt(e, dmg, push = null, big = false, o = {}) {
     if (!e.alive) return 'miss';
     if (e.friend) { this.hurtFriend(e, dmg); return 'hit'; }
+    if (e.beast) return this.hurtBeast(e, dmg, push, big, o);
     const P = this.player;
     // the Stonewarden's shield (and Morrow's raised staff): light staff blows from the front bounce off; a heavy blow
     // breaks the guard (the shield is knocked aside, Morrow staggers)
